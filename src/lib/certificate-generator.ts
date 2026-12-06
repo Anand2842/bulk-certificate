@@ -1,10 +1,7 @@
-import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
+import { PDFDocument, rgb, StandardFonts, type PDFImage } from "pdf-lib";
+import { buildQrDataUrl } from "./certificate-html-renderer";
 import {
-  buildQrDataUrl,
-  type RenderTemplate,
-  type RenderField,
-} from "./certificate-html-renderer";
-import {
+  CERTIFICATE_FONT_FAMILY,
   computeCoverDimensions,
   computePdfBaselineY,
   computePdfTextX,
@@ -71,45 +68,6 @@ export const generateSerialNumber = (prefix = "CERT"): string => {
   return `${prefix}-${timestamp}-${random}`;
 };
 
-/** Build the RenderTemplate / RenderField shapes the HTML renderer expects. */
-const toRenderTemplate = (cfg: GenerationConfig): RenderTemplate => {
-  const a = cfg.assets || {};
-  const t = cfg.displayToggles || {};
-  return {
-    background_url: a.backgroundUrl ?? null,
-    logo_url: a.logoUrl ?? null,
-    signature_url: a.signatureUrl ?? null,
-    seal_url: a.sealUrl ?? null,
-    logo_x: a.logoX ?? 50, logo_y: a.logoY ?? 5,
-    signature_x: a.signatureX ?? 25, signature_y: a.signatureY ?? 85,
-    seal_x: a.sealX ?? 80, seal_y: a.sealY ?? 82,
-    logo_width: a.logoWidth ?? 0, logo_height: a.logoHeight ?? 0,
-    signature_width: a.signatureWidth ?? 0, signature_height: a.signatureHeight ?? 0,
-    seal_width: a.sealWidth ?? 0, seal_height: a.sealHeight ?? 0,
-    show_qr_code: t.showQrCode !== false,
-    show_certificate_id: t.showCertificateId !== false,
-    show_org_name: t.showOrgName !== false,
-    qr_code_x: t.qrCodeX ?? 90, qr_code_y: t.qrCodeY ?? 90,
-    cert_id_x: t.certIdX ?? 50, cert_id_y: t.certIdY ?? 90,
-    org_name_x: t.orgNameX ?? 10, org_name_y: t.orgNameY ?? 90,
-  };
-};
-
-const toRenderFields = (cfg: GenerationConfig): RenderField[] =>
-  cfg.fields.map((f, i) => ({
-    id: String(i),
-    field_key: f.fieldKey,
-    label: f.label,
-    x_position: f.xPosition,
-    y_position: f.yPosition,
-    font_size: f.fontSize,
-    font_color: f.fontColor,
-    font_weight: f.fontWeight,
-    text_align: f.textAlign,
-    vertical_align: f.verticalAlign ?? "middle",
-    max_width: f.maxWidth ?? null,
-  }));
-
 // Helper to convert hex color to pdf-lib rgb
 const hexToRgb = (hex: string) => {
   const cleanHex = hex.replace("#", "");
@@ -119,77 +77,164 @@ const hexToRgb = (hex: string) => {
   return rgb(r, g, b);
 };
 
-const fetchImageBytes = async (url: string) => {
-  const res = await fetch(url, { mode: 'cors' });
-  if (!res.ok) throw new Error(`Failed to fetch image: ${url}`);
-  return new Uint8Array(await res.arrayBuffer());
+const fetchTemplateImage = async (pdf: PDFDocument, url: string) => {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 15_000);
+  let blob: Blob;
+  try {
+    const response = await fetch(url, { mode: "cors", signal: controller.signal });
+    if (!response.ok) throw new Error(`Image request returned ${response.status}`);
+    blob = await response.blob();
+  } finally {
+    window.clearTimeout(timeout);
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return pdf.embedPng(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return pdf.embedJpg(bytes);
+
+  // The template editor accepts browser-supported images, including SVG and WebP.
+  const source = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode();
+    const scale = Math.min(1, 4096 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("The browser could not convert the image");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await pdf.embedPng(canvas.toDataURL("image/png"));
+  } finally {
+    URL.revokeObjectURL(source);
+  }
 };
 
-const embedImage = async (pdfDoc: PDFDocument, bytes: Uint8Array, url: string) => {
-  // Check PNG magic bytes
-  const isPng = bytes.length > 3 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-  if (isPng || url.toLowerCase().includes("data:image/png")) {
-    return await pdfDoc.embedPng(bytes);
-  } else {
-    return await pdfDoc.embedJpg(bytes);
+export type CertificateRenderer = (data: CertificateData) => Promise<Uint8Array>;
+
+/** Load and embed the artwork once before any certificates are issued. */
+export const prepareCertificateRenderer = async (
+  config: GenerationConfig,
+  verifyBaseUrl: string,
+): Promise<CertificateRenderer> => {
+  const assets = config.assets || {};
+  if (!(assets.backgroundUrl || assets.logoUrl || assets.signatureUrl || assets.sealUrl)) {
+    return (data) => renderCertificate(data, config, verifyBaseUrl);
   }
+
+  const template = await PDFDocument.create();
+  const page = template.addPage([config.width, config.height]);
+  const requests = new Map<string, Promise<PDFImage>>();
+  const load = (url: string | null | undefined, label: string) => {
+    if (!url) return null;
+    const existing = requests.get(url);
+    if (existing) return existing;
+    const request = fetchTemplateImage(template, url).catch((error) => {
+      console.error(`Could not load certificate template ${label}`, error);
+      throw new Error(`Could not load the template ${label}. Check your connection or replace the image.`);
+    });
+    requests.set(url, request);
+    return request;
+  };
+  const [background, logo, signature, seal] = await Promise.all([
+    load(assets.backgroundUrl, "background"),
+    load(assets.logoUrl, "logo"),
+    load(assets.signatureUrl, "signature"),
+    load(assets.sealUrl, "seal"),
+  ]);
+
+  if (background) {
+    const dimensions = computeCoverDimensions(background.width, background.height, config.width, config.height);
+    page.drawImage(background, dimensions);
+  }
+  const drawOverlay = (image: PDFImage | null, xPct: number, yPct: number, width: number, height: number, defaultHeight: number) => {
+    if (!image) return;
+    const drawHeight = height > 0 ? height : defaultHeight;
+    const drawWidth = width > 0 ? width : (image.width / image.height) * drawHeight;
+    page.drawImage(image, {
+      x: xPct / 100 * config.width - drawWidth / 2,
+      y: config.height - yPct / 100 * config.height - drawHeight / 2,
+      width: drawWidth,
+      height: drawHeight,
+    });
+  };
+  drawOverlay(logo, assets.logoX ?? 50, assets.logoY ?? 5, assets.logoWidth ?? 0, assets.logoHeight ?? 0, 50);
+  drawOverlay(signature, assets.signatureX ?? 25, assets.signatureY ?? 85, assets.signatureWidth ?? 0, assets.signatureHeight ?? 0, 40);
+  drawOverlay(seal, assets.sealX ?? 80, assets.sealY ?? 82, assets.sealWidth ?? 0, assets.sealHeight ?? 0, 60);
+  await template.flush();
+  return (data) => renderCertificate(data, config, verifyBaseUrl, template);
 };
 
 /**
- * Generate a certificate PDF using native pdf-lib rendering.
- * This guarantees pristine text rendering, accurate font sizes,
- * and fixes layout drift caused by html2canvas scaling issues.
+ * Generate a certificate PDF. Text supported by Helvetica stays selectable.
+ * The browser shapes other scripts for transparent text layers.
  */
-export const generateCertificatePDF = async (
+const renderCertificate = async (
   data: CertificateData,
   config: GenerationConfig,
-  verifyBaseUrl: string
+  verifyBaseUrl: string,
+  template?: PDFDocument,
 ): Promise<Uint8Array> => {
   const pdfDoc = await PDFDocument.create();
-  const page = pdfDoc.addPage([config.width, config.height]);
+  const page = template
+    ? pdfDoc.addPage((await pdfDoc.copyPages(template, [0]))[0])
+    : pdfDoc.addPage([config.width, config.height]);
   
   const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const vectorCharacters = new Set(helvetica.getCharacterSet());
 
-  const a = config.assets || {};
-  const t = config.displayToggles || {};
-
-  // 1. Draw Background using cover dimensions
-  if (a.backgroundUrl) {
-    try {
-      const bytes = await fetchImageBytes(a.backgroundUrl);
-      const img = await embedImage(pdfDoc, bytes, a.backgroundUrl);
-      const dims = computeCoverDimensions(img.width, img.height, config.width, config.height);
-      page.drawImage(img, { x: dims.x, y: dims.y, width: dims.width, height: dims.height });
-    } catch (e) {
-      console.warn("Failed to embed background", e);
+  const prepareText = async (sample: string, size: number, bold = false) => {
+    const font = bold ? helveticaBold : helvetica;
+    if (Array.from(sample).every((character) => vectorCharacters.has(character.codePointAt(0)!))) {
+      return {
+        measure: (text: string) => font.widthOfTextAtSize(text, size),
+        draw: (text: string, x: number, y: number, color: string) => {
+          page.drawText(text, { x, y, size, font, color: hexToRgb(color) });
+        },
+      };
     }
-  }
 
-  // Helper for drawing positioned images
-  const drawOverlay = async (url: string | null | undefined, xPct: number, yPct: number, wPx: number, hPx: number, defaultH: number) => {
-    if (!url) return;
-    try {
-      const bytes = await fetchImageBytes(url);
-      const img = await embedImage(pdfDoc, bytes, url);
-      
-      let drawH = hPx > 0 ? hPx : defaultH;
-      let drawW = wPx > 0 ? wPx : (img.width / img.height) * drawH;
-      
-      const x = (xPct / 100) * config.width - drawW / 2;
-      const y = config.height - ((yPct / 100) * config.height) - drawH / 2;
-      page.drawImage(img, { x, y, width: drawW, height: drawH });
-    } catch (e) {
-      console.warn("Failed to embed overlay", url, e);
-    }
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("The browser could not render certificate text.");
+    const canvasFont = `${bold ? "bold" : "normal"} ${size}px ${CERTIFICATE_FONT_FAMILY}`;
+    await document.fonts.load(canvasFont, sample);
+    context.font = canvasFont;
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+
+    return {
+      measure: (text: string) => context.measureText(text).width,
+      draw: async (text: string, x: number, y: number, color: string) => {
+        const bounds = context.measureText(text);
+        // Pad the actual glyph bounds to preserve accents and antialiased edges.
+        const left = Math.max(0, Math.floor(x - bounds.actualBoundingBoxLeft) - 1);
+        const right = Math.min(config.width, Math.ceil(x + bounds.actualBoundingBoxRight) + 1);
+        const bottom = Math.max(0, Math.floor(y - bounds.actualBoundingBoxDescent) - 1);
+        const top = Math.min(config.height, Math.ceil(y + bounds.actualBoundingBoxAscent) + 1);
+        if (right <= left || top <= bottom) return;
+
+        const scale = 3;
+        canvas.width = Math.ceil((right - left) * scale);
+        canvas.height = Math.ceil((top - bottom) * scale);
+        context.scale(scale, scale);
+        context.font = canvasFont;
+        context.textAlign = "left";
+        context.textBaseline = "alphabetic";
+        context.fillStyle = color;
+        context.fillText(text, x - left, top - y);
+
+        const image = await pdfDoc.embedPng(canvas.toDataURL("image/png"));
+        page.drawImage(image, { x: left, y: bottom, width: canvas.width / scale, height: canvas.height / scale });
+      },
+    };
   };
 
-  // 2. Draw Overlays
-  await drawOverlay(a.logoUrl, a.logoX ?? 50, a.logoY ?? 5, a.logoWidth ?? 0, a.logoHeight ?? 0, 50);
-  await drawOverlay(a.signatureUrl, a.signatureX ?? 25, a.signatureY ?? 85, a.signatureWidth ?? 0, a.signatureHeight ?? 0, 40);
-  await drawOverlay(a.sealUrl, a.sealX ?? 80, a.sealY ?? 82, a.sealWidth ?? 0, a.sealHeight ?? 0, 60);
+  const t = config.displayToggles || {};
 
-  // 3. Draw QR Code
+  // Draw the recipient-specific QR code.
   if (t.showQrCode !== false) {
     const qrUrl = await buildQrDataUrl(`${verifyBaseUrl}/verify/${data.verificationToken}`);
     const qrBytes = Uint8Array.from(atob(qrUrl.split(",")[1]), (c) => c.charCodeAt(0));
@@ -219,23 +264,21 @@ export const generateCertificatePDF = async (
   // 4. Draw Certificate ID
   if (t.showCertificateId !== false) {
     const certText = `Certificate ID: ${sanitizeText(data.serialNumber || "CERT-XXXXXX")}`;
-    const cidFont = helvetica;
     const cidSize = 9;
-    const cidW = cidFont.widthOfTextAtSize(certText, cidSize);
-    const cx = ((t.certIdX ?? 50) / 100) * config.width - cidW / 2;
+    const text = await prepareText(certText, cidSize);
+    const cx = computePdfTextX(config.width, t.certIdX ?? 50, text.measure(certText), "center");
     const cy = config.height - (((t.certIdY ?? 90) / 100) * config.height);
-    page.drawText(certText, { x: cx, y: cy, size: cidSize, font: cidFont, color: hexToRgb("#808080") });
+    await text.draw(certText, cx, cy, "#808080");
   }
 
   // 5. Draw Org Name
   if (t.showOrgName !== false) {
     const orgText = sanitizeText(config.organizationName || "Org Name");
-    const orgFont = helveticaBold;
     const orgSize = 10;
-    const orgW = orgFont.widthOfTextAtSize(orgText, orgSize);
-    const ox = ((t.orgNameX ?? 10) / 100) * config.width - orgW / 2;
+    const text = await prepareText(orgText, orgSize, true);
+    const ox = computePdfTextX(config.width, t.orgNameX ?? 10, text.measure(orgText), "center");
     const oy = config.height - (((t.orgNameY ?? 90) / 100) * config.height);
-    page.drawText(orgText, { x: ox, y: oy, size: orgSize, font: orgFont, color: hexToRgb("#141E32") });
+    await text.draw(orgText, ox, oy, "#141E32");
   }
 
   // 6. Draw Dynamic Text Fields
@@ -243,28 +286,18 @@ export const generateCertificatePDF = async (
     const val = resolveFieldValue({ fieldKey: f.fieldKey, label: f.label }, { recipientName: data.recipientName, recipientData: data.recipientData });
     if (!val) continue;
 
-    const font = f.fontWeight === "bold" ? helveticaBold : helvetica;
-    const measure = (s: string) => font.widthOfTextAtSize(sanitizeText(s), f.fontSize);
+    const text = await prepareText(val, f.fontSize, f.fontWeight === "bold");
     
     // If it's a template field and has maxWidth, wrap it. Else use single line.
     const isTemplateText = f.label.includes("{{");
-    const safeVal = sanitizeText(val);
-    const lines = (isTemplateText && f.maxWidth) ? wrapText(safeVal, measure, f.maxWidth) : [safeVal];
+    const lines = (isTemplateText && f.maxWidth) ? wrapText(val, text.measure, f.maxWidth) : [val];
 
     for (let i = 0; i < lines.length; i++) {
-      const line = sanitizeText(lines[i]);
-      if (!line) continue;
-      const lineW = measure(line);
+      const line = lines[i];
+      const lineW = text.measure(line);
       const px = computePdfTextX(config.width, f.xPosition, lineW, f.textAlign);
-      const py = computePdfBaselineY(config.height, f.yPosition, f.fontSize, lines.length, i);
-
-      page.drawText(line, {
-        x: px,
-        y: py,
-        size: f.fontSize,
-        font: font,
-        color: hexToRgb(f.fontColor || "#000000"),
-      });
+      const py = computePdfBaselineY(config.height, f.yPosition, f.fontSize, lines.length, i, f.verticalAlign);
+      await text.draw(line, px, py, f.fontColor || "#000000");
     }
   }
 

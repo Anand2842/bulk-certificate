@@ -1,8 +1,10 @@
-import { useState, useEffect } from "react";
+﻿import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PublicLayout } from "@/components/PublicLayout";
 import { ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -34,6 +36,7 @@ const Verify = () => {
     const token = searchToken || query.trim();
     if (!token) return;
     setStatus("loading");
+    setBranding(null);
 
     let cert: any = null;
     let usedFallback = false;
@@ -113,14 +116,10 @@ const Verify = () => {
       }
 
       // Log verification
-      try {
-        await supabase.from("certificate_verifications").insert({
-          certificate_id: cert.id,
-          user_agent: navigator.userAgent,
-        });
-      } catch {
-        // Non-critical
-      }
+      void supabase.rpc("log_certificate_verification", {
+        _token: token,
+        _user_agent: navigator.userAgent,
+      }).then(() => {});
     } else if (cert.branding) {
       setBranding(cert.branding as OrgBranding);
     }
@@ -175,56 +174,33 @@ const Verify = () => {
   const logoUrl = branding?.org_logo_url;
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <PublicLayout>
       <Helmet>
-        <title>{branding?.org_name ? `${branding.org_name} · Verify Certificate` : "Verify Certificate"}</title>
+        <title>{branding?.org_name ? `${branding.org_name} · Verify Certificate` : "Verify Certificate · CertifyPro"}</title>
         {logoUrl && <link rel="icon" href={logoUrl} />}
       </Helmet>
-      {/* Header */}
-      <header className="border-b border-border bg-card">
-        <div className="container mx-auto flex items-center justify-center h-14 px-4">
-          <div className="flex items-center gap-2">
-            {logoUrl ? (
-              <img src={logoUrl} alt={displayName} className="h-7 w-7 rounded object-contain" />
-            ) : (
-              <ShieldCheck className="h-5 w-5 text-primary" />
-            )}
-            <span className="font-heading text-lg font-semibold text-foreground">{displayName}</span>
-          </div>
+      <div className="space-y-5">
+        <div>
+          <span className="mb-4 grid size-12 place-items-center rounded-xl bg-secondary text-primary">
+            {logoUrl ? <img src={logoUrl} alt={displayName} className="size-9 rounded object-contain" /> : <ShieldCheck />}
+          </span>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Verify certificate</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Enter a certificate ID or open the link from its QR code.</p>
         </div>
-      </header>
-
-      {/* Main */}
-      <main className="flex-1 flex items-start justify-center px-4 py-8 sm:py-16">
-        <div className="w-full max-w-sm space-y-6">
-          {/* Title */}
-          <div className="text-center">
-            <h1 className="font-heading text-2xl font-bold text-foreground">Verify Certificate</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Enter the certificate ID or scan the QR code.
-            </p>
-          </div>
-
-          {/* Search */}
-          <div className="flex gap-2">
-            <Input
-              placeholder="Certificate ID or Token..."
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                if (status !== "idle") setStatus("idle");
-              }}
-              onKeyDown={(e) => e.key === "Enter" && handleVerify()}
-            />
-            <Button onClick={() => handleVerify()} disabled={status === "loading"} size="icon" className="shrink-0">
-              {status === "loading" ? (
-                <div className="h-4 w-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-              ) : (
-                <Search className="h-4 w-4" />
-              )}
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(); }}>
+          <Label htmlFor="verify-query">Certificate ID or verification code</Label>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
+              setQuery(event.target.value);
+              if (status !== "idle") setStatus("idle");
+            }} />
+            <Button type="submit" disabled={status === "loading"}>
+              {status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Search />}
+              Verify
             </Button>
           </div>
-
+        </form>
+        <div aria-live="polite" aria-busy={status === "loading"}>
           {/* ✅ Verified */}
           {status === "found" && certificate && isActive && (
             <VerifiedCard
@@ -250,17 +226,9 @@ const Verify = () => {
           {/* 📡 Network error */}
           {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify()} />}
 
-          {/* Footer */}
-          <p className="text-center text-xs text-muted-foreground pt-4">
-            {branding ? (
-              <>Verified by <span className="font-medium text-foreground">{displayName}</span></>
-            ) : (
-              <>Powered by <span className="font-medium text-foreground">CertifyPro</span></>
-            )}
-          </p>
         </div>
-      </main>
-    </div>
+      </div>
+    </PublicLayout>
   );
 };
 
@@ -370,9 +338,9 @@ const NotFoundCard = () => (
       <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center mb-3">
         <XCircle className="h-8 w-8 text-destructive" />
       </div>
-      <h3 className="font-heading text-lg font-bold text-foreground">Invalid Certificate</h3>
+      <h2 className="font-heading text-lg font-bold text-foreground">Certificate not found</h2>
       <p className="mt-2 text-sm text-muted-foreground text-center">
-        No certificate matches this ID. Please check and try again.
+        Check the certificate ID or scan the QR code again.
       </p>
     </div>
   </div>
@@ -386,7 +354,7 @@ const NetworkErrorCard = ({ onRetry }: { onRetry: () => void }) => (
       </div>
       <h3 className="font-heading text-lg font-bold text-foreground">Connection Problem</h3>
       <p className="mt-2 text-sm text-muted-foreground text-center">
-        We couldn't reach our verification service. This doesn't mean the certificate is invalid — please check your connection and try again.
+        Check your connection and try again.
       </p>
       <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
         <RefreshCw className="h-3.5 w-3.5" />

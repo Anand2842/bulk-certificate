@@ -120,6 +120,7 @@ export type Database = {
           status: string
           template_id: string
           updated_at: string
+          verification_fields: string[] | null
           verification_token: string
         }
         Insert: {
@@ -138,6 +139,7 @@ export type Database = {
           status?: string
           template_id: string
           updated_at?: string
+          verification_fields?: string[] | null
           verification_token?: string
         }
         Update: {
@@ -156,6 +158,7 @@ export type Database = {
           status?: string
           template_id?: string
           updated_at?: string
+          verification_fields?: string[] | null
           verification_token?: string
         }
         Relationships: [
@@ -430,6 +433,26 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      log_certificate_verification: {
+        Args: { _token: string; _user_agent: string }
+        Returns: undefined
+      }
+      certificate_credit_balance: {
+        Args: { _organization_id: string }
+        Returns: number
+      }
+      my_certificate_credit_balance: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      list_public_certificate_coupons: {
+        Args: Record<PropertyKey, never>
+        Returns: { code: string; discount_percent: number; ends_at: string | null }[]
+      }
+      quote_certificate_credits: {
+        Args: { _quantity: number; _coupon?: string }
+        Returns: { subtotal_paise: number; total_paise: number; discount_percent: number; coupon_code: string | null }[]
+      }
       create_user_organization: {
         Args: { _name: string; _owner_id: string; _slug: string }
         Returns: string

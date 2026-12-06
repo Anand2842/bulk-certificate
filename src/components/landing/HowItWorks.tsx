@@ -1,46 +1,29 @@
+﻿import { Download, LayoutTemplate, ScanLine, Users } from "lucide-react";
+
 const steps = [
-  { step: "01", title: "Upload Template", description: "Upload your certificate background image or PDF, along with your logo and signature." },
-  { step: "02", title: "Map Fields", description: "Define where recipient name, date, certificate ID, and other fields appear on the template." },
-  { step: "03", title: "Import Data", description: "Upload a CSV with recipient details or enter them one by one for single certificates." },
-  { step: "04", title: "Generate & Share", description: "Generate certificates with unique QR codes. Download PDFs or send them via email." },
+  { icon: LayoutTemplate, title: "Choose a design", detail: "Start with a certificate template or use your own design." },
+  { icon: Users, title: "Add recipients", detail: "Enter one recipient or upload names from CSV or Excel." },
+  { icon: ScanLine, title: "Review and issue", detail: "Preview your PDF and choose which details are public." },
+  { icon: Download, title: "Download", detail: "Get a PDF or a ZIP of the batch, ready to share." },
 ];
 
-const HowItWorks = () => {
-
-  return (
-    <section id="how-it-works" className="section-padding">
-      <div className="container mx-auto">
-        <div className="text-center mb-16">
-          <h2 className="font-heading text-3xl lg:text-4xl font-bold text-foreground">
-            How It Works
-          </h2>
-          <p className="mt-4 text-muted-foreground max-w-lg mx-auto">
-            Four simple steps from template to verified certificate.
-          </p>
-        </div>
-
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {steps.map((s, i) => (
-            <div key={s.step} className="relative">
-              {i < steps.length - 1 && (
-                <div className="hidden lg:block absolute top-8 left-full w-full h-px bg-border -translate-x-1/2" />
-              )}
-              <div className="text-4xl font-heading font-bold text-accent/20 mb-3">{s.step}</div>
-              <h3 className="font-heading text-lg font-semibold text-foreground">{s.title}</h3>
-              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">{s.description}</p>
+const HowItWorks = () => (
+  <section id="how-it-works" className="page-width scroll-mt-24 pb-14 sm:pb-20">
+    <div className="rounded-3xl border bg-card p-5 sm:p-9">
+      <h2 className="mb-6 text-3xl font-extrabold tracking-tight sm:text-4xl">How it works</h2>
+      <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+        {steps.map(({ icon: Icon, title, detail }) => (
+          <div key={title} className="flex gap-3 xl:flex-col">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary"><Icon className="size-5" /></span>
+            <div>
+              <h3 className="font-bold">{title}</h3>
+              <p className="mt-1 max-w-[28ch] text-sm leading-relaxed text-muted-foreground">{detail}</p>
             </div>
-          ))}
-        </div>
-
-        {/* CTA */}
-        <div className="mt-12 text-center">
-          <p className="text-muted-foreground text-sm">
-            Ready to get started? Create your first template in minutes.
-          </p>
-        </div>
+          </div>
+        ))}
       </div>
-    </section>
-  );
-};
+    </div>
+  </section>
+);
 
 export default HowItWorks;

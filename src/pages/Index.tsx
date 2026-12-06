@@ -4,11 +4,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Loader2 } from "lucide-react";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
-import Stats from "@/components/landing/Stats";
-import Features from "@/components/landing/Features";
+import { DesignGallery } from "@/components/DesignGallery";
 import HowItWorks from "@/components/landing/HowItWorks";
-import TrustSignals from "@/components/landing/TrustSignals";
-import Testimonials from "@/components/landing/Testimonials";
+import { Pricing } from "@/components/landing/Pricing";
 import FAQ from "@/components/landing/FAQ";
 import Footer from "@/components/landing/Footer";
 
@@ -23,12 +21,7 @@ const jsonLd = {
   offers: {
     "@type": "Offer",
     price: "0",
-    priceCurrency: "USD",
-  },
-  aggregateRating: {
-    "@type": "AggregateRating",
-    ratingValue: "4.9",
-    reviewCount: "200",
+    priceCurrency: "INR",
   },
 };
 
@@ -83,16 +76,18 @@ const Index = () => {
       <Helmet>
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
         <script type="application/ld+json">{JSON.stringify(faqJsonLd)}</script>
-        <link rel="canonical" href="https://verify-ease-pro.lovable.app/" />
       </Helmet>
       <Navbar />
-      <Hero />
-      <Stats />
-      <Features />
-      <HowItWorks />
-      <TrustSignals />
-      <Testimonials />
-      <FAQ />
+      <main>
+        <Hero />
+        <section id="templates" className="page-width scroll-mt-24 pb-14 sm:pb-20">
+          <h2 className="mb-5 text-3xl font-extrabold tracking-tight sm:text-4xl">Find your starting design</h2>
+          <DesignGallery publicSite />
+        </section>
+        <HowItWorks />
+        <Pricing />
+        <FAQ />
+      </main>
       <Footer />
     </div>
   );

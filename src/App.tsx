@@ -1,18 +1,22 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Outlet, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthContext";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { WorkspaceLayout } from "@/components/WorkspaceLayout";
 import Index from "./pages/Index.tsx";
-import Dashboard from "./pages/Dashboard.tsx";
-import GenerateCertificates from "./pages/GenerateCertificates.tsx";
-import TemplateBuilder from "./pages/TemplateBuilder.tsx";
-import Verify from "./pages/Verify.tsx";
-import Login from "./pages/Login.tsx";
-import ResetPassword from "./pages/ResetPassword.tsx";
-import NotFound from "./pages/NotFound.tsx";
+
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Billing = lazy(() => import("./pages/Billing"));
+const GenerateCertificates = lazy(() => import("./pages/GenerateCertificates"));
+const TemplateBuilder = lazy(() => import("./pages/TemplateBuilder"));
+const Verify = lazy(() => import("./pages/Verify"));
+const Login = lazy(() => import("./pages/Login"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
@@ -23,10 +27,14 @@ const App = () => (
       <Sonner />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthProvider>
+          <Suspense fallback={<div role="status" className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading…</div>}>
           <Routes>
             <Route path="/" element={<Index />} />
-            <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-            <Route path="/generate" element={<ProtectedRoute><GenerateCertificates /></ProtectedRoute>} />
+            <Route element={<ProtectedRoute><WorkspaceLayout><Outlet /></WorkspaceLayout></ProtectedRoute>}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/billing" element={<Billing />} />
+              <Route path="/generate" element={<GenerateCertificates />} />
+            </Route>
             <Route path="/templates/new" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
             <Route path="/templates/:id/edit" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
             <Route path="/verify" element={<Verify />} />
@@ -35,6 +43,7 @@ const App = () => (
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </Suspense>
         </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>

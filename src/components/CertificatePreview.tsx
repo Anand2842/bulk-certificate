@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { renderCertificateInto } from "@/lib/certificate-html-renderer";
 
 export interface PreviewField {
@@ -42,12 +42,10 @@ interface CertificatePreviewProps {
   orgName: string;
   canvasWidth?: number;
   canvasHeight?: number;
-  scale?: number;
 }
 
 /**
- * Shared certificate preview — renders via the SAME `renderCertificateInto`
- * function that the PDF generator uses, then html2canvas captures it.
+ * Certificate preview using the template's saved field positions.
  * Single source of truth → preview and PDF are pixel-identical.
  */
 const CertificatePreview = ({
@@ -58,9 +56,19 @@ const CertificatePreview = ({
   orgName,
   canvasWidth = 842,
   canvasHeight = 595,
-  scale = 0.7,
 }: CertificatePreviewProps) => {
   const ref = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const scale = width / canvasWidth;
+
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!ref.current) return;
@@ -78,22 +86,9 @@ const CertificatePreview = ({
   }, [template, fields, recipientName, recipientData, orgName, canvasWidth, canvasHeight]);
 
   return (
-    <div className="flex items-center justify-center p-4 overflow-auto">
-      <div
-        style={{
-          width: canvasWidth * scale,
-          height: canvasHeight * scale,
-        }}
-      >
-        <div
-          ref={ref}
-          className="border border-border shadow"
-          style={{
-            transform: `scale(${scale})`,
-            transformOrigin: "top left",
-          }}
-        />
-      </div>
+    <div ref={frame} className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: canvasWidth / canvasHeight }}>
+      <div ref={ref} className="absolute left-0 top-0"
+        style={{ transform: `scale(${scale})`, transformOrigin: "top left" }} />
     </div>
   );
 };

@@ -1,52 +1,44 @@
-import { useState } from "react";
+﻿import { Menu } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
-import { Menu, X, ShieldCheck } from "lucide-react";
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const Navbar = () => {
-  const [mobileOpen, setMobileOpen] = useState(false);
+const links = [
+  { href: "#templates", label: "Templates" },
+  { href: "#how-it-works", label: "How it works" },
+  { href: "#pricing", label: "Pricing" },
+];
 
-  return (
-    <nav className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md border-b border-border">
-      <div className="container mx-auto flex items-center justify-between h-16 px-6">
-        <Link to="/" className="flex items-center gap-2">
-          <ShieldCheck className="h-6 w-6 text-accent" />
-          <span className="font-heading text-xl font-semibold text-foreground">CertifyPro</span>
-        </Link>
-
-        <div className="hidden md:flex items-center gap-8">
-          <a href="#features" className="text-sm text-muted-foreground hover:text-foreground transition-colors">Features</a>
-          <a href="#how-it-works" className="text-sm text-muted-foreground hover:text-foreground transition-colors">How It Works</a>
-          <a href="#faq" className="text-sm text-muted-foreground hover:text-foreground transition-colors">FAQ</a>
-        </div>
-
-        <div className="hidden md:flex items-center gap-3">
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/login">Sign In</Link>
-          </Button>
-          <Button variant="hero" size="sm" asChild>
-            <Link to="/dashboard">Get Started</Link>
-          </Button>
-        </div>
-
-        <button className="md:hidden text-foreground" onClick={() => setMobileOpen(!mobileOpen)}>
-          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+const Navbar = () => (
+  <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+    <div className="page-width flex min-h-16 items-center justify-between gap-4 sm:min-h-[4.5rem]">
+      <Brand />
+      <nav aria-label="Main navigation" className="hidden items-center gap-5 text-sm font-semibold lg:flex">
+        {links.map(({ href, label }) => <a key={href} href={href} className="hover:text-primary">{label}</a>)}
+        <Link to="/verify" className="hover:text-primary">Verify certificate</Link>
+      </nav>
+      <div className="hidden items-center gap-2 lg:flex">
+        <Button variant="ghost" asChild><Link to="/login">Sign in</Link></Button>
+        <Button asChild><Link to="/login?mode=signup">Create an account</Link></Button>
       </div>
-
-      {mobileOpen && (
-        <div className="md:hidden bg-background border-b border-border px-6 py-4 space-y-3">
-          <a href="#features" className="block text-sm text-muted-foreground">Features</a>
-          <a href="#how-it-works" className="block text-sm text-muted-foreground">How It Works</a>
-          <a href="#faq" className="block text-sm text-muted-foreground">FAQ</a>
-          <div className="flex gap-3 pt-2">
-            <Button variant="ghost" size="sm" asChild><Link to="/login">Sign In</Link></Button>
-            <Button variant="hero" size="sm" asChild><Link to="/dashboard">Get Started</Link></Button>
-          </div>
-        </div>
-      )}
-    </nav>
-  );
-};
+      <div className="flex items-center gap-2 lg:hidden">
+        <Button className="hidden sm:inline-flex" size="sm" variant="ghost" asChild><Link to="/verify">Verify certificate</Link></Button>
+        <Sheet>
+          <SheetTrigger asChild><Button size="icon" variant="outline" aria-label="Open navigation"><Menu /></Button></SheetTrigger>
+          <SheetContent aria-describedby={undefined} className="bg-card">
+            <SheetTitle>CertifyPro</SheetTitle>
+            <nav aria-label="Main navigation" className="mt-6 grid gap-2">
+              {links.map(({ href, label }) => <SheetClose key={href} asChild><a href={href} className="rounded-lg px-3 py-2 font-semibold hover:bg-muted">{label}</a></SheetClose>)}
+              <SheetClose asChild><Link to="/verify" className="rounded-lg px-3 py-2 font-semibold hover:bg-muted">Verify certificate</Link></SheetClose>
+              <Button variant="outline" asChild><Link to="/login">Sign in</Link></Button>
+              <Button asChild><Link to="/login?mode=signup">Create an account</Link></Button>
+            </nav>
+          </SheetContent>
+        </Sheet>
+      </div>
+    </div>
+  </header>
+);
 
 export default Navbar;

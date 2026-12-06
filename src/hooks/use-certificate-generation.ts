@@ -1,13 +1,13 @@
 import { useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  generateCertificatePDF,
   generateSerialNumber,
   type CertificateData,
-  type GenerationConfig,
+  type CertificateRenderer,
 } from "@/lib/certificate-generator";
 import JSZip from "jszip";
 import { toast } from "@/hooks/use-toast";
+import { CERTIFICATE_PDF_BUCKET, certificateFileName, getCertificatePdf, privateCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
 
 interface BatchRow {
   recipientName: string;
@@ -38,21 +38,24 @@ export const useCertificateGeneration = () => {
   const generateBatch = useCallback(
     async (
       rows: BatchRow[],
-      config: GenerationConfig,
+      renderPdf: CertificateRenderer,
+      issuedAt: string,
       organizationId: string,
       templateId: string,
-      batchId: string
+      batchId: string,
+      verificationFields: string[],
     ): Promise<GenerationResult> => {
       setGenerating(true);
       setTotal(rows.length);
       setProgress(0);
 
-      const verifyBaseUrl = window.location.origin;
       const results: GenerationResult = { success: 0, failed: 0, certificates: [] };
 
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i];
         const serialNumber = generateSerialNumber();
+        let draftId: string | undefined;
+        let pdfPath: string | undefined;
 
         try {
           const certData: CertificateData = {
@@ -73,54 +76,39 @@ export const useCertificateGeneration = () => {
               recipient_name: row.recipientName,
               recipient_email: row.recipientEmail || null,
               recipient_data: row.recipientData,
-              status: "active",
-              issued_at: config.issueDate || new Date().toISOString(),
+              verification_fields: verificationFields,
+              status: "draft",
+              issued_at: issuedAt,
             })
             .select("id, verification_token")
             .single();
 
-          if (insertError || !certRecord) {
-            console.error("Insert error:", insertError);
-            results.failed++;
-            setProgress(i + 1);
-            continue;
-          }
+          if (insertError) throw insertError;
 
+          draftId = certRecord.id;
           certData.verificationToken = certRecord.verification_token;
-          const pdfBytes = await generateCertificatePDF(certData, config, verifyBaseUrl);
+          const pdfBytes = await renderPdf(certData);
           const pdfBuffer = new Uint8Array(pdfBytes.length);
           pdfBuffer.set(pdfBytes);
           const pdfBlob = new Blob([pdfBuffer.buffer], { type: "application/pdf" });
 
-          const pdfPath = `${organizationId}/${batchId}/${certRecord.id}.pdf`;
+          pdfPath = `${organizationId}/${batchId}/${certRecord.id}.pdf`;
           const { error: uploadError } = await supabase.storage
-            .from("generated-certificates")
+            .from(CERTIFICATE_PDF_BUCKET)
             .upload(pdfPath, pdfBlob, { contentType: "application/pdf" });
 
-          if (uploadError) {
-            console.error("Upload error:", uploadError);
-            results.failed++;
-            setProgress(i + 1);
-            continue;
-          }
+          if (uploadError) throw uploadError;
 
-          const { data: urlData } = supabase.storage
-            .from("generated-certificates")
-            .getPublicUrl(pdfPath);
-
-          const pdfUrl = urlData.publicUrl;
+          const pdfUrl = privateCertificatePdf(pdfPath);
 
           const { error: updateError } = await supabase
             .from("certificates")
-            .update({ pdf_url: pdfUrl })
-            .eq("id", certRecord.id);
+            .update({ pdf_url: pdfUrl, status: "active" })
+            .eq("id", certRecord.id)
+            .select("id")
+            .single();
 
-          if (updateError) {
-            console.error("Certificate update error:", updateError);
-            results.failed++;
-            setProgress(i + 1);
-            continue;
-          }
+          if (updateError) throw updateError;
 
           results.success++;
           results.certificates.push({
@@ -129,8 +117,18 @@ export const useCertificateGeneration = () => {
             pdfUrl,
           });
         } catch (err) {
-          console.error("Generation error for", row.recipientName, err);
+          console.error("Certificate generation failed", err);
           results.failed++;
+          if (draftId) {
+            const { data: discarded } = await supabase.from("certificates")
+              .delete().eq("id", draftId).eq("status", "draft").select("id").maybeSingle();
+            if (discarded && pdfPath) await supabase.storage.from(CERTIFICATE_PDF_BUCKET).remove([pdfPath]);
+          }
+          if (typeof err === "object" && err && "code" in err && err.code === "PT402") {
+            results.failed += rows.length - i - 1;
+            setProgress(rows.length);
+            break;
+          }
         }
 
         setProgress(i + 1);
@@ -167,17 +165,9 @@ export const useCertificateGeneration = () => {
 
       for (let i = 0; i < certificates.length; i++) {
         const cert = certificates[i];
-        const safeName = cert.recipientName.replace(/[^a-zA-Z0-9\s]/g, "").replace(/\s+/g, "_");
-        const pdfBlob =
-          cert.pdfBlob ??
-          (await fetch(cert.pdfUrl).then(async (response) => {
-            if (!response.ok) {
-              throw new Error(`Failed to fetch certificate for ${cert.recipientName}`);
-            }
-            return response.blob();
-          }));
+        const pdfBlob = cert.pdfBlob ?? await getCertificatePdf(cert.pdfUrl);
 
-        zip.file(`${safeName}_${cert.serialNumber}.pdf`, pdfBlob);
+        zip.file(certificateFileName(cert.recipientName, cert.serialNumber), pdfBlob);
 
         if ((i + 1) % 5 === 0) {
           await yieldToBrowser();
@@ -185,14 +175,7 @@ export const useCertificateGeneration = () => {
       }
 
       const zipBlob = await zip.generateAsync({ type: "blob" });
-      const url = URL.createObjectURL(zipBlob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${batchName.replace(/\s+/g, "_")}_certificates.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      saveCertificateFile(zipBlob, `${batchName.replace(/\s+/g, "_")}_certificates.zip`);
 
       toast({ title: "Download complete", description: `${certificates.length} certificates downloaded.` });
     },

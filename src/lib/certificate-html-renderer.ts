@@ -1,11 +1,9 @@
 /**
- * Shared HTML renderer for certificates.
- * Both the React preview component and the PDF generator use this
- * to produce identical layouts. The PDF generator captures the
- * resulting DOM with html2canvas to guarantee pixel-perfect parity.
+ * HTML renderer for the certificate preview. The PDF generator uses the same
+ * font stack and layout helpers.
  */
 import QRCode from "qrcode";
-import { resolveFieldValue, LINE_HEIGHT_RATIO, sanitizeText, getTextAnchorTransform, getTextAnchorTop } from "./certificate-layout";
+import { CERTIFICATE_FONT_FAMILY, resolveFieldValue, LINE_HEIGHT_RATIO, sanitizeText, getTextAnchorTransform, getTextAnchorTop } from "./certificate-layout";
 
 export interface RenderField {
   id?: string;
@@ -83,7 +81,7 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
     backgroundSize: "cover",
     backgroundPosition: "center",
     overflow: "hidden",
-    fontFamily: "Arial, Helvetica, sans-serif",
+    fontFamily: CERTIFICATE_FONT_FAMILY,
   });
 
   const data = { recipientName, recipientData };

@@ -1,24 +1,17 @@
-import { useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { ArrowLeft, FileQuestion } from "lucide-react";
+import { Link } from "react-router-dom";
+import { PublicLayout } from "@/components/PublicLayout";
+import { Button } from "@/components/ui/button";
 
-const NotFound = () => {
-  const location = useLocation();
-
-  useEffect(() => {
-    console.error("404 Error: User attempted to access non-existent route:", location.pathname);
-  }, [location.pathname]);
-
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-muted">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">404</h1>
-        <p className="mb-4 text-xl text-muted-foreground">Oops! Page not found</p>
-        <a href="/" className="text-primary underline hover:text-primary/90">
-          Return to Home
-        </a>
-      </div>
+const NotFound = () => (
+  <PublicLayout>
+    <div className="space-y-4">
+      <span className="grid size-12 place-items-center rounded-xl bg-secondary text-primary"><FileQuestion /></span>
+      <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Page not found</h1>
+      <p className="text-sm text-muted-foreground">Check the address or return to the CertifyPro home page.</p>
+      <Button asChild><Link to="/"><ArrowLeft /> Back to home</Link></Button>
     </div>
-  );
-};
+  </PublicLayout>
+);
 
 export default NotFound;

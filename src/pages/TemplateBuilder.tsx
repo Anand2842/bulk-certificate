@@ -1,26 +1,36 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ShieldCheck,
   ArrowLeft,
   Upload,
+  Eye,
+  Layers3,
+  LayoutTemplate,
+  SlidersHorizontal,
   Image,
   PenTool,
   Stamp,
   Plus,
   Trash2,
   Save,
-  GripVertical,
+  Type,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import CertificatePreview, { type PreviewField } from "@/components/CertificatePreview";
+import { TemplateStart } from "@/components/TemplateStart";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { LINE_HEIGHT_RATIO, getTextAnchorTransform, getTextAnchorTop } from "@/lib/certificate-layout";
+import { CERTIFICATE_FONT_FAMILY, LINE_HEIGHT_RATIO, getTextAnchorTransform, getTextAnchorTop, normalizeVerticalAlign, resolveFieldValue } from "@/lib/certificate-layout";
+import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
+import { resolveWorkspace } from "@/lib/workspace";
+import { cn } from "@/lib/utils";
 
 interface FieldItem {
   id: string;
@@ -59,39 +69,69 @@ const DEFAULT_FIELDS: Omit<FieldItem, "id">[] = [
 ];
 
 const SAMPLE_VALUES: Record<string, string> = {
-  recipient_name: "Bibak Kumar",
-  name: "Bibak Kumar",
-  full_name: "Bibak Kumar",
-  student_name: "Bibak Kumar",
-  father_name: "Rajendra Prasad Singh",
-  parent_name: "Rajendra Prasad Singh",
-  roll_no: "123060052",
-  roll_number: "123060052",
-  reg_no: "SBN/INTS/23-27/11014",
-  registration_no: "SBN/INTS/23-27/11014",
-  session: "2023-2027",
-  college: "R S COLLEGE TARAPUR, MUNGER",
-  course: "DATA ANALYTICS & REPORTING",
+  name: "Avery Patel",
+  full_name: "Avery Patel",
+  student_name: "Avery Patel",
+  father_name: "Rohan Patel",
+  parent_name: "Rohan Patel",
+  roll_no: "00124",
+  roll_number: "00124",
+  reg_no: "REG-00124",
+  registration_no: "REG-00124",
+  session: "2025–2026",
+  college: "Example College",
+  course: "Foundations of Design",
   grade: "A",
-  company: "SUNITI AND SONS INFOTECH LLP",
-  organization: "SUNITI AND SONS INFOTECH LLP",
-  start_date: "23.02.2026",
-  end_date: "20.03.2026",
-  date: "23.02.2026 to 20.03.2026",
+  company: "Example Training Institute",
+  organization: "Example Training Institute",
+  start_date: "12 May 2026",
+  end_date: "14 May 2026",
+  date: "14 May 2026",
 };
 
-const sampleFieldValue = (field: FieldItem) => {
-  const sampleForKey = (key: string) => SAMPLE_VALUES[key.trim().toLowerCase()] || key.trim().replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  const sample = field.label.includes("{{")
-    ? field.label.replace(/\{\{([^}]+)\}\}/g, (_, key) => sampleForKey(String(key)))
-    : SAMPLE_VALUES[field.fieldKey.toLowerCase()] || field.label || sampleForKey(field.fieldKey);
-  return sample || `{{${field.fieldKey}}}`;
+function fromSavedField(field: PreviewField): FieldItem {
+  return {
+    id: field.id,
+    fieldKey: field.field_key,
+    label: field.label,
+    xPosition: Number(field.x_position),
+    yPosition: Number(field.y_position),
+    fontSize: field.font_size,
+    fontColor: field.font_color,
+    fontWeight: field.font_weight || "normal",
+    textAlign: field.text_align,
+    verticalAlign: normalizeVerticalAlign(field.vertical_align),
+    maxWidth: field.max_width,
+    keyLocked: true,
+  };
+}
+
+const toPreviewField = (field: FieldItem): PreviewField => ({
+  id: field.id,
+  field_key: field.fieldKey,
+  label: field.label,
+  x_position: field.xPosition,
+  y_position: field.yPosition,
+  font_size: field.fontSize,
+  font_color: field.fontColor,
+  font_weight: field.fontWeight,
+  text_align: field.textAlign,
+  vertical_align: field.verticalAlign,
+  max_width: field.maxWidth,
+});
+
+const elementLabels = {
+  logo: "Logo",
+  signature: "Signature",
+  seal: "Seal or stamp",
+  qrCode: "QR code",
+  certId: "Certificate ID",
+  orgName: "Issuer name",
 };
 
-type DragTarget = string | "logo" | "signature" | "seal" | "qrCode" | "certId" | "orgName";
-
-// Global cache to prevent concurrent resolution calls
-let resolveOrgPromise: Promise<any> | null = null;
+type ElementKind = keyof typeof elementLabels;
+type ImageKind = "background" | "logo" | "signature" | "seal";
+type EditorPanel = "fields" | "design" | "properties";
 
 const TemplateBuilder = () => {
   const { user } = useAuth();
@@ -99,6 +139,16 @@ const TemplateBuilder = () => {
   const { id: editId } = useParams<{ id: string }>();
   const isEditMode = !!editId;
   const canvasRef = useRef<HTMLDivElement>(null);
+  const [started, setStarted] = useState(false);
+  const [draftDesign, setDraftDesign] = useState<CertificateDesign>();
+  const [previewing, setPreviewing] = useState(false);
+  const [uploading, setUploading] = useState<ImageKind | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [workspaceLoading, setWorkspaceLoading] = useState(!isEditMode);
+  const [workspaceError, setWorkspaceError] = useState("");
+  const [workspaceAttempt, setWorkspaceAttempt] = useState(0);
+  const editorOpen = isEditMode || started;
 
   const [templateName, setTemplateName] = useState("My Certificate Template");
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
@@ -124,15 +174,24 @@ const TemplateBuilder = () => {
   const [fields, setFields] = useState<FieldItem[]>(
     DEFAULT_FIELDS.map((f, i) => ({ ...f, id: `field-${i}` }))
   );
-  const [dragging, setDragging] = useState<DragTarget | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
   const [selectedField, setSelectedField] = useState<string | null>(null);
-  const [selectedAsset, setSelectedAsset] = useState<"logo" | "signature" | "seal" | "qrCode" | "certId" | "orgName" | null>(null);
+  const [selectedAsset, setSelectedAsset] = useState<ElementKind | null>(null);
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(isEditMode);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<EditorPanel | null>(null);
+  const [toolPanel, setToolPanel] = useState<"fields" | "design">("fields");
+  const [desktop, setDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  const panelTrigger = useRef<HTMLButtonElement>(null);
+  const sheetTitle = useRef<HTMLHeadingElement>(null);
+  const savedSnapshot = useRef<string | null>(null);
+  const issuerEdited = useRef({ name: false, logo: false });
   const [orgId, setOrgId] = useState<string | null>(null);
   const [orgName, setOrgName] = useState<string>("");
   const [orgLogoUrl, setOrgLogoUrl] = useState<string | null>(null);
-  const childClickedRef = useRef(false);
+  const editorTitle = useRef<HTMLHeadingElement>(null);
+  const templateTitleInput = useRef<HTMLInputElement>(null);
 
   const CANVAS_WIDTH = 842;
   const CANVAS_HEIGHT = 595;
@@ -140,114 +199,72 @@ const TemplateBuilder = () => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Auto-scale canvas to fit container using ResizeObserver
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const updateScale = () => {
       const { clientWidth, clientHeight } = el;
-      const pad = 48;
+      const pad = clientWidth < 500 ? 28 : 56;
       const scaleX = (clientWidth - pad) / CANVAS_WIDTH;
       const scaleY = (clientHeight - pad) / CANVAS_HEIGHT;
-      setCanvasScale(Math.min(1, scaleX, scaleY));
+      setCanvasScale(Math.max(0.1, Math.min(1, scaleX, scaleY)));
     };
     updateScale();
     const ro = new ResizeObserver(updateScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [editorOpen, desktop]);
 
   useEffect(() => {
-    if (!user) return;
-    const getOrg = async () => {
-      let org: any = null;
-
-      if (resolveOrgPromise) {
-        org = await resolveOrgPromise;
-      } else {
-        const doResolve = async () => {
-          let orgs: any[] | null = null;
-          
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const { data } = await supabase
-              .from("organizations")
-              .select("id, created_at")
-              .eq("owner_id", user.id)
-              .order("created_at", { ascending: true })
-              .limit(20);
-            orgs = data;
-            if (orgs && orgs.length > 0) break;
-            if (attempt < 2) await new Promise(r => setTimeout(r, 500));
-          }
-          let foundOrg = orgs?.[0];
-          if (orgs && orgs.length > 0) {
-            const { data: templateOrgs } = await supabase
-              .from("templates")
-              .select("organization_id, created_at")
-              .in("organization_id", orgs.map((item) => item.id))
-              .order("created_at", { ascending: false })
-              .limit(1);
-            const activeOrgId = templateOrgs?.[0]?.organization_id;
-            foundOrg = orgs.find((item) => item.id === activeOrgId) || foundOrg;
-          }
-          if (!foundOrg) {
-            const slug = `org-${user.id.substring(0, 8)}`;
-            const { data: newOrgId } = await supabase.rpc('create_user_organization', {
-              _name: 'My Organization',
-              _slug: slug,
-              _owner_id: user.id,
-            });
-            if (newOrgId) {
-              foundOrg = { id: newOrgId as string } as any;
-            } else {
-              // 409 = slug conflict — re-query by owner_id (RLS allows this)
-              const { data: retryOrgs } = await supabase
-                .from('organizations')
-                .select('id')
-                .eq('owner_id', user.id)
-                .limit(1);
-              if (retryOrgs && retryOrgs.length > 0) foundOrg = retryOrgs[0] as any;
-            }
-          }
-          return foundOrg;
-        };
-
-        resolveOrgPromise = doResolve();
-        try {
-          org = await resolveOrgPromise;
-        } finally {
-          setTimeout(() => { resolveOrgPromise = null; }, 1000);
-        }
-      }
-      if (org) {
+    if (!user || isEditMode) return;
+    let active = true;
+    setWorkspaceLoading(true);
+    setWorkspaceError("");
+    async function prepareWorkspace(userId: string) {
+      try {
+        const org = await resolveWorkspace(userId);
+        const { data } = await supabase.from("organizations").select("logo_url").eq("id", org.id).maybeSingle();
+        if (!active) return;
         setOrgId(org.id);
-        // Fetch current org name + logo so the user can edit them
-        const { data: orgRow } = await supabase
-          .from("organizations")
-          .select("name, logo_url")
-          .eq("id", org.id)
-          .single();
-        if (orgRow) {
-          setOrgName(orgRow.name || "");
-          setOrgLogoUrl((orgRow as any).logo_url || null);
-        }
+        setOrgName(org.name);
+        setOrgLogoUrl(data?.logo_url ?? null);
+      } catch {
+        if (active) setWorkspaceError("Could not load your workspace. Try again to save or upload.");
+      } finally {
+        if (active) setWorkspaceLoading(false);
       }
-    };
-    getOrg();
-  }, [user]);
+    }
+    void prepareWorkspace(user.id);
+    return () => { active = false; };
+  }, [user?.id, isEditMode, workspaceAttempt]);
+
+  useEffect(() => {
+    if (started && !isEditMode) editorTitle.current?.focus();
+  }, [isEditMode, started]);
 
   // Load existing template for edit mode
   useEffect(() => {
     if (!editId || !user) return;
+    let active = true;
     const loadTemplate = async () => {
       setLoading(true);
+      setLoadFailed(false);
+      savedSnapshot.current = null;
       try {
         const [tmplRes, fieldsRes] = await Promise.all([
           supabase.from("templates").select("*").eq("id", editId).single(),
           supabase.from("template_fields").select("*").eq("template_id", editId).order("sort_order"),
         ]);
-        const t = tmplRes.data as any;
+        if (!active) return;
+        const t = tmplRes.data;
         if (!t) { toast({ title: "Template not found", variant: "destructive" }); navigate("/dashboard"); return; }
+        if (fieldsRes.error) throw fieldsRes.error;
+        const { data: issuer } = await supabase.from("organizations")
+          .select("name, logo_url").eq("id", t.organization_id).maybeSingle();
+        if (!active) return;
         setOrgId(t.organization_id);
+        setOrgName(issuer?.name ?? "");
+        setOrgLogoUrl(issuer?.logo_url ?? null);
         setTemplateName(t.name);
         setBackgroundUrl(t.background_url);
         setLogoUrl(t.logo_url);
@@ -266,75 +283,94 @@ const TemplateBuilder = () => {
         setCertIdPos({ x: Number(t.cert_id_x ?? 50), y: Number(t.cert_id_y ?? 90) });
         setOrgNamePos({ x: Number(t.org_name_x ?? 10), y: Number(t.org_name_y ?? 90) });
 
-        const loadedFields = (fieldsRes.data || []).map((f: any) => ({
-          id: f.id,
-          fieldKey: f.field_key,
-          label: f.label,
-          xPosition: Number(f.x_position),
-          yPosition: Number(f.y_position),
-          fontSize: f.font_size,
-          fontColor: f.font_color,
-          fontWeight: f.font_weight || "normal",
-          textAlign: f.text_align,
-          verticalAlign: f.vertical_align || "middle",
-          maxWidth: f.max_width,
-          // Fields loaded from DB have already been used to generate certificates —
-          // lock their keys so a later label edit doesn't silently rename them and
-          // break existing recipient_data lookups.
-          keyLocked: true,
-        }));
-        if (loadedFields.length > 0) setFields(loadedFields);
+        const loadedFields = fieldsRes.data.map(fromSavedField);
+        setFields(loadedFields.length ? loadedFields : DEFAULT_FIELDS.map((field) => ({ ...field, id: field.fieldKey })));
+        setSelectedField(null);
+        setSelectedAsset(null);
       } catch (err: any) {
+        if (!active) return;
+        setLoadFailed(true);
         toast({ title: "Failed to load template", description: err.message, variant: "destructive" });
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    loadTemplate();
-  }, [editId, user]);
+    void loadTemplate();
+    return () => { active = false; };
+  }, [editId, user?.id, navigate]);
 
-  const uploadFile = async (file: File, bucket: string, path: string): Promise<string | null> => {
-    const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: true });
-    if (error) {
-      toast({ title: "Upload failed", description: error.message, variant: "destructive" });
-      return null;
+  function selectField(id: string) {
+    setSelectedField(id);
+    setSelectedAsset(null);
+  }
+
+  function selectElement(kind: ElementKind) {
+    setSelectedAsset(kind);
+    setSelectedField(null);
+  }
+
+  function startDesign(design?: CertificateDesign, artwork?: string) {
+    const firstField = { ...DEFAULT_FIELDS[0], id: "recipient-name", label: "Recipient name", yPosition: 50 };
+    const nextFields = design ? design.fields.map(fromSavedField) : [firstField];
+    setFields(nextFields);
+    if (design) {
+      setQrCodePos({ x: designSettings.qr_code_x, y: designSettings.qr_code_y });
+      setCertIdPos({ x: designSettings.cert_id_x, y: designSettings.cert_id_y });
+      setOrgNamePos({ x: designSettings.org_name_x, y: designSettings.org_name_y });
+    } else {
+      setOrgNamePos({ x: 50, y: 85 });
     }
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-    return data.publicUrl;
-  };
+    setDraftDesign(design);
+    setTemplateName(design?.name ?? "Untitled template");
+    setBackgroundUrl(artwork ?? design?.artwork ?? null);
+    setNameError("");
+    setUploadError("");
+    selectField(nextFields[0].id);
+    setStarted(true);
+  }
 
-  const handleImageUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-    type: "background" | "logo" | "signature" | "seal"
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file || !orgId) return;
-
-    const path = `${orgId}/${type}-${Date.now()}.${file.name.split(".").pop()}`;
-    const url = await uploadFile(file, "certificate-templates", path);
-    if (!url) return;
-
-    switch (type) {
-      case "background": setBackgroundUrl(url); break;
-      case "logo": setLogoUrl(url); break;
-      case "signature": setSignatureUrl(url); break;
-      case "seal": setSealUrl(url); break;
+  async function handleImageUpload(file: File, type: ImageKind, startWithUpload = false) {
+    if (uploading) return;
+    setUploadError("");
+    if (!orgId) {
+      setUploadError("Your workspace is unavailable. Try again before uploading.");
+      return;
     }
-  };
+    if (file.type && !file.type.startsWith("image/")) {
+      setUploadError("Choose an image file, such as PNG or JPEG.");
+      return;
+    }
 
-  const handlePointerDown = (target: DragTarget, e: React.PointerEvent) => {
+    setUploading(type);
+    try {
+      const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "image";
+      const path = `${orgId}/${type}-${crypto.randomUUID()}.${ext}`;
+      const bucket = supabase.storage.from("certificate-templates");
+      const { error } = await bucket.upload(path, file);
+      if (error) throw error;
+      const url = bucket.getPublicUrl(path).data.publicUrl;
+
+      if (startWithUpload) {
+        startDesign(undefined, url);
+        return;
+      }
+
+      const setImage = { background: setBackgroundUrl, logo: setLogoUrl, signature: setSignatureUrl, seal: setSealUrl };
+      setImage[type](url);
+    } catch {
+      setUploadError("Could not upload this image. Please try again.");
+    } finally {
+      setUploading(null);
+    }
+  }
+
+  const handlePointerDown = (target: string, e: React.PointerEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    childClickedRef.current = true;
-    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(target);
-    if (target === "logo" || target === "signature" || target === "seal" || target === "qrCode" || target === "certId" || target === "orgName") {
-      setSelectedAsset(target as any);
-      setSelectedField(null);
-    } else {
-      setSelectedField(target);
-      setSelectedAsset(null);
-    }
+    if (Object.prototype.hasOwnProperty.call(elementLabels, target)) selectElement(target as ElementKind);
+    else selectField(target);
   };
 
   const getCanvasPercent = useCallback((clientX: number, clientY: number) => {
@@ -386,18 +422,22 @@ const TemplateBuilder = () => {
     if (dragging) {
       window.addEventListener("pointermove", handlePointerMove);
       window.addEventListener("pointerup", handlePointerUp);
+      window.addEventListener("pointercancel", handlePointerUp);
       return () => {
         window.removeEventListener("pointermove", handlePointerMove);
         window.removeEventListener("pointerup", handlePointerUp);
+        window.removeEventListener("pointercancel", handlePointerUp);
       };
     }
   }, [dragging, handlePointerMove, handlePointerUp]);
 
   const addField = () => {
+    let next = fields.length + 1;
+    while (fields.some((field) => field.fieldKey === `field_${next}`)) next++;
     const newField: FieldItem = {
-      id: `field-${Date.now()}`,
-      fieldKey: `field_${fields.length + 1}`,
-      label: `Field ${fields.length + 1}`,
+      id: crypto.randomUUID(),
+      fieldKey: `field_${next}`,
+      label: `Field ${next}`,
       xPosition: 50,
       yPosition: 50,
       fontSize: 16,
@@ -410,8 +450,7 @@ const TemplateBuilder = () => {
       keyLocked: false,
     };
     setFields([...fields, newField]);
-    setSelectedField(newField.id);
-    setSelectedAsset(null);
+    selectField(newField.id);
   };
 
   const removeField = (id: string) => {
@@ -449,20 +488,50 @@ const TemplateBuilder = () => {
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent) => {
-    // Guard: if a child element just handled this interaction, skip
-    if (childClickedRef.current) {
-      childClickedRef.current = false;
-      return;
-    }
-    // Only deselect when clicking directly on the canvas background
     if (e.target === e.currentTarget) {
       setSelectedField(null);
       setSelectedAsset(null);
     }
   };
 
+  const documentSettings = {
+    width_px: CANVAS_WIDTH,
+    height_px: CANVAS_HEIGHT,
+    background_url: backgroundUrl,
+    logo_url: logoUrl,
+    signature_url: signatureUrl,
+    seal_url: sealUrl,
+    logo_x: logoPos.x,
+    logo_y: logoPos.y,
+    signature_x: signaturePos.x,
+    signature_y: signaturePos.y,
+    seal_x: sealPos.x,
+    seal_y: sealPos.y,
+    logo_width: logoSize.width,
+    logo_height: logoSize.height,
+    signature_width: signatureSize.width,
+    signature_height: signatureSize.height,
+    seal_width: sealSize.width,
+    seal_height: sealSize.height,
+    show_qr_code: showQrCode,
+    show_certificate_id: showCertificateId,
+    show_org_name: showOrgName,
+    qr_code_x: qrCodePos.x,
+    qr_code_y: qrCodePos.y,
+    cert_id_x: certIdPos.x,
+    cert_id_y: certIdPos.y,
+    org_name_x: orgNamePos.x,
+    org_name_y: orgNamePos.y,
+  };
+
   const handleSave = async () => {
-    if (!user || !orgId) return;
+    if (!user || !orgId || uploading || saving) return;
+    if (!templateName.trim()) {
+      setNameError("Enter a template name.");
+      templateTitleInput.current?.focus();
+      return;
+    }
+    setNameError("");
 
     // Guard 1: never save an empty template — this is the main cause of the
     // "template we saved is not showing" bug when combined with delete-then-insert.
@@ -501,52 +570,20 @@ const TemplateBuilder = () => {
 
     setSaving(true);
 
-    const templatePayload = {
-      name: templateName,
-      width_px: CANVAS_WIDTH,
-      height_px: CANVAS_HEIGHT,
-      background_url: backgroundUrl,
-      logo_url: logoUrl,
-      signature_url: signatureUrl,
-      seal_url: sealUrl,
-      logo_x: logoPos.x,
-      logo_y: logoPos.y,
-      signature_x: signaturePos.x,
-      signature_y: signaturePos.y,
-      seal_x: sealPos.x,
-      seal_y: sealPos.y,
-      logo_width: logoSize.width,
-      logo_height: logoSize.height,
-      signature_width: signatureSize.width,
-      signature_height: signatureSize.height,
-      seal_width: sealSize.width,
-      seal_height: sealSize.height,
-      show_qr_code: showQrCode,
-      show_certificate_id: showCertificateId,
-      show_org_name: showOrgName,
-      qr_code_x: qrCodePos.x,
-      qr_code_y: qrCodePos.y,
-      cert_id_x: certIdPos.x,
-      cert_id_y: certIdPos.y,
-      org_name_x: orgNamePos.x,
-      org_name_y: orgNamePos.y,
-    } as any;
+    const templatePayload = { ...documentSettings, name: templateName.trim() };
 
     // Snapshot for rollback if the field re-insert fails after we've deleted the old rows
     let oldFieldRows: any[] = [];
     let deletedOldRows = false;
 
     try {
-      // Persist organization branding (name + logo) so it appears on the verify page
-      if (orgId) {
-        const orgUpdate: any = {};
-        if (orgName.trim()) orgUpdate.name = orgName.trim();
-        orgUpdate.logo_url = orgLogoUrl;
-        const { error: orgErr } = await supabase
-          .from("organizations")
-          .update(orgUpdate)
-          .eq("id", orgId);
-        if (orgErr) console.warn("Failed to update organization branding", orgErr);
+      const issuer = {
+        ...(issuerEdited.current.name && orgName.trim() ? { name: orgName.trim() } : {}),
+        ...(issuerEdited.current.logo ? { logo_url: orgLogoUrl } : {}),
+      };
+      if (Object.keys(issuer).length) {
+        const { error } = await supabase.from("organizations").update(issuer).eq("id", orgId);
+        if (error) throw error;
       }
       let templateId: string;
 
@@ -585,22 +622,12 @@ const TemplateBuilder = () => {
         templateId = template.id;
       }
 
-      const fieldRows = fields.map((f, i) => ({
-        template_id: templateId,
-        field_key: f.fieldKey,
-        label: f.label,
-        x_position: f.xPosition,
-        y_position: f.yPosition,
-        font_size: f.fontSize,
-        font_color: f.fontColor,
-        font_weight: f.fontWeight,
-        text_align: f.textAlign,
-        vertical_align: f.verticalAlign,
-        max_width: f.maxWidth,
-        sort_order: i,
-      }));
+      const fieldRows = fields.map((field, index) => {
+        const { id: _editorId, ...row } = toPreviewField(field);
+        return { ...row, template_id: templateId, sort_order: index };
+      });
 
-      const { error: fieldsErr } = await supabase.from("template_fields").insert(fieldRows as any);
+      const { error: fieldsErr } = await supabase.from("template_fields").insert(fieldRows);
       if (fieldsErr) {
         // Rollback: template must not be left field-less.
         if (deletedOldRows && oldFieldRows.length > 0) {
@@ -621,7 +648,9 @@ const TemplateBuilder = () => {
       }
 
       toast({ title: "Template saved!", description: isEditMode ? "Template updated." : "Template created." });
-      navigate("/dashboard");
+      navigate(new URLSearchParams(window.location.search).get("from") === "generate"
+        ? `/generate?template=${templateId}`
+        : isEditMode ? "/dashboard" : "/dashboard?view=templates");
     } catch (error: any) {
       toast({
         title: "Error saving template",
@@ -636,153 +665,375 @@ const TemplateBuilder = () => {
     }
   };
 
-  const selectedFieldData = fields.find((f) => f.id === selectedField);
+  const selectedFieldData = fields.find((field) => field.id === selectedField);
+  const snapshot = JSON.stringify({
+    templateName, backgroundUrl, logoUrl, signatureUrl, sealUrl, logoPos, signaturePos, sealPos,
+    logoSize, signatureSize, sealSize, showQrCode, showCertificateId, showOrgName,
+    qrCodePos, certIdPos, orgNamePos, fields, orgName, orgLogoUrl,
+  });
 
-  return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <header className="border-b border-border bg-card shrink-0">
-        <div className="flex items-center justify-between h-14 px-4">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" asChild>
-              <Link to="/dashboard"><ArrowLeft className="h-4 w-4" /></Link>
-            </Button>
-            <ShieldCheck className="h-5 w-5 text-accent" />
-            <Input
-              value={templateName}
-              onChange={(e) => setTemplateName(e.target.value)}
-              className="border-none bg-transparent font-heading text-lg font-semibold h-auto p-0 focus-visible:ring-0 w-64"
-            />
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="hidden sm:flex items-center gap-2 mr-2 border-r border-border pr-4">
-              <div className="flex flex-col items-end">
-                <span className="text-sm font-medium text-foreground">{user?.email || "User Profile"}</span>
-              </div>
-              <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <span className="text-sm font-medium text-primary">
-                  {user?.email?.charAt(0).toUpperCase() || "U"}
-                </span>
-              </div>
-            </div>
-            <Button variant="hero" size="sm" onClick={handleSave} disabled={saving || loading}>
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {isEditMode ? "Update Template" : "Save Template"}
-            </Button>
-          </div>
-        </div>
-      </header>
+  useEffect(() => {
+    if (!loading && isEditMode && !loadFailed && savedSnapshot.current === null) savedSnapshot.current = snapshot;
+  }, [isEditMode, snapshot, loading, loadFailed]);
 
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left sidebar - uploads */}
-        <aside className="hidden md:block w-60 border-r border-border bg-card p-4 space-y-5 overflow-y-auto shrink-0">
-          <div className="space-y-2 pb-4 border-b border-border">
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Issuer</h3>
-            <div className="space-y-1">
-              <Label className="text-xs">Organization Name</Label>
-              <Input
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                placeholder="Your organization"
-                className="h-8 text-sm"
-              />
-              <p className="text-[10px] text-muted-foreground">Shown as "Issued by" on the verification page.</p>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Organization Logo URL</Label>
-              <Input
-                value={orgLogoUrl ?? ""}
-                onChange={(e) => setOrgLogoUrl(e.target.value || null)}
-                placeholder="https://…/logo.png"
-                className="h-8 text-sm"
-              />
-              <p className="text-[10px] text-muted-foreground">Appears in the verify page header + favicon.</p>
-            </div>
-          </div>
+  useEffect(() => {
+    const width = window.matchMedia("(min-width: 1024px)");
+    const resize = () => {
+      setDesktop(width.matches);
+      if (width.matches) setMobilePanel(null);
+    };
+    width.addEventListener("change", resize);
+    return () => width.removeEventListener("change", resize);
+  }, []);
 
-          <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Assets</h3>
+  useEffect(() => {
+    if (mobilePanel) sheetTitle.current?.focus();
+  }, [mobilePanel]);
 
+  const dirty = !isEditMode || (savedSnapshot.current !== null && snapshot !== savedSnapshot.current);
+  const editorDisabled = loading || loadFailed || saving;
+  const assetPositions = {
+    logo: [logoPos, setLogoPos],
+    signature: [signaturePos, setSignaturePos],
+    seal: [sealPos, setSealPos],
+    qrCode: [qrCodePos, setQrCodePos],
+    certId: [certIdPos, setCertIdPos],
+    orgName: [orgNamePos, setOrgNamePos],
+  } as const;
+  const imageSizes = {
+    logo: [logoSize, setLogoSize],
+    signature: [signatureSize, setSignatureSize],
+    seal: [sealSize, setSealSize],
+  } as const;
+  const example = draftDesign ?? certificateDesigns.find((design) => design.artwork === backgroundUrl);
+  const sampleData = { ...SAMPLE_VALUES, ...example?.sampleData };
+  const recipientName = example?.sampleName ?? "Avery Patel";
+  sampleData.recipient_name = recipientName;
+  for (const field of fields) {
+    if (!sampleData[field.fieldKey]) sampleData[field.fieldKey] = field.label || "Sample value";
+    for (const [, key] of field.label.matchAll(/\{\{([^}]+)\}\}/g)) {
+      const fieldKey = key.trim();
+      sampleData[fieldKey] ||= sampleData[fieldKey.toLowerCase()] || fieldKey.replace(/_/g, " ");
+    }
+  }
+
+  function openElement(element: ElementKind) {
+    selectElement(element);
+    if (!desktop) setMobilePanel("properties");
+  }
+
+  const fieldTools = (
+    <div className="space-y-4">
+      <div>
+        <h2 className="font-extrabold tracking-tight">Certificate fields</h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Select a field to edit its text style or position.</p>
+      </div>
+      <div className="space-y-1.5">
+        {fields.map((field) => (
+          <button key={field.id} type="button" aria-pressed={selectedField === field.id}
+            onClick={() => { selectField(field.id); if (!desktop) setMobilePanel("properties"); }}
+            className={cn("flex min-h-10 w-full min-w-0 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm font-semibold hover:bg-muted",
+              selectedField === field.id ? "border-primary/25 bg-secondary text-primary" : "border-transparent")}>
+            <Type className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{field.label.trim() || "Unnamed field"}</span>
+          </button>
+        ))}
+        {!fields.length && <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Add a field to place recipient details on your certificate.</p>}
+      </div>
+      <Button type="button" variant="secondary" className="w-full justify-start" onClick={() => {
+        addField();
+        if (!desktop) setMobilePanel("properties");
+        else window.requestAnimationFrame(() => document.getElementById("editor-label-template-text")?.focus());
+      }}><Plus /> Add field</Button>
+    </div>
+  );
+
+  const designTools = (
+    <div className="space-y-5">
+      <section aria-labelledby="template-artwork">
+        <h2 id="template-artwork" className="font-extrabold tracking-tight">Artwork</h2>
+        <div className="mt-3 grid gap-2">
           {[
-            { type: "background" as const, label: "Background", icon: Image, url: backgroundUrl },
-            { type: "logo" as const, label: "Logo", icon: ShieldCheck, url: logoUrl },
-            { type: "signature" as const, label: "Signature", icon: PenTool, url: signatureUrl },
-            { type: "seal" as const, label: "Seal / Stamp", icon: Stamp, url: sealUrl },
-          ].map((asset) => (
-            <div key={asset.type} className="space-y-2">
-              <Label className="text-xs">{asset.label}</Label>
-              {asset.url ? (
-                <div className="relative group">
-                  <img src={asset.url} alt={asset.label} className="w-full h-20 object-contain rounded-md border border-border bg-muted" />
-                  <label className="absolute inset-0 flex items-center justify-center bg-foreground/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-md">
-                    <span className="text-xs text-background font-medium">Replace</span>
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, asset.type)} />
-                  </label>
-                </div>
-              ) : (
-                <label className="flex flex-col items-center justify-center h-20 rounded-md border border-dashed border-border bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors">
-                  <Upload className="h-4 w-4 text-muted-foreground mb-1" />
-                  <span className="text-xs text-muted-foreground">Upload</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, asset.type)} />
+            { type: "background", label: "Background", icon: Image, url: backgroundUrl },
+            { type: "logo", label: "Logo", icon: ShieldCheck, url: logoUrl },
+            { type: "signature", label: "Signature", icon: PenTool, url: signatureUrl },
+            { type: "seal", label: "Seal or stamp", icon: Stamp, url: sealUrl },
+          ].map(({ type, label, icon: Icon, url }) => (
+            <div key={type} className="rounded-xl border bg-card p-2.5">
+              <div className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 shrink-0 text-primary" />{label}</div>
+              {type === "background" && url && <img src={url} alt="" className="mt-2 h-16 w-full rounded-md bg-muted object-contain" />}
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <label className={cn("relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs font-semibold hover:bg-muted focus-within:ring-2 focus-within:ring-ring",
+                  (!orgId || uploading) && "cursor-default opacity-60")}>
+                  {uploading === type ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+                  {uploading === type ? "Uploading…" : url ? "Replace" : "Upload"}
+                  <input type="file" accept="image/*" className="sr-only" disabled={!orgId || uploading !== null}
+                    aria-label={`${url ? "Replace" : "Upload"} ${label.toLowerCase()}`}
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      if (file) void handleImageUpload(file, type as ImageKind);
+                    }} />
                 </label>
-              )}
+                {url && type !== "background" && (
+                  <Button variant="ghost" className="h-8 px-2 text-xs" aria-label={`Position ${label.toLowerCase()}`}
+                    onClick={() => openElement(type as ElementKind)}>Position</Button>
+                )}
+              </div>
             </div>
           ))}
+        </div>
+        {uploadError && <p role="alert" className="mt-3 text-sm text-destructive">{uploadError}</p>}
+      </section>
 
-          <div className="border-t border-border pt-4">
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Fields</h3>
-            <div className="space-y-1">
-              {fields.map((field) => (
-                <button
-                  key={field.id}
-                  onClick={() => { setSelectedField(field.id); setSelectedAsset(null); }}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors ${
-                    selectedField === field.id
-                      ? "bg-primary text-primary-foreground"
-                      : "text-foreground hover:bg-muted"
-                  }`}
-                >
-                  <GripVertical className="h-3 w-3 shrink-0 opacity-50" />
-                  <span className="truncate">{field.label}</span>
-                </button>
+      <details className="rounded-xl border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-bold">Certificate details</summary>
+        <div className="mt-3 space-y-3">
+          {([
+            ["qrCode", showQrCode, setShowQrCode],
+            ["certId", showCertificateId, setShowCertificateId],
+            ["orgName", showOrgName, setShowOrgName],
+          ] as const).map(([kind, shown, setShown]) => (
+            <div key={kind} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 last:border-0 last:pb-0">
+              <Label htmlFor={`editor-display-${kind}`} className="text-xs">{elementLabels[kind]}</Label>
+              <Switch id={`editor-display-${kind}`} checked={shown} onCheckedChange={(checked) => {
+                setShown(checked);
+                if (!checked && selectedAsset === kind) setSelectedAsset(null);
+              }} />
+              {shown && <button type="button" className="basis-full rounded text-left text-xs font-semibold text-primary hover:underline"
+                aria-label={`Position ${elementLabels[kind].toLowerCase()}`} onClick={() => openElement(kind)}>Adjust position</button>}
+            </div>
+          ))}
+        </div>
+      </details>
+
+      <details className="rounded-xl border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-bold">Issuer settings</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">These details appear on your workspace’s verification pages.</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-organization-name" className="text-xs">Issuer name</Label>
+            <Input id="editor-organization-name" value={orgName} onChange={(e) => { setOrgName(e.target.value); issuerEdited.current.name = true; }} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-organization-logo" className="text-xs">Issuer logo URL</Label>
+            <Input id="editor-organization-logo" type="url" value={orgLogoUrl ?? ""} placeholder="https://example.com/logo.png"
+              onChange={(e) => { setOrgLogoUrl(e.target.value || null); issuerEdited.current.logo = true; }} />
+          </div>
+        </div>
+      </details>
+    </div>
+  );
+
+  const positionInputs = (position: AssetPosition, update: (next: Partial<AssetPosition>) => void) => (
+    <div className="grid grid-cols-2 gap-2">
+      <div className="space-y-1.5">
+        <Label htmlFor="editor-x" className="text-xs">Across (%)</Label>
+        <Input id="editor-x" type="number" value={Math.round(position.x)} min={0} max={100}
+          onChange={(e) => update({ x: Math.max(0, Math.min(100, Number(e.target.value))) })} />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="editor-y" className="text-xs">Down (%)</Label>
+        <Input id="editor-y" type="number" value={Math.round(position.y)} min={0} max={100}
+          onChange={(e) => update({ y: Math.max(0, Math.min(100, Number(e.target.value))) })} />
+      </div>
+    </div>
+  );
+
+  const properties = selectedFieldData ? (
+    <div key={selectedFieldData.id} className="space-y-4">
+      <div className="flex items-start justify-between gap-3 border-b pb-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted-foreground">Selected field</p>
+          <h3 className="break-words font-extrabold">{selectedFieldData.label.trim() || "Unnamed field"}</h3>
+        </div>
+        <Button variant="ghost" size="icon" className="size-8 shrink-0 text-destructive" aria-label="Remove field"
+          onClick={() => removeField(selectedFieldData.id)}><Trash2 /></Button>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="editor-label-template-text">Field name</Label>
+        <Input id="editor-label-template-text" value={selectedFieldData.label}
+          onChange={(event) => updateField(selectedFieldData.id, { label: event.target.value })} />
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="editor-font-size">Font size</Label>
+          <Input id="editor-font-size" type="number" min={8} max={72} value={selectedFieldData.fontSize}
+            onChange={(event) => updateField(selectedFieldData.id, { fontSize: Number(event.target.value) })} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="editor-color-hex">Text color</Label>
+          <div className="flex gap-1.5">
+            <input type="color" aria-label="Choose text color" className="h-10 w-8 shrink-0 cursor-pointer rounded-lg border bg-card"
+              value={/^#[0-9a-f]{6}$/i.test(selectedFieldData.fontColor) ? selectedFieldData.fontColor : "#000000"}
+              onChange={(event) => updateField(selectedFieldData.id, { fontColor: event.target.value })} />
+            <Input id="editor-color-hex" className="min-w-0 px-2" value={selectedFieldData.fontColor}
+              onChange={(event) => updateField(selectedFieldData.id, { fontColor: event.target.value })} />
+          </div>
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-sm font-semibold">Weight</p>
+        <div role="group" aria-label="Font weight" className="grid grid-cols-2 gap-1.5">
+          {["normal", "bold"].map((weight) => (
+            <Button key={weight} variant={selectedFieldData.fontWeight === weight ? "secondary" : "outline"} size="sm"
+              aria-pressed={selectedFieldData.fontWeight === weight} className="capitalize"
+              onClick={() => updateField(selectedFieldData.id, { fontWeight: weight })}>{weight}</Button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-sm font-semibold">Alignment</p>
+        <div role="group" aria-label="Text alignment" className="grid grid-cols-3 gap-1.5">
+          {["left", "center", "right"].map((align) => (
+            <Button key={align} variant={selectedFieldData.textAlign === align ? "secondary" : "outline"} size="sm"
+              className="px-1 capitalize" aria-pressed={selectedFieldData.textAlign === align}
+              onClick={() => updateField(selectedFieldData.id, { textAlign: align })}>{align}</Button>
+          ))}
+        </div>
+      </div>
+      <details className="rounded-xl border bg-card p-3">
+        <summary className="cursor-pointer text-sm font-bold">Advanced field settings</summary>
+        <div className="mt-3 space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-field-key" className="text-xs">Spreadsheet key</Label>
+            <Input id="editor-field-key" value={selectedFieldData.fieldKey}
+              onChange={(event) => updateField(selectedFieldData.id, { fieldKey: event.target.value })} />
+            <p className="text-xs leading-relaxed text-muted-foreground">Use {"{{key}}"} in a field name to combine text with a spreadsheet value.</p>
+          </div>
+          {positionInputs({ x: selectedFieldData.xPosition, y: selectedFieldData.yPosition }, (next) => {
+            updateField(selectedFieldData.id, { xPosition: next.x ?? selectedFieldData.xPosition, yPosition: next.y ?? selectedFieldData.yPosition });
+          })}
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-vertical-anchor" className="text-xs">Vertical anchor</Label>
+            <select id="editor-vertical-anchor" className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm capitalize"
+              value={selectedFieldData.verticalAlign} onChange={(event) => updateField(selectedFieldData.id, { verticalAlign: normalizeVerticalAlign(event.target.value) })}>
+              {["top", "middle", "bottom", "baseline"].map((anchor) => <option key={anchor}>{anchor}</option>)}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-max-width" className="text-xs">Maximum width (px)</Label>
+            <Input id="editor-max-width" type="number" min={1} value={selectedFieldData.maxWidth ?? ""} placeholder="Auto"
+              onChange={(event) => updateField(selectedFieldData.id, { maxWidth: event.target.value ? Number(event.target.value) : null })} />
+          </div>
+        </div>
+      </details>
+    </div>
+  ) : selectedAsset ? (
+    <div key={selectedAsset} className="space-y-4">
+      <div className="border-b pb-3">
+        <p className="text-xs font-medium text-muted-foreground">Selected element</p>
+        <h3 className="font-extrabold">{elementLabels[selectedAsset]}</h3>
+      </div>
+      {positionInputs(assetPositions[selectedAsset][0], (next) => assetPositions[selectedAsset][1]((position) => ({ ...position, ...next })))}
+      {selectedAsset in imageSizes && (() => {
+        const [size, setSize] = imageSizes[selectedAsset as keyof typeof imageSizes];
+        return (
+          <div>
+            <div className="grid grid-cols-2 gap-2">
+              {(["width", "height"] as const).map((dimension) => (
+                <div key={dimension} className="space-y-1.5">
+                  <Label htmlFor={`editor-asset-${dimension}`} className="text-xs capitalize">{dimension} (px)</Label>
+                  <Input id={`editor-asset-${dimension}`} type="number" min={0} value={size[dimension] || ""} placeholder="Auto"
+                    onChange={(event) => setSize((previous) => ({ ...previous, [dimension]: Number(event.target.value) }))} />
+                </div>
               ))}
             </div>
-            <Button variant="outline" size="sm" className="w-full mt-2" onClick={addField}>
-              <Plus className="h-3 w-3" /> Add Field
+            <p className="mt-2 text-xs text-muted-foreground">Leave blank for automatic sizing.</p>
+          </div>
+        );
+      })()}
+    </div>
+  ) : (
+    <div className="rounded-xl border border-dashed p-4">
+      <p className="font-semibold">Select an item</p>
+      <p className="mt-1 text-sm leading-relaxed text-muted-foreground">Choose a field or select an element on the certificate.</p>
+    </div>
+  );
+
+  if (!editorOpen) return (
+    <TemplateStart onChoose={startDesign} onUpload={(file) => void handleImageUpload(file, "background", true)}
+      uploading={uploading !== null} workspaceLoading={workspaceLoading} error={uploadError || workspaceError}
+      onRetryWorkspace={workspaceError ? () => setWorkspaceAttempt((attempt) => attempt + 1) : undefined} />
+  );
+
+  const status = loading || workspaceLoading ? "Loading workspace…" : loadFailed ? "Could not load template" : saving ? "Saving…"
+    : uploading ? "Uploading…" : dirty ? "Unsaved changes" : "All changes saved";
+  const editorBack = editId && new URLSearchParams(window.location.search).get("from") === "generate"
+    ? `/generate?template=${editId}` : "/dashboard?view=templates";
+
+  return (
+    <div className="flex h-dvh min-h-[24rem] flex-col bg-card">
+      <header className="shrink-0 border-b">
+        <div className="flex min-h-16 items-center gap-2 px-3 py-2 sm:gap-3 sm:px-5">
+          <Button variant="ghost" size="icon" className="shrink-0" asChild>
+            <Link to={editorBack} aria-label="Exit template editor"><ArrowLeft /></Link>
+          </Button>
+          <div className="min-w-0 flex-1">
+            <h1 ref={editorTitle} tabIndex={-1} className="text-xs font-semibold text-muted-foreground outline-none">Template editor</h1>
+            <Input ref={templateTitleInput} value={templateName} aria-label="Template name" disabled={editorDisabled}
+              aria-invalid={Boolean(nameError)} aria-describedby={nameError ? "editor-name-error" : undefined}
+              onChange={(event) => { setTemplateName(event.target.value); setNameError(""); }}
+              className="h-8 w-full max-w-sm border-transparent bg-transparent px-1 text-sm font-bold sm:text-base" />
+          </div>
+          <p role="status" className="hidden pr-2 text-xs text-muted-foreground sm:block">{status}</p>
+          <Button size="sm" onClick={() => void handleSave()} disabled={editorDisabled || !orgId || uploading !== null}>
+            {saving ? <Loader2 className="animate-spin" /> : <Save />}
+            {isEditMode ? "Update template" : "Save template"}
+          </Button>
+        </div>
+        <p role="status" className="px-4 pb-2 text-xs text-muted-foreground sm:hidden">{status}</p>
+        {nameError && <p role="alert" id="editor-name-error" className="px-4 pb-2 text-sm text-destructive sm:ml-12">{nameError}</p>}
+        {workspaceError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-t bg-destructive/5 px-4 py-2 text-sm">
+            <span>{workspaceError}</span>
+            <Button variant="outline" size="sm" onClick={() => setWorkspaceAttempt((attempt) => attempt + 1)}>Try again</Button>
+          </div>
+        )}
+      </header>
+      <main className="flex min-h-0 flex-1 overflow-hidden">
+        {desktop && !previewing && (
+          <aside aria-label="Template tools" className="w-52 shrink-0 overflow-y-auto border-r bg-card p-3 xl:w-60 xl:p-4">
+            <div role="group" aria-label="Editing tools" className="mb-5 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+              <Button size="sm" className="px-1.5" variant={toolPanel === "fields" ? "outline" : "ghost"}
+                aria-pressed={toolPanel === "fields"} onClick={() => setToolPanel("fields")}>Fields</Button>
+              <Button size="sm" className="px-1.5" variant={toolPanel === "design" ? "outline" : "ghost"}
+                aria-pressed={toolPanel === "design"} onClick={() => setToolPanel("design")}>Design</Button>
+            </div>
+            <fieldset disabled={editorDisabled} className="min-w-0">{toolPanel === "fields" ? fieldTools : designTools}</fieldset>
+          </aside>
+        )}
+        <section aria-label="Certificate canvas" className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f0edf6]">
+          <div className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-card/80 px-4 py-1.5">
+            <div className="flex flex-wrap items-center gap-x-2">
+              <h2 className="text-sm font-bold">{previewing ? "Certificate preview" : "Certificate"}</h2>
+              <span className="text-xs text-muted-foreground">Sample data</span>
+            </div>
+            <Button variant="outline" size="sm" className="bg-card" disabled={editorDisabled}
+              onClick={() => { setMobilePanel(null); setPreviewing(!previewing); }}>
+              {previewing ? <PenTool /> : <Eye />} {previewing ? "Back to editing" : "Preview"}
             </Button>
           </div>
-        </aside>
-
-        {/* Canvas */}
-        <div ref={containerRef} className="flex-1 bg-muted/30 overflow-auto">
-          {/* Centering wrapper — sized to the scaled visual canvas so scroll/layout is correct */}
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            minHeight: "100%",
-            minWidth: "100%",
-            padding: "24px",
-            boxSizing: "border-box" as const,
-          }}>
-            {/* Size placeholder so the page layout respects the scaled canvas */}
-            <div style={{
-              width: CANVAS_WIDTH * canvasScale,
-              height: CANVAS_HEIGHT * canvasScale,
-              flexShrink: 0,
-              position: "relative",
-            }}>
+          <div ref={containerRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+            <div className="relative shrink-0 shadow-[0_14px_36px_#26174028]" style={{ width: CANVAS_WIDTH * canvasScale, height: CANVAS_HEIGHT * canvasScale }}>
+              {previewing ? (
+                <CertificatePreview template={documentSettings} fields={fields.map(toPreviewField)}
+                  recipientData={sampleData} recipientName={recipientName} orgName={orgName || "Example issuer"}
+                  canvasWidth={CANVAS_WIDTH} canvasHeight={CANVAS_HEIGHT} />
+              ) : (
           <div
             ref={canvasRef}
             onPointerDown={handleCanvasPointerDown}
-            className="relative bg-background border border-border shadow-lg touch-none"
+            className="touch-none bg-white"
             style={{
               width: CANVAS_WIDTH,
               height: CANVAS_HEIGHT,
               transform: `scale(${canvasScale})`,
               transformOrigin: "top left",
-              backgroundImage: backgroundUrl ? `url(${backgroundUrl})` : undefined,
+              backgroundImage: backgroundUrl ? `url("${backgroundUrl}")` : undefined,
               backgroundSize: "cover",
               backgroundPosition: "center",
-              fontFamily: "Arial, Helvetica, sans-serif",
+              fontFamily: CERTIFICATE_FONT_FAMILY,
               position: "absolute",
               top: 0,
               left: 0,
@@ -795,7 +1046,7 @@ const TemplateBuilder = () => {
                 alt="Logo"
                 onPointerDown={(e) => handlePointerDown("logo", e)}
                 className={`absolute h-12 object-contain cursor-move select-none touch-none ${
-                  selectedAsset === "logo" ? "ring-2 ring-accent ring-offset-1" : "hover:ring-1 hover:ring-border"
+                  selectedAsset === "logo" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
                   left: `${logoPos.x}%`,
@@ -815,7 +1066,7 @@ const TemplateBuilder = () => {
                 alt="Signature"
                 onPointerDown={(e) => handlePointerDown("signature", e)}
                 className={`absolute h-10 object-contain cursor-move select-none touch-none ${
-                  selectedAsset === "signature" ? "ring-2 ring-accent ring-offset-1" : "hover:ring-1 hover:ring-border"
+                  selectedAsset === "signature" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
                   left: `${signaturePos.x}%`,
@@ -835,7 +1086,7 @@ const TemplateBuilder = () => {
                 alt="Seal"
                 onPointerDown={(e) => handlePointerDown("seal", e)}
                 className={`absolute h-16 object-contain cursor-move select-none touch-none ${
-                  selectedAsset === "seal" ? "ring-2 ring-accent ring-offset-1" : "hover:ring-1 hover:ring-border"
+                  selectedAsset === "seal" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
                   left: `${sealPos.x}%`,
@@ -853,7 +1104,7 @@ const TemplateBuilder = () => {
               <div
                 onPointerDown={(e) => handlePointerDown("qrCode", e)}
                 className={`absolute cursor-move select-none touch-none flex flex-col items-center ${
-                  selectedAsset === "qrCode" ? "ring-2 ring-accent ring-offset-1" : "hover:ring-1 hover:ring-border"
+                  selectedAsset === "qrCode" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
                   left: `${qrCodePos.x}%`,
@@ -873,7 +1124,7 @@ const TemplateBuilder = () => {
               <div
                 onPointerDown={(e) => handlePointerDown("certId", e)}
                 className={`absolute cursor-move select-none touch-none px-2 py-0.5 rounded ${
-                  selectedAsset === "certId" ? "ring-2 ring-accent ring-offset-1" : "hover:ring-1 hover:ring-border"
+                  selectedAsset === "certId" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
                   left: `${certIdPos.x}%`,
@@ -890,7 +1141,7 @@ const TemplateBuilder = () => {
               <div
                 onPointerDown={(e) => handlePointerDown("orgName", e)}
                 className={`absolute cursor-move select-none touch-none px-2 py-0.5 rounded ${
-                  selectedAsset === "orgName" ? "ring-2 ring-accent ring-offset-1" : "hover:ring-1 hover:ring-border"
+                  selectedAsset === "orgName" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
                   left: `${orgNamePos.x}%`,
@@ -898,7 +1149,7 @@ const TemplateBuilder = () => {
                   transform: "translate(-50%, -50%)",
                 }}
               >
-                <span className="text-[10px] font-bold text-foreground/70">Org Name</span>
+                <span className="text-[10px] font-bold text-foreground/70">{orgName || "Example issuer"}</span>
               </div>
             )}
 
@@ -906,7 +1157,6 @@ const TemplateBuilder = () => {
             {fields.map((field) => {
               const isSelected = selectedField === field.id;
               const align = (field.textAlign || "left") as "left" | "center" | "right";
-              const anchorLabel = `Pinned ${align} / ${field.verticalAlign}`;
               return (
                 <div key={field.id}>
                   <div
@@ -926,30 +1176,24 @@ const TemplateBuilder = () => {
                       wordBreak: field.label.includes("{{") ? "break-word" : "normal",
                     }}
                   >
-                    {sampleFieldValue(field)}
-                    <span className={`absolute inset-0 rounded pointer-events-none transition-shadow ${isSelected ? "ring-2 ring-accent ring-offset-1 shadow-md" : "ring-0"}`} />
+                    {resolveFieldValue(field, { recipientName, recipientData: sampleData })}
+                    <span className={`absolute inset-0 rounded pointer-events-none transition-shadow ${isSelected ? "ring-2 ring-primary ring-offset-1 shadow-md" : "ring-0"}`} />
                   </div>
 
-                  {isSelected && (
+                  {dragging === field.id && (
                     <>
                       <div
-                        className="absolute pointer-events-none bg-accent/40"
+                        className="absolute pointer-events-none bg-primary/20"
                         style={{ left: `${field.xPosition}%`, top: 0, width: "1px", height: "100%", transform: "translateX(-0.5px)" }}
                       />
                       <div
-                        className="absolute pointer-events-none bg-accent/40"
+                        className="absolute pointer-events-none bg-primary/20"
                         style={{ left: 0, top: `${field.yPosition}%`, width: "100%", height: "1px", transform: "translateY(-0.5px)" }}
                       />
                       <div
                         className="absolute pointer-events-none rounded-full bg-accent ring-2 ring-background shadow"
                         style={{ left: `${field.xPosition}%`, top: `${field.yPosition}%`, width: "10px", height: "10px", transform: "translate(-50%, -50%)" }}
                       />
-                      <div
-                        className="absolute pointer-events-none px-1.5 py-0.5 rounded text-[10px] font-medium bg-accent text-accent-foreground whitespace-nowrap shadow"
-                        style={{ left: `${field.xPosition}%`, top: `${field.yPosition}%`, transform: "translate(8px, -140%)" }}
-                      >
-                        {anchorLabel}
-                      </div>
                     </>
                   )}
                 </div>
@@ -962,206 +1206,49 @@ const TemplateBuilder = () => {
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div className="text-center text-muted-foreground">
                   <Image className="h-12 w-12 mx-auto mb-3 opacity-30" />
-                  <p className="text-sm">Upload a background image to start</p>
+                  <p className="text-sm">Add a field from the Fields panel</p>
                 </div>
               </div>
             )}
-          </div>
+                </div>
+              )}
             </div>
           </div>
+        </section>
+
+        {desktop && !previewing && (
+          <aside aria-label="Properties" className="w-64 shrink-0 overflow-y-auto border-l bg-card p-4 xl:w-72">
+            <h2 className="mb-4 font-extrabold tracking-tight">Properties</h2>
+            <fieldset className="min-w-0" disabled={editorDisabled}>{properties}</fieldset>
+          </aside>
+        )}
+      </main>
+      {!desktop && !previewing && (
+        <div className="grid shrink-0 grid-cols-3 gap-1.5 border-t bg-card px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+          {([
+            ["fields", "Fields", Layers3],
+            ["design", "Design", LayoutTemplate],
+            ["properties", "Properties", SlidersHorizontal],
+          ] as const).map(([panel, label, Icon]) => (
+            <Button key={panel} variant={panel === "properties" && (selectedField || selectedAsset) ? "secondary" : "outline"}
+              className="h-auto min-h-11 min-w-0 gap-1.5 px-1 py-2 text-xs sm:text-sm"
+              disabled={editorDisabled} aria-haspopup="dialog" aria-expanded={mobilePanel === panel}
+              onClick={(event) => { panelTrigger.current = event.currentTarget; setMobilePanel(panel); }}><Icon /> {label}</Button>
+          ))}
         </div>
-
-        {/* Right sidebar - always visible */}
-        <aside className="hidden md:block w-72 border-l border-border bg-card p-4 space-y-4 overflow-y-auto shrink-0">
-          {selectedAsset && (() => {
-            // Image assets (logo, signature, seal) have size controls
-            const isImageAsset = selectedAsset === "logo" || selectedAsset === "signature" || selectedAsset === "seal";
-            // System elements (qrCode, certId, orgName) only have position
-            const posMap: Record<string, [AssetPosition, React.Dispatch<React.SetStateAction<AssetPosition>>]> = {
-              logo: [logoPos, setLogoPos],
-              signature: [signaturePos, setSignaturePos],
-              seal: [sealPos, setSealPos],
-              qrCode: [qrCodePos, setQrCodePos],
-              certId: [certIdPos, setCertIdPos],
-              orgName: [orgNamePos, setOrgNamePos],
-            };
-            const [posState, setPos] = posMap[selectedAsset] || [{ x: 50, y: 50 }, () => {}];
-            const sizeState = selectedAsset === "logo" ? logoSize : selectedAsset === "signature" ? signatureSize : sealSize;
-            const setSize = selectedAsset === "logo" ? setLogoSize : selectedAsset === "signature" ? setSignatureSize : setSealSize;
-            const labelMap: Record<string, string> = { logo: "Logo", signature: "Signature", seal: "Seal", qrCode: "QR Code", certId: "Certificate ID", orgName: "Organization Name" };
-            return (
-              <>
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                  {labelMap[selectedAsset]} Properties
-                </h3>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label className="text-xs">X (%)</Label>
-                    <Input type="number" value={Math.round(posState.x)} onChange={(e) => setPos((p) => ({ ...p, x: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Y (%)</Label>
-                    <Input type="number" value={Math.round(posState.y)} onChange={(e) => setPos((p) => ({ ...p, y: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                  </div>
-                </div>
-                {isImageAsset && (
-                  <>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <Label className="text-xs">Width (px)</Label>
-                        <Input type="number" value={sizeState.width || ""} onChange={(e) => setSize((s) => ({ ...s, width: Number(e.target.value) }))} className="h-8 text-sm" placeholder="Auto" min={0} />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-xs">Height (px)</Label>
-                        <Input type="number" value={sizeState.height || ""} onChange={(e) => setSize((s) => ({ ...s, height: Number(e.target.value) }))} className="h-8 text-sm" placeholder="Auto" min={0} />
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground">Set 0 or empty for auto-sizing.</p>
-                  </>
-                )}
-              </>
-            );
-          })()}
-
-          {selectedFieldData && (
-            <>
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Field Properties</h3>
-                <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => removeField(selectedFieldData.id)}>
-                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                </Button>
-              </div>
-
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Label / Template Text</Label>
-                  <Input value={selectedFieldData.label} onChange={(e) => updateField(selectedFieldData.id, { label: e.target.value })} className="h-8 text-sm" />
-                  <p className="text-[10px] text-muted-foreground leading-tight">
-                    Use <code className="bg-muted px-0.5 rounded">{"{{column_name}}"}</code> for inline data, e.g.{" "}
-                    <code className="bg-muted px-0.5 rounded text-[9px]">{"S/O, D/O {{father_name}}"}</code>
-                  </p>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Field Key</Label>
-                  <Input value={selectedFieldData.fieldKey} onChange={(e) => updateField(selectedFieldData.id, { fieldKey: e.target.value })} className="h-8 text-sm font-mono" />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1">
-                    <Label className="text-xs">X (%)</Label>
-                    <Input type="number" value={Math.round(selectedFieldData.xPosition)} onChange={(e) => updateField(selectedFieldData.id, { xPosition: Number(e.target.value) })} className="h-8 text-sm" min={0} max={100} />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-xs">Y (%)</Label>
-                    <Input type="number" value={Math.round(selectedFieldData.yPosition)} onChange={(e) => updateField(selectedFieldData.id, { yPosition: Number(e.target.value) })} className="h-8 text-sm" min={0} max={100} />
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Bold</Label>
-                  <div className="flex gap-1">
-                    {["normal", "bold"].map((w) => (
-                      <Button key={w} variant={selectedFieldData.fontWeight === w ? "default" : "outline"} size="sm" className="flex-1 h-7 text-xs capitalize" onClick={() => updateField(selectedFieldData.id, { fontWeight: w })}>{w}</Button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Font Size</Label>
-                  <Input type="number" value={selectedFieldData.fontSize} onChange={(e) => updateField(selectedFieldData.id, { fontSize: Number(e.target.value) })} className="h-8 text-sm" min={8} max={72} />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Color</Label>
-                  <div className="flex gap-2">
-                    <input type="color" value={selectedFieldData.fontColor} onChange={(e) => updateField(selectedFieldData.id, { fontColor: e.target.value })} className="h-8 w-8 rounded border border-border cursor-pointer" />
-                    <Input value={selectedFieldData.fontColor} onChange={(e) => updateField(selectedFieldData.id, { fontColor: e.target.value })} className="h-8 text-sm font-mono flex-1" />
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Align</Label>
-                  <div className="flex gap-1">
-                    {["left", "center", "right"].map((a) => (
-                      <Button key={a} variant={selectedFieldData.textAlign === a ? "default" : "outline"} size="sm" className="flex-1 h-7 text-xs capitalize" onClick={() => updateField(selectedFieldData.id, { textAlign: a })}>{a}</Button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Vertical Anchor</Label>
-                  <div className="grid grid-cols-2 gap-1">
-                    {(["top", "middle", "bottom", "baseline"] as const).map((a) => (
-                      <Button key={a} variant={selectedFieldData.verticalAlign === a ? "default" : "outline"} size="sm" className="h-7 text-xs capitalize" onClick={() => updateField(selectedFieldData.id, { verticalAlign: a })}>{a}</Button>
-                    ))}
-                  </div>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Max Width (px)</Label>
-                  <Input type="number" value={selectedFieldData.maxWidth || ""} onChange={(e) => updateField(selectedFieldData.id, { maxWidth: e.target.value ? Number(e.target.value) : null })} className="h-8 text-sm" placeholder="Auto" />
-                </div>
-              </div>
-            </>
-          )}
-
-          {!selectedFieldData && !selectedAsset && (
-            <div className="flex flex-col items-center justify-center h-24 text-center text-muted-foreground">
-              <PenTool className="h-8 w-8 mb-2 opacity-30" />
-              <p className="text-sm">Select a field or asset to edit</p>
-            </div>
-          )}
-
-          {/* Display Toggles - always visible */}
-          <div className="border-t border-border pt-4 space-y-3">
-            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Display Options</h3>
-
-            <div className="flex items-center justify-between">
-              <Label className="text-xs">QR Code</Label>
-              <Switch checked={showQrCode} onCheckedChange={setShowQrCode} />
-            </div>
-            {showQrCode && (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">QR X (%)</Label>
-                  <Input type="number" value={Math.round(qrCodePos.x)} onChange={(e) => setQrCodePos((p) => ({ ...p, x: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">QR Y (%)</Label>
-                  <Input type="number" value={Math.round(qrCodePos.y)} onChange={(e) => setQrCodePos((p) => ({ ...p, y: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <Label className="text-xs">Certificate ID</Label>
-              <Switch checked={showCertificateId} onCheckedChange={setShowCertificateId} />
-            </div>
-            {showCertificateId && (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">ID X (%)</Label>
-                  <Input type="number" value={Math.round(certIdPos.x)} onChange={(e) => setCertIdPos((p) => ({ ...p, x: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">ID Y (%)</Label>
-                  <Input type="number" value={Math.round(certIdPos.y)} onChange={(e) => setCertIdPos((p) => ({ ...p, y: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <Label className="text-xs">Organization Name</Label>
-              <Switch checked={showOrgName} onCheckedChange={setShowOrgName} />
-            </div>
-            {showOrgName && (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label className="text-xs">Org X (%)</Label>
-                  <Input type="number" value={Math.round(orgNamePos.x)} onChange={(e) => setOrgNamePos((p) => ({ ...p, x: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Org Y (%)</Label>
-                  <Input type="number" value={Math.round(orgNamePos.y)} onChange={(e) => setOrgNamePos((p) => ({ ...p, y: Number(e.target.value) }))} className="h-8 text-sm" min={0} max={100} />
-                </div>
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
+      )}
+      <Sheet open={mobilePanel !== null} onOpenChange={(open) => { if (!open) setMobilePanel(null); }}>
+        <SheetContent side="bottom" aria-describedby={undefined} className="max-h-[80dvh] overflow-y-auto rounded-t-2xl bg-card p-5"
+          onOpenAutoFocus={(event) => { event.preventDefault(); sheetTitle.current?.focus(); }}
+          onCloseAutoFocus={(event) => { event.preventDefault(); panelTrigger.current?.focus(); }}>
+          <SheetTitle ref={sheetTitle} tabIndex={-1} className="mb-4 pr-7 outline-none">
+            {mobilePanel === "fields" ? "Fields" : mobilePanel === "design" ? "Design" : "Properties"}
+          </SheetTitle>
+          <fieldset disabled={editorDisabled} className="min-w-0">
+            {mobilePanel === "fields" ? fieldTools : mobilePanel === "design" ? designTools : properties}
+          </fieldset>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

@@ -7,6 +7,7 @@
 // ── Shared constants ──────────────────────────────────────────────
 /** Line-height multiplier applied to fontSize. Both preview CSS and PDF must use this. */
 export const LINE_HEIGHT_RATIO = 1.3;
+export const CERTIFICATE_FONT_FAMILY = 'Arial, Helvetica, "Noto Sans Devanagari", sans-serif';
 
 /**
  * Approximate ascent ratio for Helvetica / Arial (used to convert
@@ -62,31 +63,12 @@ export const getTextAnchorTop = (
 
 // ── Text sanitisation ────────────────────────────────────────────
 /**
- * Strip control characters (newlines, tabs, etc.) that WinAnsi / pdf-lib
- * cannot encode.  Collapses runs of whitespace into a single space.
+ * Flatten control characters and whitespace while preserving names and script.
  */
 export const sanitizeText = (text: unknown): string => {
   if (text === null || text === undefined) return "";
   const str = typeof text === "string" ? text : String(text);
-  // Step 1: Hard-strip all control characters BEFORE NFKC normalization.
-  // Some encodings can survive or be reintroduced by normalize(), so we do
-  // this raw pass first.
-  const stripped = str.replace(/[\x00-\x1F\x7F-\x9F\u2028\u2029]+/g, " ");
-  return (
-    stripped
-      .normalize("NFKC")
-      // Step 2: Strip again after normalization (NFKC can re-emit control chars
-      // for certain exotic code points). This is the safety net that fixes the
-      // WinAnsi 0x000a error in production.
-      .replace(/[\x00-\x1F\x7F-\x9F\u2028\u2029]+/g, " ")
-      .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-      .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
-      .replace(/[\u2010-\u2015]/g, "-")
-      .replace(/[\u2026]/g, "...")
-      .replace(/[^\x20-\x7E\xA0-\xFF]/g, "")
-      .replace(/\s{2,}/g, " ")
-      .trim()
-  );
+  return str.normalize("NFC").replace(/[\p{Cc}\s]+/gu, " ").trim();
 };
 
 // ── Field value resolution ────────────────────────────────────────
@@ -184,16 +166,16 @@ export const computeCoverDimensions = (
 
 // ── Text baseline computation (PDF) ──────────────────────────────
 /**
- * Convert a CSS-style centre-anchor (top: Y%, left: X% with
- * transform translate(-50%,-50%)) into a pdf-lib baseline position.
+ * Convert the preview's vertical anchor into a PDF text baseline.
  *
  * PDF y-axis runs bottom→up while CSS runs top→down.
  *
  * @param canvasH   Total canvas height (px / PDF units)
- * @param yPct      Y percentage (0–100) from CSS top
+ * @param yPct      Y percentage (0–100) measured from CSS top
  * @param fontSize  Font size (px / PDF units)
  * @param totalLines Number of wrapped lines
  * @param lineIndex  Current line index (0-based)
+ * @param verticalAlign Saved template anchor
  * @returns y coordinate for pdf-lib drawText (baseline)
  */
 export const computePdfBaselineY = (
@@ -202,17 +184,15 @@ export const computePdfBaselineY = (
   fontSize: number,
   totalLines: number,
   lineIndex: number,
+  verticalAlign?: VerticalTextAlign,
 ): number => {
   const lineHeight = fontSize * LINE_HEIGHT_RATIO;
   const totalH = totalLines * lineHeight;
   const anchorY = canvasH - (yPct / 100) * canvasH;
 
-  // Derivation:
-  //   CSS centre of text block = yPct% from top
-  //   CSS baseline of line i  = centre - totalH/2 + i*lineHeight + (lineHeight-fontSize)/2 + ascent
-  //   PDF baseline             = canvasH - CSS_baseline
-  //     = anchorY + totalH/2 - i*lineHeight - (lineHeight-fontSize)/2 - fontSize*ASCENT_RATIO
-  return anchorY + totalH / 2 - lineIndex * lineHeight - (lineHeight - fontSize) / 2 - fontSize * ASCENT_RATIO;
+  if (verticalAlign === "baseline") return anchorY - lineIndex * lineHeight;
+  const blockOffset = verticalAlign === "top" ? 0 : verticalAlign === "bottom" ? totalH : totalH / 2;
+  return anchorY + blockOffset - lineIndex * lineHeight - getBaselineOffset(fontSize);
 };
 
 // ── Text X position (PDF) ────────────────────────────────────────

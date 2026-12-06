@@ -1,21 +1,30 @@
 import { useState } from "react";
-import { Link, useNavigate, Navigate } from "react-router-dom";
+import { useNavigate, Navigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ShieldCheck, Loader2 } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 import { Separator } from "@/components/ui/separator";
+import { PublicLayout } from "@/components/PublicLayout";
+import { certificateDesigns } from "@/lib/certificate-designs";
+
+const googleSignInEnabled = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
 
 const Login = () => {
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isSignUp = searchParams.get("mode") === "signup";
+  const design = certificateDesigns.find((item) => item.id === searchParams.get("design"));
+  const destination = design ? `/dashboard?design=${design.id}` : "/dashboard";
+  const [confirmationEmail, setConfirmationEmail] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [emailError, setEmailError] = useState("");
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
 
@@ -28,74 +37,63 @@ const Login = () => {
   }
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={destination} replace />;
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError("");
     setLoading(true);
     const normalizedEmail = email.trim().toLowerCase();
 
     try {
       if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email: normalizedEmail,
           password,
           options: {
             data: { full_name: name },
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: window.location.origin + destination,
           },
         });
         if (error) throw error;
-        navigate("/dashboard");
+        if (data.session) navigate(destination);
+        else setConfirmationEmail(normalizedEmail);
       } else {
         const { error } = await supabase.auth.signInWithPassword({
           email: normalizedEmail,
           password,
         });
         if (error) throw error;
-        navigate("/dashboard");
+        navigate(destination);
       }
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not continue. Try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background flex">
-      <div className="hidden lg:flex flex-1 bg-primary items-center justify-center p-12">
-        <div className="max-w-md text-primary-foreground space-y-6">
-          <ShieldCheck className="h-12 w-12" />
-          <h2 className="font-heading text-3xl font-bold">
-            Certificate Generation & Verification Made Simple
-          </h2>
-          <p className="text-primary-foreground/70 leading-relaxed">
-            Create professional certificates, generate QR codes for instant verification, and manage everything from a single dashboard.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex-1 flex items-center justify-center p-6">
-        <div className="w-full max-w-sm space-y-8">
-          <div className="text-center">
-            <Link to="/" className="inline-flex items-center gap-2 mb-8">
-              <ShieldCheck className="h-6 w-6 text-accent" />
-              <span className="font-heading text-xl font-semibold text-foreground">CertifyPro</span>
-            </Link>
-            <h1 className="font-heading text-2xl font-bold text-foreground">
-              {isSignUp ? "Create an account" : "Welcome back"}
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {isSignUp ? "Start generating certificates today" : "Sign in to your dashboard"}
+    <PublicLayout artwork>
+      <div className="space-y-6">
+        {isSignUp && confirmationEmail ? (
+            <div className="space-y-4" role="status">
+              <span className="grid size-12 place-items-center rounded-xl bg-secondary text-primary"><MailCheck /></span>
+              <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Check your email</h1>
+              <p className="break-words text-sm text-muted-foreground">
+                Open the confirmation link sent to <strong>{confirmationEmail}</strong> to finish setting up your account.
+              </p>
+              <Button variant="outline" onClick={() => setConfirmationEmail("")}>Change email address</Button>
+            </div>
+          ) : <>
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{isSignUp ? "Create an account" : "Sign in"}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {isSignUp && design ? `Create your account to use ${design.name.toLowerCase()}.` : isSignUp ? "Choose a design and issue your first certificate." : "Open your certificate workspace."}
             </p>
           </div>
-
+          {googleSignInEnabled && <>
           <Button
             type="button"
             variant="outline"
@@ -103,8 +101,9 @@ const Login = () => {
             onClick={async () => {
               setLoading(true);
               try {
-                const { error } = await lovable.auth.signInWithOAuth("google", {
-                  redirect_uri: `${window.location.origin}/dashboard`,
+                const { error } = await supabase.auth.signInWithOAuth({
+                  provider: "google",
+                  options: { redirectTo: window.location.origin + destination },
                 });
                 if (error) throw error;
               } catch (err: any) {
@@ -122,25 +121,30 @@ const Login = () => {
             <div className="absolute inset-0 flex items-center"><Separator /></div>
             <div className="relative flex justify-center text-xs uppercase"><span className="bg-background px-2 text-muted-foreground">or</span></div>
           </div>
+          </>}
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             {isSignUp && (
               <div className="space-y-2">
-                <Label htmlFor="name">Full Name</Label>
-                <Input id="name" placeholder="John Doe" value={name} onChange={(e) => setName(e.target.value)} required />
+                <Label htmlFor="name">Full name</Label>
+                <Input id="name" autoComplete="name" placeholder="John Doe" value={name} onChange={(e) => setName(e.target.value)} required />
               </div>
             )}
             <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email}
+                onChange={(e) => { setEmail(e.target.value); setEmailError(""); }} required
+                aria-invalid={!!emailError || undefined} aria-describedby={emailError ? "email-error" : undefined} />
+              {emailError && <p id="email-error" role="alert" className="text-sm text-destructive">{emailError}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
+              <Input id="password" type="password" autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
             </div>
-            <Button variant="hero" className="w-full" type="submit" disabled={loading}>
+            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+            <Button className="w-full" type="submit" disabled={loading}>
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {isSignUp ? "Create Account" : "Sign In"}
+              {isSignUp ? "Create account" : "Sign in"}
             </Button>
           </form>
 
@@ -149,8 +153,10 @@ const Login = () => {
               <button
                 type="button"
                 onClick={async () => {
-                  if (!email) {
-                    toast({ title: "Enter your email", description: "Please enter your email address first.", variant: "destructive" });
+                  const input = document.getElementById("email") as HTMLInputElement | null;
+                  if (!email.trim() || !input?.validity.valid) {
+                    setEmailError("Enter a valid email address to get a reset link.");
+                    input?.focus();
                     return;
                   }
                   try {
@@ -169,16 +175,24 @@ const Login = () => {
               </button>
             </div>
           )}
+          </>}
 
           <p className="text-center text-sm text-muted-foreground">
             {isSignUp ? "Already have an account?" : "Don't have an account?"}{" "}
-            <button onClick={() => setIsSignUp(!isSignUp)} className="text-foreground font-medium hover:underline">
+            <button type="button" onClick={() => {
+              setConfirmationEmail("");
+              setFormError("");
+              setEmailError("");
+              const next = new URLSearchParams(searchParams);
+              if (isSignUp) next.delete("mode");
+              else next.set("mode", "signup");
+              setSearchParams(next);
+            }} className="font-semibold text-primary hover:underline">
               {isSignUp ? "Sign in" : "Sign up"}
             </button>
           </p>
-        </div>
       </div>
-    </div>
+    </PublicLayout>
   );
 };
 
