@@ -1,13 +1,14 @@
-﻿import { useState, useEffect, useCallback } from "react";
+﻿import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PublicLayout } from "@/components/PublicLayout";
-import { ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
+import { ArrowUpRight, ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { brandTextOn, isBrandColor, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 
 interface CertificateResult {
   id: string;
@@ -29,17 +30,24 @@ type CertificateLookup = Database["public"]["Functions"]["verify_certificate_by_
   branding?: OrgBranding;
 };
 
+const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+const privateKeys = new Set(["name", "email", "recipient_name", "recipient_email"]);
+
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
   const [query, setQuery] = useState(tokenFromUrl || "");
   const [certificate, setCertificate] = useState<CertificateResult | null>(null);
   const [branding, setBranding] = useState<OrgBranding | null>(null);
+  const [issuerProfile, setIssuerProfile] = useState<(IssuerProfile & { token: string }) | null>(null);
+  const lookup = useRef(0);
   const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error">("idle");
 
   const handleVerify = useCallback(async (token: string) => {
     if (!token) return;
+    const request = ++lookup.current;
     setStatus("loading");
     setBranding(null);
+    setIssuerProfile(null);
 
     if (/^print-/i.test(token)) {
       try {
@@ -47,104 +55,68 @@ const Verify = () => {
           _token: /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase(),
         });
         if (error) throw error;
+        if (request !== lookup.current) return;
         const result = data as unknown as (CertificateResult & { branding: OrgBranding }) | null;
         setCertificate(result);
         setBranding(result?.branding ?? null);
         setStatus(result ? "found" : "not-found");
       } catch {
+        if (request !== lookup.current) return;
         setCertificate(null);
         setStatus("network-error");
       }
       return;
     }
 
-    let cert: CertificateLookup | null = null;
-    let usedFallback = false;
     let primaryNetworkFailed = false;
-    let fallbackNetworkFailed = false;
-    let primaryReturnedNotFound = false;
 
     try {
-      const { data, error } = await supabase.rpc("verify_certificate_by_token", {
-        _token: token,
-      });
-
-      if (error) {
-        // Distinguish "no rows" from real failure. Supabase RPC returns empty array for no match.
-        primaryNetworkFailed = true;
-      } else {
-        const result = Array.isArray(data) ? data[0] : data;
-        if (result) {
-          cert = result;
-        } else {
-          primaryReturnedNotFound = true;
+      const { data, error } = await supabase.rpc("get_certificate_verification_page", { _token: token });
+      if (error) throw error;
+      if (request !== lookup.current) return;
+      const result = data?.[0];
+      if (result) {
+        setCertificate(result as CertificateResult);
+        setBranding(result);
+        setIssuerProfile({ ...result, token });
+        setStatus("found");
+        if (result.status === "active") {
+          void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
         }
+        return;
       }
     } catch {
       primaryNetworkFailed = true;
     }
 
-    // Static fallback: try GitHub-hosted manifest
-    if (!cert) {
-      try {
-        const fallbackUrl = `${window.location.origin}/certificates-manifest.json`;
-        const res = await fetch(fallbackUrl, { signal: AbortSignal.timeout(5000) });
-        if (res.ok) {
-          const manifest = await res.json() as (CertificateLookup & { verification_token: string })[];
-          const match = Array.isArray(manifest)
-            ? manifest.find((c) => c.verification_token === token)
-            : null;
-          if (match) {
-            cert = match;
-            usedFallback = true;
-          }
-        } else {
-          fallbackNetworkFailed = true;
+    try {
+      const res = await fetch("/certificates-manifest.json", { signal: AbortSignal.timeout(5000) });
+      if (request !== lookup.current) return;
+      if (res.ok) {
+        const manifest = await res.json() as (CertificateLookup & { verification_token: string })[];
+        if (request !== lookup.current) return;
+        const match = Array.isArray(manifest)
+          ? manifest.find((item) => item?.verification_token === token && item.status !== "draft")
+          : null;
+        if (match) {
+          const allowed = match.branding?.verification_fields;
+          const keys = new Set(Array.isArray(allowed) ? allowed.filter((key) => typeof key === "string").map(toKey) : []);
+          const details = Object.entries(match.recipient_data ?? {}).filter(([key]) => !privateKeys.has(toKey(key)) && keys.has(toKey(key)));
+          setCertificate({ ...match, recipient_data: Object.fromEntries(details) } as CertificateResult);
+          setBranding(match.branding ?? null);
+          setStatus("found");
+          return;
         }
-      } catch {
-        fallbackNetworkFailed = true;
+        primaryNetworkFailed = false;
       }
+    } catch {
+      // A definitive database miss can still be shown when the manifest is unavailable.
     }
 
-    if (!cert) {
-      // If primary confirmed "not found" OR fallback succeeded but had no match, it's truly invalid.
-      // Otherwise both lookups failed due to network — show network error.
-      const trulyNotFound = primaryReturnedNotFound && !fallbackNetworkFailed;
-      const allNetworkFailed = primaryNetworkFailed && fallbackNetworkFailed;
-      setStatus(allNetworkFailed && !trulyNotFound ? "network-error" : "not-found");
+    if (request === lookup.current) {
+      setStatus(primaryNetworkFailed ? "network-error" : "not-found");
       setCertificate(null);
-      setBranding(null);
-      return;
     }
-
-    setCertificate(cert as CertificateResult);
-
-    // Get org branding (skip if using fallback — branding may be embedded)
-    if (!usedFallback) {
-      try {
-        const { data: brandingData, error: brandingError } = await supabase.rpc("get_org_branding_for_certificate", {
-          _cert_id: cert.id,
-        });
-        if (brandingError) {
-          console.error("Branding fetch error:", brandingError);
-        }
-        const b = Array.isArray(brandingData) ? brandingData[0] : brandingData;
-        if (b) setBranding(b as OrgBranding);
-        else console.warn("No branding returned for cert", cert.id);
-      } catch (e) {
-        console.error("Branding fetch exception:", e);
-      }
-
-      // Log verification
-      void supabase.rpc("log_certificate_verification", {
-        _token: token,
-        _user_agent: navigator.userAgent,
-      }).then(() => {});
-    } else if (cert.branding) {
-      setBranding(cert.branding as OrgBranding);
-    }
-
-    setStatus("found");
   }, []);
 
   useEffect(() => {
@@ -158,18 +130,19 @@ const Verify = () => {
   const isRevoked = certificate?.status === "revoked";
   const isActive = certificate?.status === "active";
 
-  // Strict whitelist: if verification_fields exists (even empty), it is authoritative.
-  // null/undefined → legacy fallback (show all non-PII).
-  // Matching is normalized (lowercase, non-alphanum → _) so a whitelist entry saved
-  // as either the canonical field_key ("date_of_issue") or a human label
-  // ("Date of Issue") resolves against a recipient_data key stored in either form.
-  const toKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  // The digital RPC filters data by exact field key. Preserve the published order.
+  // Legacy lookup payloads can use human-readable field labels.
   const whitelist = branding?.verification_fields;
   const visibleFields: [string, string][] = (() => {
     if (!recipientData) return [];
     const entries = Object.entries(recipientData);
     const skipPII = (k: string) => ["name", "email", "recipient_name", "recipient_email"].includes(k.toLowerCase());
     if (Array.isArray(whitelist)) {
+      if (issuerProfile) {
+        return [...new Set(whitelist)].flatMap((key) =>
+          Object.prototype.hasOwnProperty.call(recipientData, key) ? [[key, recipientData[key]] as [string, string]] : []
+        );
+      }
       const result: [string, string][] = [];
       const unresolved: string[] = [];
       for (const w of whitelist) {
@@ -192,6 +165,9 @@ const Verify = () => {
 
   const displayName = branding?.org_name || "Certificate Verification";
   const logoUrl = branding?.org_logo_url;
+  const primary = isBrandColor(issuerProfile?.brand_primary_color) ? issuerProfile.brand_primary_color : null;
+  const accent = isBrandColor(issuerProfile?.brand_accent_color) ? issuerProfile.brand_accent_color : primary;
+  const cta = verificationCtaUrl(issuerProfile?.verification_cta_url);
 
   return (
     <PublicLayout>
@@ -201,7 +177,8 @@ const Verify = () => {
       </Helmet>
       <div className="space-y-5">
         <div>
-          <span className="mb-4 grid size-12 place-items-center rounded-xl bg-secondary text-primary">
+          <span className="mb-4 grid size-12 place-items-center rounded-xl bg-secondary text-primary"
+            style={primary ? { backgroundColor: primary, color: brandTextOn(primary) } : undefined}>
             {logoUrl ? <img src={logoUrl} alt={displayName} className="size-9 rounded object-contain" /> : <ShieldCheck />}
           </span>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Verify certificate</h1>
@@ -211,7 +188,10 @@ const Verify = () => {
           <Label htmlFor="verify-query">Certificate ID or verification code</Label>
           <div className="flex flex-wrap items-center gap-2">
             <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
+              lookup.current++;
               setQuery(event.target.value);
+              setBranding(null);
+              setIssuerProfile(null);
               if (status !== "idle") setStatus("idle");
             }} />
             <Button type="submit" disabled={status === "loading"}>
@@ -223,11 +203,27 @@ const Verify = () => {
         <div aria-live="polite" aria-busy={status === "loading"}>
           {/* ✅ Verified */}
           {status === "found" && certificate && isActive && (
-            <VerifiedCard
-              certificate={certificate}
-              displayName={displayName}
-              visibleFields={visibleFields}
-            />
+            <div className="space-y-4">
+              <VerifiedCard certificate={certificate} displayName={displayName} visibleFields={visibleFields} />
+              {issuerProfile && (issuerProfile.verification_description || cta) && (
+                <section aria-label={displayName} className="space-y-3 rounded-xl border border-l-4 p-4"
+                  style={primary ? { borderLeftColor: primary } : undefined}>
+                  <h2 className="font-bold">{displayName}</h2>
+                  {issuerProfile.verification_description && (
+                    <p className="whitespace-pre-line break-words text-sm text-muted-foreground">{issuerProfile.verification_description}</p>
+                  )}
+                  {cta && issuerProfile.verification_cta_label && (
+                    <Button asChild>
+                      <a href={cta} target="_blank" rel="noopener noreferrer"
+                        style={accent ? { backgroundColor: accent, color: brandTextOn(accent) } : undefined}
+                        onClick={() => { void supabase.rpc("log_certificate_verification_cta", { _token: issuerProfile.token }).then(() => {}); }}>
+                        {issuerProfile.verification_cta_label} <ArrowUpRight aria-hidden="true" />
+                      </a>
+                    </Button>
+                  )}
+                </section>
+              )}
+            </div>
           )}
 
           {/* ⚠️ Revoked */}

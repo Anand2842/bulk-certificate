@@ -1,14 +1,20 @@
 import { PDFDocument, rgb, StandardFonts, type PDFImage } from "pdf-lib";
 import { buildQrDataUrl } from "./certificate-html-renderer";
+import { certificateFieldWidth, isCertificatePageSide } from "./certificate-page";
+import { isBrandColor } from "./certificate-brand";
 import {
-  CERTIFICATE_FONT_FAMILY,
   computeCoverDimensions,
   computePdfBaselineY,
   computePdfTextX,
-  computeFieldLayout,
   resolveFieldValue,
   sanitizeText,
+  type HorizontalTextAlign,
+  type VerticalTextAlign,
 } from "./certificate-layout";
+import {
+  certificateCanvasFont, certificateTextDefaults, layoutCertificateText, loadCertificateTextFonts,
+  type CertificateTextSettings,
+} from "./certificate-text";
 
 export interface CertificateData {
   recipientName: string;
@@ -43,6 +49,7 @@ export interface DisplayToggles {
 export interface GenerationConfig {
   templateName: string;
   organizationName: string;
+  organizationColor?: string | null;
   width: number;
   height: number;
   issueDate?: string;
@@ -122,6 +129,10 @@ export const prepareCertificateRenderer = async (
   config: GenerationConfig,
   verifyBaseUrl: string,
 ): Promise<CertificateRenderer> => {
+  if (!isCertificatePageSide(config.width) || !isCertificatePageSide(config.height)) {
+    throw new Error("Invalid certificate page dimensions.");
+  }
+  await loadCertificateTextFonts();
   const assets = config.assets || {};
   if (!(assets.backgroundUrl || assets.logoUrl || assets.signatureUrl || assets.sealUrl)) {
     return (data) => renderCertificate(data, config, verifyBaseUrl);
@@ -187,53 +198,51 @@ const renderCertificate = async (
   
   const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  const vectorCharacters = new Set(helvetica.getCharacterSet());
-
-  const prepareText = async (sample: string, size: number, bold = false) => {
-    const font = bold ? helveticaBold : helvetica;
-    if (Array.from(sample).every((character) => vectorCharacters.has(character.codePointAt(0)!))) {
-      return {
-        measure: (text: string) => font.widthOfTextAtSize(text, size),
-        draw: (text: string, x: number, y: number, color: string) => {
-          page.drawText(text, { x, y, size, font, color: hexToRgb(color) });
-        },
-      };
-    }
-
-    const canvas = document.createElement("canvas");
+  let rasterCanvas: HTMLCanvasElement | undefined;
+  const drawShapedText = async (text: string, x: number, y: number, color: string, canvasFont: string) => {
+    const canvas = rasterCanvas ??= document.createElement("canvas");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("The browser could not render certificate text.");
-    const canvasFont = `${bold ? "bold" : "normal"} ${size}px ${CERTIFICATE_FONT_FAMILY}`;
-    await document.fonts.load(canvasFont, sample);
+    context.resetTransform();
     context.font = canvasFont;
     context.textAlign = "left";
     context.textBaseline = "alphabetic";
 
-    return {
-      measure: (text: string) => context.measureText(text).width,
-      draw: async (text: string, x: number, y: number, color: string) => {
-        const bounds = context.measureText(text);
-        // Pad the actual glyph bounds to preserve accents and antialiased edges.
-        const left = Math.max(0, Math.floor(x - bounds.actualBoundingBoxLeft) - 1);
-        const right = Math.min(config.width, Math.ceil(x + bounds.actualBoundingBoxRight) + 1);
-        const bottom = Math.max(0, Math.floor(y - bounds.actualBoundingBoxDescent) - 1);
-        const top = Math.min(config.height, Math.ceil(y + bounds.actualBoundingBoxAscent) + 1);
-        if (right <= left || top <= bottom) return;
+    const bounds = context.measureText(text);
+    // Pad the glyph bounds to preserve accents and antialiased edges.
+    const left = Math.max(0, Math.floor(x - bounds.actualBoundingBoxLeft) - 1);
+    const right = Math.min(config.width, Math.ceil(x + bounds.actualBoundingBoxRight) + 1);
+    const bottom = Math.max(0, Math.floor(y - bounds.actualBoundingBoxDescent) - 1);
+    const top = Math.min(config.height, Math.ceil(y + bounds.actualBoundingBoxAscent) + 1);
+    if (right <= left || top <= bottom) return;
 
-        const scale = 3;
-        canvas.width = Math.ceil((right - left) * scale);
-        canvas.height = Math.ceil((top - bottom) * scale);
-        context.scale(scale, scale);
-        context.font = canvasFont;
-        context.textAlign = "left";
-        context.textBaseline = "alphabetic";
-        context.fillStyle = color;
-        context.fillText(text, x - left, top - y);
+    const scale = 3;
+    canvas.width = (right - left) * scale;
+    canvas.height = (top - bottom) * scale;
+    context.scale(scale, scale);
+    context.font = canvasFont;
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+    context.fillStyle = color;
+    context.fillText(text, x - left, top - y);
 
-        const image = await pdfDoc.embedPng(canvas.toDataURL("image/png"));
-        page.drawImage(image, { x: left, y: bottom, width: canvas.width / scale, height: canvas.height / scale });
-      },
-    };
+    const image = await pdfDoc.embedPng(canvas.toDataURL("image/png"));
+    page.drawImage(image, { x: left, y: bottom, width: canvas.width / scale, height: canvas.height / scale });
+  };
+
+  const drawText = async (value: string, settings: CertificateTextSettings, color: string,
+    xPosition: number, yPosition: number, align: HorizontalTextAlign = "center", vertical: VerticalTextAlign = "middle") => {
+    const layout = layoutCertificateText(value, settings);
+    const font = layout.bold ? helveticaBold : helvetica;
+    for (const [index, line] of layout.lines.entries()) {
+      const x = computePdfTextX(config.width, xPosition, line.width, align);
+      const y = computePdfBaselineY(config.height, yPosition, layout.fontSize, layout.lines.length, index, vertical);
+      if (layout.vector) {
+        page.drawText(line.text, { x, y, size: layout.fontSize, font, color: hexToRgb(color) });
+      } else {
+        await drawShapedText(line.text, x, y, color, certificateCanvasFont(layout.fontSize, layout.bold));
+      }
+    }
   };
 
   const t = config.displayToggles || {};
@@ -250,38 +259,22 @@ const renderCertificate = async (
     const qy = config.height - (((t.qrCodeY ?? 90) / 100) * config.height) - qrSize / 2;
     page.drawImage(qrImg, { x: qx, y: qy, width: qrSize, height: qrSize });
     
-    // "Scan to verify" text
-    const capFont = helvetica;
-    const capSize = 7;
-    const capText = "Scan to verify";
-    const capW = capFont.widthOfTextAtSize(capText, capSize);
-    page.drawText(capText, {
-      x: qx + qrSize / 2 - capW / 2,
-      y: qy - capSize - 2, // slightly below QR
-      size: capSize,
-      font: capFont,
-      color: hexToRgb("#808080"),
-    });
+    const caption = certificateTextDefaults.qrCaption;
+    await drawText(caption.text, caption, "#808080", t.qrCodeX ?? 90,
+      (config.height - qy + caption.gap) * 100 / config.height, "center", "top");
   }
 
   // 4. Draw Certificate ID
   if (t.showCertificateId !== false) {
     const certText = `Certificate ID: ${sanitizeText(data.serialNumber || "CERT-XXXXXX")}`;
-    const cidSize = 9;
-    const text = await prepareText(certText, cidSize);
-    const cx = computePdfTextX(config.width, t.certIdX ?? 50, text.measure(certText), "center");
-    const cy = config.height - (((t.certIdY ?? 90) / 100) * config.height);
-    await text.draw(certText, cx, cy, "#808080");
+    await drawText(certText, certificateTextDefaults.certificateId, "#808080", t.certIdX ?? 50, t.certIdY ?? 90);
   }
 
   // 5. Draw Org Name
   if (t.showOrgName !== false) {
     const orgText = sanitizeText(config.organizationName || "Org Name");
-    const orgSize = 10;
-    const text = await prepareText(orgText, orgSize, true);
-    const ox = computePdfTextX(config.width, t.orgNameX ?? 10, text.measure(orgText), "center");
-    const oy = config.height - (((t.orgNameY ?? 90) / 100) * config.height);
-    await text.draw(orgText, ox, oy, "#141E32");
+    await drawText(orgText, certificateTextDefaults.issuer, isBrandColor(config.organizationColor) ? config.organizationColor : "#141E32",
+      t.orgNameX ?? 10, t.orgNameY ?? 90);
   }
 
   // 6. Draw Dynamic Text Fields
@@ -289,26 +282,10 @@ const renderCertificate = async (
     const val = resolveFieldValue({ fieldKey: f.fieldKey, label: f.label }, { recipientName: data.recipientName, recipientData: data.recipientData });
     if (!val) continue;
 
-    const bold = f.fontWeight === "bold";
-    const baseText = await prepareText(val, f.fontSize, bold);
-    const layout = computeFieldLayout({
-      text: val,
-      fontSize: f.fontSize,
-      maxWidth: f.maxWidth,
-      minFontSize: f.minFontSize,
-      maxLines: f.maxLines,
-      fitMode: f.fitMode,
-      measure: (text) => baseText.measure(text),
-    });
-    const text = layout.fontSize === f.fontSize ? baseText : await prepareText(val, layout.fontSize, bold);
-
-    for (let i = 0; i < layout.lines.length; i++) {
-      const line = layout.lines[i];
-      const lineW = text.measure(line);
-      const px = computePdfTextX(config.width, f.xPosition, lineW, f.textAlign);
-      const py = computePdfBaselineY(config.height, f.yPosition, layout.fontSize, layout.lines.length, i, f.verticalAlign);
-      await text.draw(line, px, py, f.fontColor || "#000000");
-    }
+    await drawText(val, {
+      ...f,
+      maxWidth: certificateFieldWidth(f.maxWidth, config.width),
+    }, f.fontColor || "#000000", f.xPosition, f.yPosition, f.textAlign, f.verticalAlign);
   }
 
   return pdfDoc.save();

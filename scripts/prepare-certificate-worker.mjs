@@ -18,6 +18,11 @@ const files = [
   "src/lib/certificate-generator.ts",
   "src/lib/certificate-html-renderer.ts",
   "src/lib/certificate-layout.ts",
+  "src/lib/certificate-page.ts",
+  "src/lib/certificate-brand.ts",
+  "src/lib/certificate-text.ts",
+  "src/lib/certificate-helvetica-advances.ts",
+  "src/lib/certificate-fonts.css",
   "src/assets/noto-sans-devanagari.woff2",
   ...designFiles,
 ];

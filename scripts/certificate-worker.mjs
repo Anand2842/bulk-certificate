@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createCertificateWorkerRenderer } from "./certificate-worker-browser.mjs";
 
 const bucket = "certificate-pdfs";
-const certificateColumns = "id, verification_token, status, pdf_url, batch_id";
+const certificateColumns = "id, verification_token, status, pdf_url, batch_id, organization_id, template_id";
 const call = async (client, fn, args) => {
   const { data, error } = await client.rpc(fn, args);
   if (error) throw Object.assign(new Error(error.message), { code: error.code });
@@ -19,35 +19,33 @@ const failureReason = (error) => {
   return "render";
 };
 
-async function findCertificate(client, job, serial) {
+async function findCertificate(client, job, serial, templateId) {
   const { data: existing, error } = await client.from("certificates")
     .select(certificateColumns).eq("serial_number", serial).maybeSingle();
   if (error) throw Object.assign(new Error(error.message), { reason: "validation" });
-  if (existing && existing.batch_id !== job.id) {
-    throw Object.assign(new Error("Serial number belongs to another batch"), { reason: "validation" });
+  if (existing && (existing.batch_id !== job.id
+    || existing.organization_id !== job.organization_id || existing.template_id !== templateId)) {
+    throw Object.assign(new Error("Serial number belongs to another batch or design"), { reason: "validation" });
   }
   return existing;
 }
 
-async function ensureDraft(client, job, row) {
-  const existing = await findCertificate(client, job, row.serial_number);
-  if (existing) return existing;
-
+async function insertDraft(client, job, row, design) {
   const { data, error: insertError } = await client.from("certificates").insert({
     organization_id: job.organization_id,
-    template_id: job.template_id,
+    template_id: design.template_id,
     batch_id: job.id,
     serial_number: row.serial_number,
     recipient_name: row.recipient_name,
     recipient_email: row.recipient_email || null,
     recipient_data: row.recipient_data ?? {},
-    verification_fields: job.verification_fields ?? [],
+    verification_fields: design.verification_fields ?? [],
     status: "draft",
-    issued_at: job.config?.issueDate ?? new Date().toISOString(),
+    issued_at: design.config?.issueDate ?? new Date().toISOString(),
   }).select(certificateColumns).single();
   if (insertError) {
     if (insertError.code === "23505") {
-      const concurrent = await findCertificate(client, job, row.serial_number);
+      const concurrent = await findCertificate(client, job, row.serial_number, design.template_id);
       if (concurrent) return concurrent;
     }
     throw Object.assign(new Error(insertError.message), { code: insertError.code, reason: "validation" });
@@ -82,7 +80,13 @@ async function uploadCertificatePdf(client, job, certificate, bytes) {
 }
 
 export async function processCertificateGeneration({ client, renderer, verifyOrigin, stop, logger = console }) {
-  const job = await call(client, "claim_certificate_generation");
+  let job;
+  try {
+    job = await call(client, "claim_certificate_generation_v2");
+  } catch (error) {
+    if (error.code !== "PGRST202" && error.code !== "42883") throw error;
+    job = await call(client, "claim_certificate_generation");
+  }
   if (!job) return false;
   const rows = Array.isArray(job.rows) ? job.rows : [];
   const lease = { _job_id: job.id, _lease_token: job.lease_token };
@@ -92,6 +96,7 @@ export async function processCertificateGeneration({ client, renderer, verifyOri
   let failed = 0;
   let consecutiveFailures = 0;
   let reason = "render";
+  let artworkFailure;
   let heartbeat;
   let page;
 
@@ -109,55 +114,90 @@ export async function processCertificateGeneration({ client, renderer, verifyOri
 
   try {
     signal.throwIfAborted();
-    page = await renderer.open({ signal });
-    await page.prepare(job.config, verifyOrigin);
-
-    for (const row of rows) {
-      signal.throwIfAborted();
-      try {
-        const certificate = await ensureDraft(client, job, row);
-        signal.throwIfAborted();
-        if (certificate.status !== "active" || !certificate.pdf_url) {
-          const pdf = await page.render({
-            recipientName: row.recipient_name,
-            recipientEmail: row.recipient_email || undefined,
-            recipientData: row.recipient_data ?? {},
-            serialNumber: row.serial_number,
-            verificationToken: certificate.verification_token,
-          });
-          await uploadCertificatePdf(client, job, certificate, pdf);
-        }
-        generated += 1;
-        consecutiveFailures = 0;
-      } catch (error) {
-        if (error instanceof LeaseLost) throw error;
-        if (error?.code === "PT402") {
-          reason = "credits";
-          await call(client, "update_certificate_generation", {
-            ...lease, _generated: generated, _failed: failed,
-          });
-          throw error;
-        }
-        signal.throwIfAborted();
-        failed += 1;
-        consecutiveFailures += 1;
-        reason = failureReason(error);
-        logger.warn("Certificate generation failed", job.id, row.serial_number, reason);
-        if (consecutiveFailures >= 50) {
-          await call(client, "update_certificate_generation", {
-            ...lease, _generated: generated, _failed: failed,
-          });
-          throw Object.assign(new Error("Too many consecutive certificate failures"), { reason });
-        }
+    const grouped = new Map();
+    const versioned = job.config?.version === 2;
+    if (versioned) {
+      const designs = new Map((job.designs ?? []).map((design) => [design.template_id, design]));
+      for (const row of rows) {
+        const design = designs.get(row.template_id);
+        if (!design) throw Object.assign(new Error("Missing recipient design snapshot"), { reason: "validation" });
+        if (!grouped.has(design)) grouped.set(design, []);
+        grouped.get(design).push(row);
       }
-      const processed = generated + failed;
-      if (processed % 25 === 0 || processed === rows.length) {
-        await call(client, "update_certificate_generation", {
-          ...lease, _generated: generated, _failed: failed,
-        });
+    } else {
+      grouped.set(job, rows);
+    }
+    page = await renderer.open({ signal });
+    if (!versioned) await page.prepare(job.config, verifyOrigin);
+
+    for (const [design, batchRows] of grouped) {
+      let needsPreparation = versioned;
+      let preparationFailure;
+      consecutiveFailures = 0;
+      for (const row of batchRows) {
+        signal.throwIfAborted();
+        try {
+          const existing = await findCertificate(client, job, row.serial_number, design.template_id);
+          signal.throwIfAborted();
+          if (existing?.status !== "active" || !existing.pdf_url) {
+            if (needsPreparation) {
+              needsPreparation = false;
+              try {
+                await page.prepare(design.config, verifyOrigin);
+              } catch (error) {
+                preparationFailure = error;
+                artworkFailure = error;
+                logger.warn("Could not prepare certificate design", job.id, design.template_id, failureReason(error));
+              }
+            }
+            if (preparationFailure) throw preparationFailure;
+            const certificate = existing ?? await insertDraft(client, job, row, design);
+            signal.throwIfAborted();
+            if (certificate.status !== "active" || !certificate.pdf_url) {
+              const pdf = await page.render({
+                recipientName: row.recipient_name,
+                recipientEmail: row.recipient_email || undefined,
+                recipientData: row.recipient_data ?? {},
+                serialNumber: row.serial_number,
+                verificationToken: certificate.verification_token,
+              });
+              await uploadCertificatePdf(client, job, certificate, pdf);
+            }
+          }
+          generated += 1;
+          consecutiveFailures = 0;
+        } catch (error) {
+          if (error instanceof LeaseLost) throw error;
+          if (error?.code === "PT402") {
+            reason = "credits";
+            await call(client, "update_certificate_generation", {
+              ...lease, _generated: generated, _failed: failed,
+            });
+            throw error;
+          }
+          signal.throwIfAborted();
+          failed += 1;
+          reason = failureReason(error);
+          if (error !== preparationFailure) {
+            logger.warn("Certificate generation failed", job.id, row.serial_number, reason);
+          }
+          if (error !== preparationFailure && ++consecutiveFailures >= 50) {
+            await call(client, "update_certificate_generation", {
+              ...lease, _generated: generated, _failed: failed,
+            });
+            throw Object.assign(new Error("Too many consecutive certificate failures"), { reason });
+          }
+        }
+        const processed = generated + failed;
+        if (processed % 25 === 0 || processed === rows.length) {
+          await call(client, "update_certificate_generation", {
+            ...lease, _generated: generated, _failed: failed,
+          });
+        }
       }
     }
 
+    if (generated === 0 && artworkFailure) throw artworkFailure;
     clearInterval(timer);
     await heartbeat;
     signal.throwIfAborted();

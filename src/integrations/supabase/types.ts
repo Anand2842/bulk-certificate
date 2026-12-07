@@ -16,6 +16,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      certificate_batch_designs: {
+        Row: {
+          batch_id: string
+          render_config: Json
+          template_id: string
+          verification_fields: string[]
+        }
+        Insert: {
+          batch_id: string
+          render_config: Json
+          template_id: string
+          verification_fields?: string[]
+        }
+        Update: {
+          batch_id?: string
+          render_config?: Json
+          template_id?: string
+          verification_fields?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "certificate_batch_designs_batch_id_fkey"
+            columns: ["batch_id"]
+            isOneToOne: false
+            referencedRelation: "certificate_batches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificate_batch_designs_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       certificate_batches: {
         Row: {
           attempts: number
@@ -26,6 +62,7 @@ export type Database = {
           failed_count: number
           finished_at: string | null
           generated_count: number
+          generation_request_id: string | null
           id: string
           last_error: string | null
           lease_token: string | null
@@ -49,6 +86,7 @@ export type Database = {
           failed_count?: number
           finished_at?: string | null
           generated_count?: number
+          generation_request_id?: string | null
           id?: string
           last_error?: string | null
           lease_token?: string | null
@@ -72,6 +110,7 @@ export type Database = {
           failed_count?: number
           finished_at?: string | null
           generated_count?: number
+          generation_request_id?: string | null
           id?: string
           last_error?: string | null
           lease_token?: string | null
@@ -106,6 +145,7 @@ export type Database = {
       certificate_verifications: {
         Row: {
           certificate_id: string
+          event_type: string
           id: string
           ip_address: string | null
           user_agent: string | null
@@ -113,6 +153,7 @@ export type Database = {
         }
         Insert: {
           certificate_id: string
+          event_type?: string
           id?: string
           ip_address?: string | null
           user_agent?: string | null
@@ -120,6 +161,7 @@ export type Database = {
         }
         Update: {
           certificate_id?: string
+          event_type?: string
           id?: string
           ip_address?: string | null
           user_agent?: string | null
@@ -251,6 +293,8 @@ export type Database = {
       }
       organizations: {
         Row: {
+          brand_accent_color: string | null
+          brand_primary_color: string | null
           created_at: string
           id: string
           logo_url: string | null
@@ -258,8 +302,13 @@ export type Database = {
           owner_id: string
           slug: string
           updated_at: string
+          verification_cta_label: string | null
+          verification_cta_url: string | null
+          verification_description: string | null
         }
         Insert: {
+          brand_accent_color?: string | null
+          brand_primary_color?: string | null
           created_at?: string
           id?: string
           logo_url?: string | null
@@ -267,8 +316,13 @@ export type Database = {
           owner_id: string
           slug: string
           updated_at?: string
+          verification_cta_label?: string | null
+          verification_cta_url?: string | null
+          verification_description?: string | null
         }
         Update: {
+          brand_accent_color?: string | null
+          brand_primary_color?: string | null
           created_at?: string
           id?: string
           logo_url?: string | null
@@ -276,6 +330,9 @@ export type Database = {
           owner_id?: string
           slug?: string
           updated_at?: string
+          verification_cta_label?: string | null
+          verification_cta_url?: string | null
+          verification_description?: string | null
         }
         Relationships: []
       }
@@ -481,11 +538,39 @@ export type Database = {
         Args: { _token: string; _user_agent: string }
         Returns: undefined
       }
+      log_certificate_verification_cta: {
+        Args: { _token: string }
+        Returns: undefined
+      }
+      get_certificate_verification_page: {
+        Args: { _token: string }
+        Returns: {
+          brand_accent_color: string | null
+          brand_primary_color: string | null
+          id: string
+          issued_at: string
+          org_logo_url: string | null
+          org_name: string
+          organization_id: string
+          recipient_data: Json
+          recipient_name: string
+          serial_number: string
+          status: string
+          verification_cta_label: string | null
+          verification_cta_url: string | null
+          verification_description: string | null
+          verification_fields: string[]
+        }[]
+      }
       certificate_credit_balance: {
         Args: { _organization_id: string }
         Returns: number
       }
       claim_certificate_generation: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      claim_certificate_generation_v2: {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
@@ -522,6 +607,16 @@ export type Database = {
           _rows: Json
           _config: Json
           _verification_fields: string[]
+        }
+        Returns: string
+      }
+      queue_certificate_generation_v2: {
+        Args: {
+          _organization_id: string
+          _name: string
+          _rows: Json
+          _designs: Json
+          _request_id: string
         }
         Returns: string
       }

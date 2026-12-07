@@ -42,7 +42,7 @@ describe("certificate text", () => {
 });
 
 describe("certificate field fitting", () => {
-  const measure = (text: string) => text.length * 10;
+  const measure = (text: string, size = 40) => text.length * size / 4;
 
   it("keeps short names at the selected size", () => {
     expect(computeFieldLayout({
@@ -81,6 +81,7 @@ describe("certificate field fitting", () => {
 
   it("breaks unbroken tokens instead of letting them overflow", () => {
     expect(wrapText("ABCDEFGHIJ", measure, 35)).toEqual(["ABC", "DEF", "GHI", "J"]);
+    expect(wrapText("प्रज्ञाश्री", measure, 40)).toEqual(["प्र", "ज्ञा", "श्री"]);
   });
 
   it("reports overflow when the minimum size still cannot fit", () => {

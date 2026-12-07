@@ -1,20 +1,16 @@
 import { ArrowUpRight, FileBadge } from "lucide-react";
 import { Link } from "react-router-dom";
 import CertificatePreview from "@/components/CertificatePreview";
-import { certificateDesigns, designSettings, type CertificateDesign, type SavedDesign } from "@/lib/certificate-designs";
+import { builtInIssuanceTemplate, certificateDesigns, type CertificateDesign, type SavedDesign } from "@/lib/certificate-designs";
+import { certificatePage } from "@/lib/certificate-page";
 import { cn } from "@/lib/utils";
 
 export function DesignArtwork({ design, className }: { design: CertificateDesign; className?: string }) {
+  const template = builtInIssuanceTemplate(design);
   return (
     <figure aria-label={`${design.name} sample`} className={cn("overflow-hidden rounded-sm shadow-[0_10px_24px_#241b3c29]", className)}>
       <CertificatePreview
-        template={{
-          ...designSettings, background_url: design.artwork,
-          logo_url: null, signature_url: null, seal_url: null,
-          logo_x: 0, logo_y: 0, logo_width: 0, logo_height: 0,
-          signature_x: 0, signature_y: 0, signature_width: 0, signature_height: 0,
-          seal_x: 0, seal_y: 0, seal_width: 0, seal_height: 0,
-        }}
+        template={template}
         fields={design.fields}
         recipientName={design.sampleName}
         recipientData={design.sampleData}
@@ -25,8 +21,9 @@ export function DesignArtwork({ design, className }: { design: CertificateDesign
 }
 
 export function SavedDesignArtwork({ design }: { design: SavedDesign }) {
+  const { width, height } = certificatePage(design.width_px, design.height_px);
   return (
-    <div className="grid aspect-[1.415/1] w-full place-items-center overflow-hidden rounded-sm bg-card text-primary shadow-sm">
+    <div className="grid w-full place-items-center overflow-hidden rounded-sm bg-card text-primary shadow-sm" style={{ aspectRatio: width / height }}>
       {design.background_url
         ? <img src={design.background_url} alt="" loading="lazy" className="h-full w-full object-cover" />
         : <FileBadge className="size-12 opacity-50" aria-hidden="true" />}

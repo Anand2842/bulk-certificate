@@ -5,8 +5,9 @@ import { build } from "vite";
 
 const project = new URL("../", import.meta.url);
 const origin = "http://127.0.0.1";
-const fonts = [
-  ["/fonts/noto-sans-devanagari.woff2", "src/assets/noto-sans-devanagari.woff2", "font/woff2"],
+const fontAssets = [
+  ["/certificate-fonts.css", "src/lib/certificate-fonts.css", "text/css"],
+  ["/src/assets/noto-sans-devanagari.woff2", "src/assets/noto-sans-devanagari.woff2", "font/woff2"],
 ];
 const designTypes = new Map([
   [".png", "image/png"],
@@ -18,9 +19,7 @@ const privateHost = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-
 const publicAsset = (url) => url.protocol === "https:" && !privateHost.test(url.hostname);
 const pageHtml = [
   "<!doctype html><meta charset=utf-8><title>Certificate renderer</title>",
-  "<style>",
-  '@font-face{font-family:"Noto Sans Devanagari";font-weight:100 900;src:url("/fonts/noto-sans-devanagari.woff2");unicode-range:U+0900-097F,U+1CD0-1CFF,U+200C-200D,U+A8E0-A8FF}',
-  "</style><script src=/renderer.js></script>",
+  "<link rel=stylesheet href=/certificate-fonts.css><script src=/renderer.js></script>",
 ].join("");
 
 export async function createCertificateWorkerRenderer({ channel, allowedOrigins = [] } = {}) {
@@ -36,7 +35,7 @@ export async function createCertificateWorkerRenderer({ channel, allowedOrigins 
         },
       },
     }),
-    Promise.all(fonts.map(async ([route, file, contentType]) => [
+    Promise.all(fontAssets.map(async ([route, file, contentType]) => [
       route, { contentType, body: await readFile(new URL(file, project)) },
     ])),
     readdir(designRoot, { withFileTypes: true }).catch(() => []),

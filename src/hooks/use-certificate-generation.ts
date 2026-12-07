@@ -7,9 +7,16 @@ import { toast } from "@/hooks/use-toast";
 import { certificateFileName, getCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
 
 interface BatchRow {
+  templateId: string;
   recipientName: string;
   recipientEmail?: string;
   recipientData: Record<string, string>;
+}
+
+interface BatchDesign {
+  templateId: string;
+  config: GenerationConfig;
+  verificationFields: string[];
 }
 
 interface GeneratedCertificateFile {
@@ -28,11 +35,16 @@ interface GenerationResult {
 
 interface QueueGenerationArgs {
   rows: BatchRow[];
-  config: GenerationConfig;
+  designs: BatchDesign[];
   organizationId: string;
-  templateId: string;
   batchName: string;
-  verificationFields: string[];
+}
+
+interface BatchSubmission {
+  key: string;
+  requestId: string;
+  rows: Json;
+  batchId?: string;
 }
 
 const yieldToBrowser = () => new Promise((resolve) => window.setTimeout(resolve, 0));
@@ -59,11 +71,12 @@ export const useCertificateGeneration = () => {
   const [progress, setProgress] = useState(0);
   const [total, setTotal] = useState(0);
   const polling = useRef<AbortController | null>(null);
+  const submission = useRef<BatchSubmission | null>(null);
 
   useEffect(() => () => polling.current?.abort(), []);
 
   const generateBatch = useCallback(async ({
-    rows, config, organizationId, templateId, batchName, verificationFields,
+    rows, designs, organizationId, batchName,
   }: QueueGenerationArgs): Promise<GenerationResult> => {
     polling.current?.abort();
     const controller = new AbortController();
@@ -73,21 +86,42 @@ export const useCertificateGeneration = () => {
     setProgress(0);
 
     try {
-      const queueRows = rows.map((row) => ({
-        recipient_name: row.recipientName,
-        recipient_email: row.recipientEmail || null,
-        recipient_data: row.recipientData,
-        serial_number: generateSerialNumber(),
-      }));
-      const { data: batchId, error: queueError } = await supabase.rpc("queue_certificate_generation", {
-        _organization_id: organizationId,
-        _template_id: templateId,
-        _name: batchName,
-        _rows: queueRows as unknown as Json,
-        _config: config as unknown as Json,
-        _verification_fields: verificationFields,
-      });
-      if (queueError || !batchId) throw queueError ?? new Error("Could not queue this batch.");
+      const key = JSON.stringify({ organizationId, batchName, designs, rows });
+      if (submission.current && submission.current.key !== key) {
+        throw new Error("A previous submission may already be queued. Restore the previous review settings or check Batches before issuing again.");
+      }
+      const attempt: BatchSubmission = submission.current ??= {
+        key,
+        requestId: crypto.randomUUID(),
+        rows: rows.map((row) => ({
+          template_id: row.templateId,
+          recipient_name: row.recipientName,
+          recipient_email: row.recipientEmail || null,
+          recipient_data: row.recipientData,
+          serial_number: generateSerialNumber(),
+        })),
+      };
+      if (!attempt.batchId) {
+        const { data, error, status: queueStatus } = await supabase.rpc("queue_certificate_generation_v2", {
+          _organization_id: organizationId,
+          _name: batchName,
+          _rows: attempt.rows,
+          _designs: designs.map((design) => ({
+            template_id: design.templateId,
+            config: design.config as unknown as Json,
+            verification_fields: design.verificationFields,
+          })),
+          _request_id: attempt.requestId,
+        });
+        if (error || !data) {
+          if (queueStatus >= 400 && queueStatus < 500 && ![408, 409, 429].includes(queueStatus) && submission.current === attempt) {
+            submission.current = null;
+          }
+          throw error ?? new Error("Could not confirm the batch. Retry to check the same submission.");
+        }
+        attempt.batchId = data;
+      }
+      const batchId = attempt.batchId;
 
       let status = "pending";
       let pollFailures = 0;
@@ -135,6 +169,7 @@ export const useCertificateGeneration = () => {
         offset += certificates.length;
       }
       setProgress(rows.length);
+      if (submission.current === attempt) submission.current = null;
       return {
         batchId,
         success: files.length,
@@ -172,5 +207,5 @@ export const useCertificateGeneration = () => {
     []
   );
 
-  return { generateBatch, downloadBatchAsZip, generating, progress, total };
+  return { generateBatch, downloadBatchAsZip, generating, progress, total, hasPendingSubmission: submission.current !== null };
 };

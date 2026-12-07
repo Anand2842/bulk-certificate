@@ -16,7 +16,7 @@ export async function builtInTemplateId(organizationId: string, design: Certific
 export async function saveCertificateDesign(design: CertificateDesign, organizationId: string, userId: string): Promise<SavedDesign> {
   const id = await builtInTemplateId(organizationId, design);
   const pendingName = pendingDesignPrefix + design.id;
-  const columns = "id, name, background_url";
+  const columns = "id, name, background_url, width_px, height_px";
 
   async function readTemplate() {
     const { data, error } = await supabase.from("templates").select(columns)

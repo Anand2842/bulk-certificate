@@ -1,12 +1,9 @@
-/**
- * HTML renderer for the certificate preview. The PDF generator uses the same
- * font stack and layout helpers.
- */
+/** DOM renderer for the certificate preview. */
 import QRCode from "qrcode";
-import {
-  CERTIFICATE_FONT_FAMILY, resolveFieldValue, LINE_HEIGHT_RATIO, sanitizeText,
-  getTextAnchorTransform, getTextAnchorTop, computeFieldLayout, type FieldLayout,
-} from "./certificate-layout";
+import { certificateFieldWidth } from "./certificate-page";
+import { isBrandColor } from "./certificate-brand";
+import { resolveFieldValue, sanitizeText } from "./certificate-layout";
+import { certificateTextAnchorStyle, certificateTextDefaults, createCertificateTextSvg, layoutCertificateText, type CertificateTextSettings } from "./certificate-text";
 
 export interface RenderField {
   id?: string;
@@ -51,6 +48,7 @@ export interface RenderOptions {
   recipientName: string;
   recipientData: Record<string, string>;
   orgName: string;
+  orgColor?: string | null;
   /** Real cert id to display (preview can pass placeholder) */
   certificateId?: string;
   /** Real QR code data URL — when omitted, a dashed placeholder box is shown */
@@ -69,38 +67,17 @@ const absDiv = (styles: Partial<CSSStyleDeclaration>) => {
   return d;
 };
 
-let measureCanvas: HTMLCanvasElement | null = null;
-
-/** Measure certificate text with the same font stack used by the preview. */
-export function measureCertificateText(text: string, size: number, weight = "normal"): number {
-  if (typeof document === "undefined") return text.length * size * 0.55;
-  measureCanvas ??= document.createElement("canvas");
-  const context = measureCanvas.getContext("2d");
-  if (!context) return text.length * size * 0.55;
-  context.font = `${weight === "bold" ? "bold" : "normal"} ${size}px ${CERTIFICATE_FONT_FAMILY}`;
-  return context.measureText(text).width;
-}
-
-/** Resolve the fitted size and line breaks for one field. */
-export function layoutCertificateText(value: string, field: {
-  font_size: number;
-  font_weight: string;
-  max_width: number | null;
-  fit_mode?: string | null;
-  min_font_size?: number | null;
-  max_lines?: number | null;
-}): FieldLayout {
-  const size = Number(field.font_size);
-  const weight = field.font_weight || "normal";
-  return computeFieldLayout({
-    text: value,
-    fontSize: size,
-    maxWidth: field.max_width,
-    minFontSize: field.min_font_size,
-    maxLines: field.max_lines,
-    fitMode: field.fit_mode,
-    measure: (text) => measureCertificateText(text, size, weight),
+function certificateTextElement(value: string, settings: CertificateTextSettings, color: string,
+  x: number, y: number, align = "center", vertical = "middle") {
+  const layout = layoutCertificateText(value, settings);
+  const element = absDiv({
+    ...certificateTextAnchorStyle(layout, x, y, align, vertical),
+    width: `${layout.width}px`,
+    height: `${layout.height}px`,
+    color,
   });
+  element.appendChild(createCertificateTextSvg(layout, align));
+  return element;
 }
 
 /**
@@ -109,7 +86,7 @@ export function layoutCertificateText(value: string, field: {
  * Caller is responsible for any wrapper scaling/positioning.
  */
 export const renderCertificateInto = (container: HTMLElement, opts: RenderOptions) => {
-  const { template: t, fields, recipientName, recipientData, orgName, certificateId, qrDataUrl, canvasWidth, canvasHeight } = opts;
+  const { template: t, fields, recipientName, recipientData, orgName, orgColor, certificateId, qrDataUrl, canvasWidth, canvasHeight } = opts;
 
   // Reset container
   container.innerHTML = "";
@@ -122,7 +99,6 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
     backgroundSize: "cover",
     backgroundPosition: "center",
     overflow: "hidden",
-    fontFamily: CERTIFICATE_FONT_FAMILY,
   });
 
   const data = { recipientName, recipientData };
@@ -131,25 +107,14 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
   for (const f of fields) {
     const value = resolveFieldValue({ fieldKey: f.field_key, label: f.label }, data);
     if (!value) continue;
-    const textAlign = f.text_align || "left";
-    const verticalAlign = f.vertical_align || "middle";
-    const layout = layoutCertificateText(value, f);
-    const el = absDiv({
-      left: `${Number(f.x_position)}%`,
-      top: getTextAnchorTop(Number(f.y_position), layout.fontSize, verticalAlign),
-      transform: getTextAnchorTransform(textAlign, verticalAlign),
-      fontSize: `${layout.fontSize}px`,
-      lineHeight: String(LINE_HEIGHT_RATIO),
-      fontWeight: f.font_weight || "normal",
-      color: f.font_color || "#000",
-      textAlign,
-      width: f.max_width ? `${f.max_width}px` : "max-content",
-      maxWidth: f.max_width ? `${f.max_width}px` : "",
-      whiteSpace: "pre",
-      wordBreak: "normal",
-    });
-    el.textContent = layout.lines.join("\n");
-    container.appendChild(el);
+    container.appendChild(certificateTextElement(value, {
+      fontSize: f.font_size,
+      fontWeight: f.font_weight,
+      maxWidth: certificateFieldWidth(f.max_width, canvasWidth),
+      minFontSize: f.min_font_size,
+      maxLines: f.max_lines,
+      fitMode: f.fit_mode,
+    }, f.font_color || "#000", Number(f.x_position), Number(f.y_position), f.text_align || "left", f.vertical_align || "middle"));
   }
 
   // QR code
@@ -159,9 +124,8 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
       left: `${Number(t.qr_code_x ?? 90)}%`,
       top: `${Number(t.qr_code_y ?? 90)}%`,
       transform: "translate(-50%, -50%)",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
+      width: `${qrSize}px`,
+      height: `${qrSize}px`,
     });
     if (qrDataUrl) {
       const img = document.createElement("img");
@@ -169,9 +133,9 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
       img.alt = "Verification QR code";
       setStyles(img, { width: `${qrSize}px`, height: `${qrSize}px`, display: "block" });
       wrap.appendChild(img);
-      const cap = document.createElement("div");
-      cap.textContent = "Scan to verify";
-      setStyles(cap, { fontSize: "7px", color: "#808080", marginTop: "2px" });
+      const caption = certificateTextDefaults.qrCaption;
+      const cap = certificateTextElement(caption.text, caption, "#808080", 50, 100, "center", "top");
+      cap.style.marginTop = `${caption.gap}px`;
       wrap.appendChild(cap);
     } else {
       const box = document.createElement("div");
@@ -181,6 +145,7 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
         backgroundColor: "rgba(255,255,255,0.5)",
         borderRadius: "4px",
         display: "flex", alignItems: "center", justifyContent: "center",
+        boxSizing: "border-box",
         fontSize: "9px", color: "#808080", fontWeight: "500",
       });
       box.textContent = "QR";
@@ -191,33 +156,14 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
 
   // Certificate ID
   if (t.show_certificate_id !== false) {
-    const idEl = absDiv({
-      left: `${Number(t.cert_id_x ?? 50)}%`,
-      top: `${Number(t.cert_id_y ?? 90)}%`,
-      transform: "translate(-50%, -50%)",
-      lineHeight: String(LINE_HEIGHT_RATIO),
-      fontSize: "9px",
-      color: "#808080",
-      whiteSpace: "nowrap",
-    });
-    idEl.textContent = `Certificate ID: ${sanitizeText(certificateId || "CERT-XXXXXX")}`;
-    container.appendChild(idEl);
+    container.appendChild(certificateTextElement(`Certificate ID: ${sanitizeText(certificateId || "CERT-XXXXXX")}`,
+      certificateTextDefaults.certificateId, "#808080", Number(t.cert_id_x ?? 50), Number(t.cert_id_y ?? 90)));
   }
 
   // Organization name
   if (t.show_org_name !== false) {
-    const orgEl = absDiv({
-      left: `${Number(t.org_name_x ?? 10)}%`,
-      top: `${Number(t.org_name_y ?? 90)}%`,
-      transform: "translate(-50%, -50%)",
-      lineHeight: String(LINE_HEIGHT_RATIO),
-      fontSize: "10px",
-      fontWeight: "bold",
-      color: "rgba(20,30,50,0.7)",
-      whiteSpace: "nowrap",
-    });
-    orgEl.textContent = sanitizeText(orgName || "Org Name");
-    container.appendChild(orgEl);
+    container.appendChild(certificateTextElement(sanitizeText(orgName || "Org Name"), certificateTextDefaults.issuer,
+      isBrandColor(orgColor) ? orgColor : "#141e32", Number(t.org_name_x ?? 10), Number(t.org_name_y ?? 90)));
   }
 
   // Logo

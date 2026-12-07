@@ -1,13 +1,8 @@
-/**
- * Shared certificate layout engine.
- * Both the HTML preview and the PDF generator use these constants and
- * functions so that coordinates, wrapping, and alignment are identical.
- */
+/// <reference lib="es2022.intl" />
 
 // ── Shared constants ──────────────────────────────────────────────
-/** Line-height multiplier applied to fontSize. Both preview CSS and PDF must use this. */
+/** Line-height multiplier shared by the editor, preview, and PDF. */
 export const LINE_HEIGHT_RATIO = 1.3;
-export const CERTIFICATE_FONT_FAMILY = 'Arial, Helvetica, "Noto Sans Devanagari", sans-serif';
 
 /**
  * Approximate ascent ratio for Helvetica / Arial (used to convert
@@ -29,8 +24,7 @@ export interface FieldLayoutOptions {
   minFontSize?: number | null;
   maxLines?: number | null;
   fitMode?: string | null;
-  /** Width of the whole string at `fontSize`. */
-  measure: (text: string) => number;
+  measure: (text: string, size: number) => number;
 }
 
 export interface FieldLayout {
@@ -41,6 +35,9 @@ export interface FieldLayout {
 
 export type HorizontalTextAlign = "left" | "center" | "right";
 export type VerticalTextAlign = "top" | "middle" | "bottom" | "baseline";
+const graphemes = typeof Intl.Segmenter === "function"
+  ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+  : null;
 
 export const normalizeVerticalAlign = (verticalAlign: string | null | undefined): VerticalTextAlign => {
   return verticalAlign === "top" || verticalAlign === "bottom" || verticalAlign === "baseline"
@@ -244,7 +241,7 @@ export const computePdfTextX = (
 /**
  * Word-wrap text to fit within maxWidth.
  * `measure` is a function that returns the pixel width of a string
- * (injected so both the PDF font and browser canvas can be used).
+ * (injected by the shared text layout).
  */
 export const wrapText = (text: string, measure: (s: string) => number, maxWidth: number): string[] => {
   const words = sanitizeText(text).split(/\s+/).filter(Boolean);
@@ -253,7 +250,8 @@ export const wrapText = (text: string, measure: (s: string) => number, maxWidth:
 
   const pushLongWord = (word: string): string => {
     let chunk = "";
-    for (const character of Array.from(word)) {
+    const clusters = graphemes ? Array.from(graphemes.segment(word), ({ segment }) => segment) : Array.from(word);
+    for (const character of clusters) {
       const test = chunk + character;
       if (chunk && measure(test) > maxWidth) {
         lines.push(chunk);
@@ -286,9 +284,7 @@ const normalizeFitMode = (fitMode: string | null | undefined): TextFitMode => {
 };
 
 /**
- * Single source of truth for field fitting. The browser preview measures with
- * canvas and the PDF renderer measures with the embedded font, but both use
- * this algorithm and therefore choose the same font size and line breaks.
+ * Fit text with the provided metrics at each candidate size.
  */
 export const computeFieldLayout = (options: FieldLayoutOptions): FieldLayout => {
   const text = sanitizeText(options.text);
@@ -301,20 +297,22 @@ export const computeFieldLayout = (options: FieldLayoutOptions): FieldLayout => 
   if (!text) return { fontSize: baseSize, lines: [""], overflow: false };
   if (!maxWidth) return { fontSize: baseSize, lines: [text], overflow: false };
 
-  const widthAt = (value: string, size: number) => options.measure(value) * size / baseSize;
+  const widthAt = options.measure;
 
   if (mode === "shrink") {
-    const measured = options.measure(text);
-    const fitted = Math.min(baseSize, Math.max(minSize, baseSize * maxWidth / Math.max(1, measured)));
+    const fitted = fitSingleLineFontSize(baseSize, widthAt(text, baseSize), maxWidth);
+    const fontSize = Math.max(minSize, fitted);
     return {
-      fontSize: fitted,
+      fontSize,
       lines: [text],
-      overflow: fitted <= minSize + 0.01 && measured * fitted / baseSize > maxWidth + 0.5,
+      overflow: widthAt(text, fontSize) > maxWidth + 0.5,
     };
   }
 
   const baseLines = wrapText(text, (value) => widthAt(value, baseSize), maxWidth);
-  if (baseLines.length <= maxLines) {
+  const fits = (lines: string[], size: number) => lines.length <= maxLines
+    && lines.every((line) => widthAt(line, size) <= maxWidth);
+  if (fits(baseLines, baseSize)) {
     return { fontSize: baseSize, lines: baseLines, overflow: false };
   }
   if (mode === "wrap") {
@@ -327,7 +325,7 @@ export const computeFieldLayout = (options: FieldLayoutOptions): FieldLayout => 
   while (high - low > 0.25) {
     const size = (low + high) / 2;
     const candidate = wrapText(text, (value) => widthAt(value, size), maxWidth);
-    if (candidate.length <= maxLines) {
+    if (fits(candidate, size)) {
       low = size;
       best = size;
     } else {
@@ -336,5 +334,5 @@ export const computeFieldLayout = (options: FieldLayoutOptions): FieldLayout => 
   }
 
   const lines = wrapText(text, (value) => widthAt(value, best), maxWidth);
-  return { fontSize: best, lines, overflow: lines.length > maxLines };
+  return { fontSize: best, lines, overflow: !fits(lines, best) };
 };

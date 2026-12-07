@@ -1,42 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { renderCertificateInto } from "@/lib/certificate-html-renderer";
+import { renderCertificateInto, type RenderField, type RenderTemplate } from "@/lib/certificate-html-renderer";
+import { certificatePage } from "@/lib/certificate-page";
+import { loadCertificateTextFonts } from "@/lib/certificate-text";
 
-export interface PreviewField {
-  id: string;
-  field_key: string;
-  label: string;
-  x_position: number;
-  y_position: number;
-  font_size: number;
-  font_color: string;
-  font_weight: string;
-  text_align: string;
-  vertical_align?: string | null;
-  max_width: number | null;
-  fit_mode?: string | null;
-  min_font_size?: number | null;
-  max_lines?: number | null;
-}
-
-export interface PreviewTemplate {
-  background_url: string | null;
-  logo_url: string | null;
-  signature_url: string | null;
-  seal_url: string | null;
-  logo_x: number; logo_y: number;
-  signature_x: number; signature_y: number;
-  seal_x: number; seal_y: number;
-  logo_width: number; logo_height: number;
-  signature_width: number; signature_height: number;
-  seal_width: number; seal_height: number;
-  show_qr_code: boolean;
-  show_certificate_id: boolean;
-  show_org_name: boolean;
-  qr_code_x: number; qr_code_y: number;
-  qr_size?: number | null;
-  cert_id_x: number; cert_id_y: number;
-  org_name_x: number; org_name_y: number;
-}
+export type PreviewField = RenderField & { id: string };
+export type PreviewTemplate = RenderTemplate & { width_px: number; height_px: number };
 
 interface CertificatePreviewProps {
   template: PreviewTemplate;
@@ -44,27 +12,23 @@ interface CertificatePreviewProps {
   recipientData: Record<string, string>;
   recipientName: string;
   orgName: string;
+  orgColor?: string | null;
   certificateId?: string;
   qrDataUrl?: string;
-  canvasWidth?: number;
-  canvasHeight?: number;
 }
 
-/**
- * Certificate preview using the template's saved field positions.
- * Single source of truth → preview and PDF are pixel-identical.
- */
+/** Certificate preview using the template's saved dimensions and field positions. */
 const CertificatePreview = ({
   template,
   fields,
   recipientData,
   recipientName,
   orgName,
+  orgColor,
   certificateId,
   qrDataUrl,
-  canvasWidth = 842,
-  canvasHeight = 595,
 }: CertificatePreviewProps) => {
+  const { width: canvasWidth, height: canvasHeight } = certificatePage(template.width_px, template.height_px);
   const ref = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -79,19 +43,26 @@ const CertificatePreview = ({
   }, []);
 
   useEffect(() => {
-    if (!ref.current) return;
-    renderCertificateInto(ref.current, {
-      template,
-      fields,
-      recipientName,
-      recipientData,
-      orgName,
-      canvasWidth,
-      canvasHeight,
-      certificateId,
-      qrDataUrl,
+    let current = true;
+    void loadCertificateTextFonts().then(() => {
+      if (!current || !ref.current) return;
+      renderCertificateInto(ref.current, {
+        template,
+        fields,
+        recipientName,
+        recipientData,
+        orgName,
+        orgColor,
+        canvasWidth,
+        canvasHeight,
+        certificateId,
+        qrDataUrl,
+      });
+    }).catch((error) => {
+      if (current) console.error("Could not render certificate preview", error);
     });
-  }, [template, fields, recipientName, recipientData, orgName, canvasWidth, canvasHeight, certificateId, qrDataUrl]);
+    return () => { current = false; };
+  }, [template, fields, recipientName, recipientData, orgName, orgColor, canvasWidth, canvasHeight, certificateId, qrDataUrl]);
 
   return (
     <div ref={frame} className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: canvasWidth / canvasHeight }}>

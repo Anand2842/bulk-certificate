@@ -31,10 +31,19 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { CERTIFICATE_FONT_FAMILY, LINE_HEIGHT_RATIO, getTextAnchorTransform, getTextAnchorTop, normalizeVerticalAlign, resolveFieldValue } from "@/lib/certificate-layout";
+import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/certificate-layout";
 import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
-import { buildQrDataUrl, layoutCertificateText } from "@/lib/certificate-html-renderer";
+import {
+  certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
+  isCertificatePageSide, maxCertificatePageSide, minCertificatePageSide,
+} from "@/lib/certificate-page";
+import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
+import {
+  certificateTextAnchorStyle, certificateTextDefaults, createCertificateTextSvg, layoutCertificateText,
+  loadCertificateTextFonts, type CertificateTextLayout,
+} from "@/lib/certificate-text";
 import { resolveWorkspace } from "@/lib/workspace";
+import { emptyIssuerProfile, isBrandColor, issuerColorFields, issuerProfileColumns, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 import { cn } from "@/lib/utils";
 
 interface FieldItem {
@@ -79,8 +88,6 @@ const DEFAULT_FIELDS: Omit<FieldItem, "id">[] = [
 const BLANK_FIELD: FieldItem = {
   ...DEFAULT_FIELDS[0], id: "recipient-name", label: "Recipient name", yPosition: 50,
 };
-const CANVAS_WIDTH = designSettings.width_px;
-const CANVAS_HEIGHT = designSettings.height_px;
 const DEFAULT_ARTWORK = {
   logo: { position: { x: 50, y: 5 }, size: { width: 0, height: 50 } },
   signature: { position: { x: 25, y: 85 }, size: { width: 0, height: 40 } },
@@ -171,6 +178,10 @@ const clampPosition = (value: number) => Math.max(0, Math.min(100, value));
 const errorMessage = (error: unknown, fallback: string) =>
   error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : fallback;
 
+function EditorCertificateText({ layout, align }: { layout: CertificateTextLayout; align: string }) {
+  return <span ref={(element) => element?.replaceChildren(createCertificateTextSvg(layout, align))} />;
+}
+
 const TemplateBuilder = () => {
   const { user } = useAuth();
   const userId = user?.id;
@@ -182,6 +193,7 @@ const TemplateBuilder = () => {
   const [replacement, setReplacement] = useState<CanvasReplacement | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [sampleQr, setSampleQr] = useState<string>();
+  const [textFontsReady, setTextFontsReady] = useState(false);
   const [uploading, setUploading] = useState<ImageKind | null>(null);
   const [uploadError, setUploadError] = useState("");
   const [nameError, setNameError] = useState("");
@@ -190,6 +202,12 @@ const TemplateBuilder = () => {
   const [workspaceAttempt, setWorkspaceAttempt] = useState(0);
 
   const [templateName, setTemplateName] = useState("Untitled template");
+  const [pagePreset, setPagePreset] = useState("a4");
+  const [pageWidth, setPageWidth] = useState(String(defaultCertificatePage.width));
+  const [pageHeight, setPageHeight] = useState(String(defaultCertificatePage.height));
+  const pageDimensionsValid = isCertificatePageSide(Number(pageWidth)) && isCertificatePageSide(Number(pageHeight));
+  const { width: canvasWidth, height: canvasHeight } = certificatePage(Number(pageWidth), Number(pageHeight));
+  const landscape = canvasWidth >= canvasHeight;
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
@@ -232,6 +250,10 @@ const TemplateBuilder = () => {
   const [orgId, setOrgId] = useState<string | null>(null);
   const [orgName, setOrgName] = useState<string>("");
   const [orgLogoUrl, setOrgLogoUrl] = useState<string | null>(null);
+  const [savedIssuerProfile, setSavedIssuerProfile] = useState<IssuerProfile>(emptyIssuerProfile);
+  const [issuerProfileChanges, setIssuerProfileChanges] = useState<Partial<IssuerProfile>>({});
+  const issuerProfile = { ...savedIssuerProfile, ...issuerProfileChanges };
+  const issuerColor = isBrandColor(issuerProfile.brand_primary_color) ? issuerProfile.brand_primary_color : null;
   const templateTitleInput = useRef<HTMLInputElement>(null);
 
   const [canvasScale, setCanvasScale] = useState(1);
@@ -244,15 +266,15 @@ const TemplateBuilder = () => {
     const updateScale = () => {
       const { clientWidth, clientHeight } = el;
       const pad = clientWidth < 500 ? 28 : 56;
-      const scaleX = (clientWidth - pad) / CANVAS_WIDTH;
-      const scaleY = (clientHeight - pad) / CANVAS_HEIGHT;
+      const scaleX = (clientWidth - pad) / canvasWidth;
+      const scaleY = (clientHeight - pad) / canvasHeight;
       setCanvasScale(Math.max(0.1, Math.min(1, scaleX, scaleY)));
     };
     updateScale();
     const ro = new ResizeObserver(updateScale);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [canvasWidth, canvasHeight]);
 
   useEffect(() => {
     if (!userId || isEditMode) return;
@@ -262,11 +284,17 @@ const TemplateBuilder = () => {
     async function prepareWorkspace(userId: string) {
       try {
         const org = await resolveWorkspace(userId);
-        const { data } = await supabase.from("organizations").select("logo_url").eq("id", org.id).maybeSingle();
+        const { data, error } = await supabase.from("organizations")
+          .select(`logo_url, ${issuerProfileColumns}` as const).eq("id", org.id).single();
+        if (error) throw error;
         if (!active) return;
+        const { logo_url, ...profile } = data;
         setOrgId(org.id);
         if (!issuerEdited.current.name) setOrgName(org.name);
-        if (!issuerEdited.current.logo) setOrgLogoUrl(data?.logo_url ?? null);
+        if (!issuerEdited.current.logo) setOrgLogoUrl(logo_url);
+        setSavedIssuerProfile(profile);
+        const color = profile.brand_primary_color;
+        if (color) setFields((current) => current.map((field) => field === BLANK_FIELD ? { ...field, fontColor: color } : field));
       } catch {
         if (active) setWorkspaceError("Could not load your workspace. Try again to save or upload.");
       } finally {
@@ -281,6 +309,16 @@ const TemplateBuilder = () => {
     if (!previewing || sampleQr || !showQrCode) return;
     void buildQrDataUrl(new URL("/verify", window.location.origin).href).then(setSampleQr, () => {});
   }, [previewing, sampleQr, showQrCode]);
+
+  useEffect(() => {
+    let active = true;
+    void loadCertificateTextFonts().then(() => {
+      if (active) setTextFontsReady(true);
+    }).catch((error) => {
+      if (active) console.error("Could not load certificate editor fonts", error);
+    });
+    return () => { active = false; };
+  }, []);
 
   // Load existing template for edit mode
   useEffect(() => {
@@ -300,13 +338,20 @@ const TemplateBuilder = () => {
         const t = tmplRes.data;
         if (!t) { toast({ title: "Template not found", variant: "destructive" }); navigate("/dashboard?view=templates"); return; }
         if (fieldsRes.error) throw fieldsRes.error;
-        const { data: issuer } = await supabase.from("organizations")
-          .select("name, logo_url").eq("id", t.organization_id).maybeSingle();
+        const { data: issuer, error: issuerError } = await supabase.from("organizations")
+          .select(`name, logo_url, ${issuerProfileColumns}` as const).eq("id", t.organization_id).single();
+        if (issuerError) throw issuerError;
         if (!active) return;
+        const { name: issuerName, logo_url, ...profile } = issuer;
         setOrgId(t.organization_id);
-        setOrgName(issuer?.name ?? "");
-        setOrgLogoUrl(issuer?.logo_url ?? null);
+        setOrgName(issuerName);
+        setOrgLogoUrl(logo_url);
+        setSavedIssuerProfile(profile);
+        setIssuerProfileChanges({});
         setTemplateName(t.name);
+        setPageWidth(String(t.width_px));
+        setPageHeight(String(t.height_px));
+        setPagePreset(certificatePagePreset(t.width_px, t.height_px)?.id ?? "custom");
         setBackgroundUrl(t.background_url);
         setLogoUrl(t.logo_url);
         setSignatureUrl(t.signature_url);
@@ -352,7 +397,13 @@ const TemplateBuilder = () => {
   }
 
   function startDesign(design?: CertificateDesign, artwork?: string) {
-    const nextFields = design ? design.fields.map(fromSavedField) : [BLANK_FIELD];
+    const nextFields = design ? design.fields.map(fromSavedField)
+      : [issuerColor ? { ...BLANK_FIELD, fontColor: issuerColor } : BLANK_FIELD];
+    if (design) {
+      setPagePreset("a4");
+      setPageWidth(String(defaultCertificatePage.width));
+      setPageHeight(String(defaultCertificatePage.height));
+    }
     canvasBaseline.current = null;
     setFields(nextFields);
     setLogoUrl(null);
@@ -515,7 +566,7 @@ const TemplateBuilder = () => {
       xPosition: 50,
       yPosition: 50,
       fontSize: 16,
-      fontColor: "#333333",
+      fontColor: issuerColor ?? "#333333",
       fontWeight: "normal",
       textAlign: "center",
       verticalAlign: "middle",
@@ -572,8 +623,8 @@ const TemplateBuilder = () => {
   };
 
   const documentSettings = {
-    width_px: CANVAS_WIDTH,
-    height_px: CANVAS_HEIGHT,
+    width_px: canvasWidth,
+    height_px: canvasHeight,
     background_url: backgroundUrl,
     logo_url: logoUrl,
     signature_url: signatureUrl,
@@ -604,12 +655,34 @@ const TemplateBuilder = () => {
 
   const handleSave = async () => {
     if (!userId || !orgId || uploading || saving) return;
+    if (!pageDimensionsValid) {
+      toast({ title: "Invalid page size", description: `Enter whole numbers from ${minCertificatePageSide} to ${maxCertificatePageSide} pt.`, variant: "destructive" });
+      return;
+    }
     if (!templateName.trim()) {
       setNameError("Enter a template name.");
       templateTitleInput.current?.focus();
       return;
     }
     setNameError("");
+    const profilePatch = { ...issuerProfileChanges };
+    if (issuerColorFields.some(({ key }) => profilePatch[key] != null && !isBrandColor(profilePatch[key]))) {
+      toast({ title: "Invalid issuer color", description: "Enter a six-digit hex color such as #24376A.", variant: "destructive" });
+      return;
+    }
+    if ("verification_description" in profilePatch) {
+      profilePatch.verification_description = profilePatch.verification_description?.trim() || null;
+    }
+    if ("verification_cta_label" in profilePatch || "verification_cta_url" in profilePatch) {
+      const label = issuerProfile.verification_cta_label?.trim() || null;
+      const url = verificationCtaUrl(issuerProfile.verification_cta_url);
+      if ((label || issuerProfile.verification_cta_url?.trim()) && (!label || !url)) {
+        toast({ title: "Invalid verification link", description: "Enter a button label and a valid HTTPS URL, or clear both.", variant: "destructive" });
+        return;
+      }
+      profilePatch.verification_cta_label = label;
+      profilePatch.verification_cta_url = url;
+    }
 
     // Guard 1: never save an empty template — this is the main cause of the
     // "template we saved is not showing" bug when combined with delete-then-insert.
@@ -656,6 +729,7 @@ const TemplateBuilder = () => {
 
     try {
       const issuer = {
+        ...profilePatch,
         ...(issuerEdited.current.name && orgName.trim() ? { name: orgName.trim() } : {}),
         ...(issuerEdited.current.logo ? { logo_url: orgLogoUrl } : {}),
       };
@@ -742,7 +816,7 @@ const TemplateBuilder = () => {
 
   const selectedFieldData = fields.find((field) => field.id === selectedField);
   const canvasSnapshot = JSON.stringify({ documentSettings, fields });
-  const snapshot = JSON.stringify({ canvasSnapshot, templateName, orgName, orgLogoUrl });
+  const snapshot = JSON.stringify({ canvasSnapshot, pageWidth, pageHeight, templateName, orgName, orgLogoUrl, issuerProfile });
 
   useLayoutEffect(() => {
     if (loading || loadFailed) return;
@@ -782,6 +856,10 @@ const TemplateBuilder = () => {
   const example = certificateDesigns.find((design) => design.artwork === backgroundUrl);
   const sampleData = { ...SAMPLE_VALUES, ...example?.sampleData };
   const recipientName = example?.sampleName ?? "Avery Patel";
+  const { qrCaption, certificateId, issuer } = certificateTextDefaults;
+  const qrLayout = layoutCertificateText(qrCaption.text, qrCaption);
+  const idLayout = layoutCertificateText("Certificate ID: CERT-XXXXXX", certificateId);
+  const issuerLayout = textFontsReady ? layoutCertificateText(sanitizeText(orgName || "Example issuer"), issuer) : null;
   sampleData.recipient_name = recipientName;
   for (const field of fields) {
     if (!sampleData[field.fieldKey]) sampleData[field.fieldKey] = field.label || "Sample value";
@@ -889,6 +967,37 @@ const TemplateBuilder = () => {
             <Input id="editor-organization-logo" type="url" value={orgLogoUrl ?? ""} placeholder="https://example.com/logo.png"
               onChange={(e) => { setOrgLogoUrl(e.target.value || null); issuerEdited.current.logo = true; }} />
           </div>
+          {issuerColorFields.map(({ key, label }) => (
+            <div key={key} className="space-y-1.5">
+              <Label htmlFor={`editor-${key}`} className="text-xs">{label}</Label>
+              <div className="flex gap-1.5">
+                <input type="color" aria-label={`Choose ${label.toLowerCase()}`} className="h-10 w-8 shrink-0 rounded-lg border bg-card"
+                  value={isBrandColor(issuerProfile[key]) ? issuerProfile[key] : "#000000"}
+                  onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, [key]: event.target.value }))} />
+                <Input id={`editor-${key}`} className="min-w-0 px-2" placeholder="#24376A" maxLength={7}
+                  value={issuerProfile[key] ?? ""}
+                  onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, [key]: event.target.value || null }))} />
+              </div>
+            </div>
+          ))}
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-issuer-description" className="text-xs">Public issuer description</Label>
+            <textarea id="editor-issuer-description" rows={3} maxLength={500}
+              className="w-full rounded-md border bg-background p-2 text-sm"
+              value={issuerProfile.verification_description ?? ""}
+              onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, verification_description: event.target.value || null }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-issuer-link-label" className="text-xs">Verification button label</Label>
+            <Input id="editor-issuer-link-label" maxLength={80} value={issuerProfile.verification_cta_label ?? ""}
+              onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, verification_cta_label: event.target.value || null }))} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="editor-issuer-link" className="text-xs">Verification button URL</Label>
+            <Input id="editor-issuer-link" type="url" maxLength={2048} placeholder="https://example.com"
+              value={issuerProfile.verification_cta_url ?? ""}
+              onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, verification_cta_url: event.target.value || null }))} />
+          </div>
         </div>
       </details>
     </div>
@@ -938,6 +1047,16 @@ const TemplateBuilder = () => {
               onChange={(event) => updateField(selectedFieldData.id, { fontColor: event.target.value })} />
             <Input id="editor-color-hex" className="min-w-0 px-2" value={selectedFieldData.fontColor}
               onChange={(event) => updateField(selectedFieldData.id, { fontColor: event.target.value })} />
+          </div>
+          <div className="flex gap-1.5">
+            {issuerColorFields.map(({ key, label }) => {
+              const color = issuerProfile[key];
+              return isBrandColor(color) && (
+                <button key={key} type="button" aria-label={`Use issuer ${label.toLowerCase()}`} title={`Use issuer ${label.toLowerCase()}`}
+                  className="size-7 rounded-md border focus-visible:ring-2 focus-visible:ring-ring"
+                  style={{ backgroundColor: color }} onClick={() => updateField(selectedFieldData.id, { fontColor: color })} />
+              );
+            })}
           </div>
         </div>
       </div>
@@ -1112,14 +1231,44 @@ const TemplateBuilder = () => {
               <h2 className="text-sm font-bold">{previewing ? "Certificate preview" : "Certificate"}</h2>
               {previewing && <span className="text-xs text-muted-foreground">Sample data</span>}
             </div>
-            <span className="text-xs text-muted-foreground">A4 landscape</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select aria-label="Page size" className="rounded-md border bg-card px-2 py-1 text-xs" value={pagePreset}
+                disabled={editorDisabled} onChange={(event) => {
+                  const id = event.target.value;
+                  setPagePreset(id);
+                  const preset = certificatePagePresets.find((item) => item.id === id);
+                  if (preset) {
+                    setPageWidth(String(landscape ? preset.height : preset.width));
+                    setPageHeight(String(landscape ? preset.width : preset.height));
+                  }
+                }}>
+                {certificatePagePresets.map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+                <option value="custom">Custom</option>
+              </select>
+              <select aria-label="Page orientation" className="rounded-md border bg-card px-2 py-1 text-xs"
+                value={landscape ? "landscape" : "portrait"} disabled={editorDisabled || !pageDimensionsValid || canvasWidth === canvasHeight}
+                onChange={() => { setPageWidth(pageHeight); setPageHeight(pageWidth); }}>
+                <option value="landscape">Landscape</option>
+                <option value="portrait">Portrait</option>
+              </select>
+              {pagePreset === "custom" && (
+                <div className="flex flex-wrap items-center gap-1 text-xs">
+                  <Input aria-label="Page width in points" type="number" min={minCertificatePageSide} max={maxCertificatePageSide} step={1}
+                    className="h-7 w-20 px-1" value={pageWidth} onChange={(event) => setPageWidth(event.target.value)} disabled={editorDisabled} />
+                  <span aria-hidden="true">×</span>
+                  <Input aria-label="Page height in points" type="number" min={minCertificatePageSide} max={maxCertificatePageSide} step={1}
+                    className="h-7 w-20 px-1" value={pageHeight} onChange={(event) => setPageHeight(event.target.value)} disabled={editorDisabled} />
+                  <span>pt</span>
+                </div>
+              )}
+            </div>
           </div>
           <div ref={containerRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-            <div className="relative shrink-0 shadow-[0_14px_36px_#26174028]" style={{ width: CANVAS_WIDTH * canvasScale, height: CANVAS_HEIGHT * canvasScale }}>
+            <div className="relative shrink-0 shadow-[0_14px_36px_#26174028]" style={{ width: canvasWidth * canvasScale, height: canvasHeight * canvasScale }}>
               {previewing ? (
                 <CertificatePreview template={documentSettings} fields={fields.map(toPreviewField)}
-                  recipientData={sampleData} recipientName={recipientName} orgName={orgName || "Example issuer"}
-                  certificateId="CERT-SAMPLE" qrDataUrl={sampleQr} canvasWidth={CANVAS_WIDTH} canvasHeight={CANVAS_HEIGHT} />
+                  recipientData={sampleData} recipientName={recipientName} orgName={orgName || "Example issuer"} orgColor={issuerColor}
+                  certificateId="CERT-SAMPLE" qrDataUrl={sampleQr} />
               ) : (
           <div
             ref={canvasRef}
@@ -1130,14 +1279,13 @@ const TemplateBuilder = () => {
             onLostPointerCapture={handlePointerEnd}
             className="touch-none overflow-hidden bg-white"
             style={{
-              width: CANVAS_WIDTH,
-              height: CANVAS_HEIGHT,
+              width: canvasWidth,
+              height: canvasHeight,
               transform: `scale(${canvasScale})`,
               transformOrigin: "top left",
               backgroundImage: backgroundUrl ? `url("${backgroundUrl}")` : undefined,
               backgroundSize: "cover",
               backgroundPosition: "center",
-              fontFamily: CERTIFICATE_FONT_FAMILY,
               position: "absolute",
               top: 0,
               left: 0,
@@ -1220,7 +1368,9 @@ const TemplateBuilder = () => {
                   style={{ width: qrSize, height: qrSize }}>
                   <span className="text-[10px] text-muted-foreground font-medium">QR</span>
                 </div>
-                <span className="text-[7px] text-muted-foreground mt-0.5">Scan to verify</span>
+                <div className="absolute left-1/2 top-full -translate-x-1/2 text-[#808080]" style={{ marginTop: qrCaption.gap }}>
+                  <EditorCertificateText layout={qrLayout} align="center" />
+                </div>
               </div>
             )}
 
@@ -1228,7 +1378,7 @@ const TemplateBuilder = () => {
             {showCertificateId && (
               <div
                 {...canvasItemProps("certId", elementLabels.certId, certIdPos, selectedAsset === "certId")}
-                className={`absolute cursor-move select-none touch-none px-2 py-0.5 rounded ${
+                className={`absolute cursor-move select-none touch-none rounded ${
                   selectedAsset === "certId" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
@@ -1237,15 +1387,15 @@ const TemplateBuilder = () => {
                   transform: "translate(-50%, -50%)",
                 }}
               >
-                <span className="text-[9px] text-muted-foreground">Certificate ID: CERT-XXXXXX</span>
+                <div className="text-[#808080]"><EditorCertificateText layout={idLayout} align="center" /></div>
               </div>
             )}
 
             {/* Organization Name placeholder — draggable */}
-            {showOrgName && (
+            {showOrgName && issuerLayout && (
               <div
                 {...canvasItemProps("orgName", elementLabels.orgName, orgNamePos, selectedAsset === "orgName")}
-                className={`absolute cursor-move select-none touch-none px-2 py-0.5 rounded ${
+                className={`absolute cursor-move select-none touch-none rounded ${
                   selectedAsset === "orgName" ? "ring-2 ring-primary ring-offset-1" : "hover:ring-1 hover:ring-border"
                 }`}
                 style={{
@@ -1254,43 +1404,29 @@ const TemplateBuilder = () => {
                   transform: "translate(-50%, -50%)",
                 }}
               >
-                <span className="text-[10px] font-bold text-foreground/70">{orgName || "Example issuer"}</span>
+                <div style={{ color: issuerColor ?? "#141e32" }}><EditorCertificateText layout={issuerLayout} align="center" /></div>
               </div>
             )}
 
             {/* Draggable fields */}
-            {fields.map((field) => {
+            {textFontsReady && fields.map((field) => {
               const isSelected = selectedField === field.id;
               const align = (field.textAlign || "left") as "left" | "center" | "right";
               const value = resolveFieldValue(field, { recipientName, recipientData: sampleData });
-              const layout = layoutCertificateText(value, {
-                font_size: field.fontSize,
-                font_weight: field.fontWeight,
-                max_width: field.maxWidth,
-                fit_mode: field.fitMode,
-                min_font_size: field.minFontSize,
-                max_lines: field.maxLines,
-              });
+              const layout = layoutCertificateText(value, { ...field, maxWidth: certificateFieldWidth(field.maxWidth, canvasWidth) });
               return (
                 <div key={field.id}>
                   <div
                     {...canvasItemProps(field.id, field.label || "Unnamed field", { x: field.xPosition, y: field.yPosition }, isSelected)}
-                    className="absolute min-w-[24px] cursor-move select-none touch-none"
+                    className="absolute cursor-move select-none touch-none"
                     style={{
-                      left: `${field.xPosition}%`,
-                      top: getTextAnchorTop(field.yPosition, layout.fontSize, field.verticalAlign),
-                      transform: getTextAnchorTransform(field.textAlign, field.verticalAlign),
-                      fontSize: layout.fontSize,
-                      lineHeight: LINE_HEIGHT_RATIO,
-                      fontWeight: field.fontWeight === "bold" ? "bold" : "normal",
+                      ...certificateTextAnchorStyle(layout, field.xPosition, field.yPosition, align, field.verticalAlign),
                       color: field.fontColor,
-                      textAlign: align,
-                      maxWidth: field.maxWidth || undefined,
-                      width: field.maxWidth ? `${field.maxWidth}px` : "max-content",
-                      whiteSpace: "pre",
+                      width: layout.width,
+                      height: layout.height,
                     }}
                   >
-                    {layout.lines.join("\n")}
+                    <EditorCertificateText layout={layout} align={align} />
                     <span className={`absolute inset-0 rounded pointer-events-none transition-shadow ${isSelected ? "ring-2 ring-primary ring-offset-1 shadow-md" : "ring-0"}`} />
                   </div>
 

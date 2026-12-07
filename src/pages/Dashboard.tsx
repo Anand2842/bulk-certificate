@@ -45,7 +45,7 @@ const Dashboard = () => {
   const requestedDesign = certificateDesigns.find((design) => design.id === params.get("design"));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [stats, setStats] = useState({ templates: 0, certificates: 0, verifications: 0, batches: 0 });
+  const [stats, setStats] = useState({ templates: 0, certificates: 0, verifications: 0, issuerClicks: 0, batches: 0 });
   const [certificates, setCertificates] = useState<Pick<Tables<"certificates">,
     "id" | "serial_number" | "recipient_name" | "status" | "issued_at" | "pdf_url" | "verification_token">[]>([]);
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
@@ -101,7 +101,13 @@ const Dashboard = () => {
     };
 
 
-    const [tempRes, certRes, batchRes, verifRes] = await Promise.all([
+    const countVerificationEvents = (event: string) => supabase
+      .from("certificate_verifications")
+      .select("id, certificate:certificates!inner(organization_id)", { count: "exact", head: true })
+      .eq("certificate.organization_id", oid)
+      .eq("event_type", event);
+
+    const [tempRes, certRes, batchRes, verifRes, clickRes] = await Promise.all([
       settle(
         supabase.from("templates").select("id", { count: "exact", head: true }).eq("organization_id", oid),
         "templates count"
@@ -114,13 +120,8 @@ const Dashboard = () => {
         supabase.from("certificate_batches").select("id", { count: "exact", head: true }).eq("organization_id", oid),
         "batches count"
       ),
-      settle(
-        supabase
-          .from("certificate_verifications")
-          .select("id, certificate:certificates!inner(organization_id)", { count: "exact", head: true })
-          .eq("certificate.organization_id", oid),
-        "verifications count"
-      ),
+      settle(countVerificationEvents("verification"), "verifications count"),
+      settle(countVerificationEvents("issuer_cta_click"), "issuer link clicks count"),
     ]);
 
     setStats({
@@ -128,6 +129,7 @@ const Dashboard = () => {
       certificates: certRes?.count || 0,
       batches: batchRes?.count || 0,
       verifications: verifRes?.count || 0,
+      issuerClicks: clickRes?.count || 0,
     });
 
     const [certsRes, tmplRes] = await Promise.all([
@@ -144,7 +146,7 @@ const Dashboard = () => {
       settle(
         supabase
           .from("templates")
-          .select("id, name, created_at, background_url")
+          .select("id, name, created_at, background_url, width_px, height_px")
           .eq("organization_id", oid)
           .order("created_at", { ascending: false }),
         "templates list"
@@ -381,6 +383,7 @@ const Dashboard = () => {
                 { label: "Certificates issued", value: stats.certificates },
                 { label: "Batches", value: stats.batches },
                 { label: "Verification scans", value: stats.verifications },
+                { label: "Issuer link clicks", value: stats.issuerClicks },
               ].map(({ label, value }) => (
                 <div key={label}>
                   <dt className="text-muted-foreground">{label}</dt>

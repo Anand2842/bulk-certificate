@@ -1,5 +1,7 @@
 import type { PreviewField } from "@/components/CertificatePreview";
 import type { Tables } from "@/integrations/supabase/types";
+import { defaultCertificatePage } from "@/lib/certificate-page";
+import type { IssuanceTemplate } from "@/lib/certificate-issuance";
 
 type Design = {
   id: string;
@@ -98,11 +100,11 @@ export const certificateDesigns: Design[] = [
 ];
 
 export type CertificateDesign = (typeof certificateDesigns)[number];
-export type SavedDesign = Pick<Tables<"templates">, "id" | "name" | "background_url">;
+export type SavedDesign = Pick<Tables<"templates">, "id" | "name" | "background_url" | "width_px" | "height_px">;
 
 export const designSettings = {
-  width_px: 842,
-  height_px: 595,
+  width_px: defaultCertificatePage.width,
+  height_px: defaultCertificatePage.height,
   show_org_name: true,
   show_qr_code: true,
   show_certificate_id: true,
@@ -116,3 +118,13 @@ export const designSettings = {
 };
 
 export const pendingDesignPrefix = "Preparing built-in design: ";
+
+export function builtInIssuanceTemplate(design: CertificateDesign): IssuanceTemplate {
+  return {
+    ...designSettings, name: design.name, background_url: design.artwork,
+    logo_url: null, signature_url: null, seal_url: null,
+    logo_x: 0, logo_y: 0, logo_width: 0, logo_height: 0,
+    signature_x: 0, signature_y: 0, signature_width: 0, signature_height: 0,
+    seal_x: 0, seal_y: 0, seal_width: 0, seal_height: 0,
+  };
+}
