@@ -1,13 +1,10 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  generateSerialNumber,
-  type CertificateData,
-  type CertificateRenderer,
-} from "@/lib/certificate-generator";
+import type { Json } from "@/integrations/supabase/types";
+import { generateSerialNumber, type GenerationConfig } from "@/lib/certificate-generator";
 import JSZip from "jszip";
 import { toast } from "@/hooks/use-toast";
-import { CERTIFICATE_PDF_BUCKET, certificateFileName, getCertificatePdf, privateCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
+import { certificateFileName, getCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
 
 interface BatchRow {
   recipientName: string;
@@ -23,141 +20,134 @@ interface GeneratedCertificateFile {
 }
 
 interface GenerationResult {
+  batchId: string;
   success: number;
   failed: number;
   certificates: GeneratedCertificateFile[];
 }
 
+interface QueueGenerationArgs {
+  rows: BatchRow[];
+  config: GenerationConfig;
+  organizationId: string;
+  templateId: string;
+  batchName: string;
+  verificationFields: string[];
+}
+
 const yieldToBrowser = () => new Promise((resolve) => window.setTimeout(resolve, 0));
+const pollDelay = 2_500;
+
+const pause = (milliseconds: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal.aborted) {
+    reject(new DOMException("Certificate polling stopped.", "AbortError"));
+    return;
+  }
+  const stop = () => {
+    window.clearTimeout(timer);
+    reject(new DOMException("Certificate polling stopped.", "AbortError"));
+  };
+  const timer = window.setTimeout(() => {
+    signal.removeEventListener("abort", stop);
+    resolve();
+  }, milliseconds);
+  signal.addEventListener("abort", stop, { once: true });
+});
 
 export const useCertificateGeneration = () => {
   const [generating, setGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [total, setTotal] = useState(0);
+  const polling = useRef<AbortController | null>(null);
 
-  const generateBatch = useCallback(
-    async (
-      rows: BatchRow[],
-      renderPdf: CertificateRenderer,
-      issuedAt: string,
-      organizationId: string,
-      templateId: string,
-      batchId: string,
-      verificationFields: string[],
-    ): Promise<GenerationResult> => {
-      setGenerating(true);
-      setTotal(rows.length);
-      setProgress(0);
+  useEffect(() => () => polling.current?.abort(), []);
 
-      const results: GenerationResult = { success: 0, failed: 0, certificates: [] };
+  const generateBatch = useCallback(async ({
+    rows, config, organizationId, templateId, batchName, verificationFields,
+  }: QueueGenerationArgs): Promise<GenerationResult> => {
+    polling.current?.abort();
+    const controller = new AbortController();
+    polling.current = controller;
+    setGenerating(true);
+    setTotal(rows.length);
+    setProgress(0);
 
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        const serialNumber = generateSerialNumber();
-        let draftId: string | undefined;
-        let pdfPath: string | undefined;
+    try {
+      const queueRows = rows.map((row) => ({
+        recipient_name: row.recipientName,
+        recipient_email: row.recipientEmail || null,
+        recipient_data: row.recipientData,
+        serial_number: generateSerialNumber(),
+      }));
+      const { data: batchId, error: queueError } = await supabase.rpc("queue_certificate_generation", {
+        _organization_id: organizationId,
+        _template_id: templateId,
+        _name: batchName,
+        _rows: queueRows as unknown as Json,
+        _config: config as unknown as Json,
+        _verification_fields: verificationFields,
+      });
+      if (queueError || !batchId) throw queueError ?? new Error("Could not queue this batch.");
 
-        try {
-          const certData: CertificateData = {
-            recipientName: row.recipientName,
-            recipientEmail: row.recipientEmail,
-            recipientData: row.recipientData,
-            serialNumber,
-            verificationToken: "",
-          };
-
-          const { data: certRecord, error: insertError } = await supabase
-            .from("certificates")
-            .insert({
-              organization_id: organizationId,
-              template_id: templateId,
-              batch_id: batchId,
-              serial_number: serialNumber,
-              recipient_name: row.recipientName,
-              recipient_email: row.recipientEmail || null,
-              recipient_data: row.recipientData,
-              verification_fields: verificationFields,
-              status: "draft",
-              issued_at: issuedAt,
-            })
-            .select("id, verification_token")
-            .single();
-
-          if (insertError) throw insertError;
-
-          draftId = certRecord.id;
-          certData.verificationToken = certRecord.verification_token;
-          const pdfBytes = await renderPdf(certData);
-          const pdfBuffer = new Uint8Array(pdfBytes.length);
-          pdfBuffer.set(pdfBytes);
-          const pdfBlob = new Blob([pdfBuffer.buffer], { type: "application/pdf" });
-
-          pdfPath = `${organizationId}/${batchId}/${certRecord.id}.pdf`;
-          const { error: uploadError } = await supabase.storage
-            .from(CERTIFICATE_PDF_BUCKET)
-            .upload(pdfPath, pdfBlob, { contentType: "application/pdf" });
-
-          if (uploadError) throw uploadError;
-
-          const pdfUrl = privateCertificatePdf(pdfPath);
-
-          const { error: updateError } = await supabase
-            .from("certificates")
-            .update({ pdf_url: pdfUrl, status: "active" })
-            .eq("id", certRecord.id)
-            .select("id")
-            .single();
-
-          if (updateError) throw updateError;
-
-          results.success++;
-          results.certificates.push({
-            serialNumber,
-            recipientName: row.recipientName,
-            pdfUrl,
-          });
-        } catch (err) {
-          console.error("Certificate generation failed", err);
-          results.failed++;
-          if (draftId) {
-            const { data: discarded } = await supabase.from("certificates")
-              .delete().eq("id", draftId).eq("status", "draft").select("id").maybeSingle();
-            if (discarded && pdfPath) await supabase.storage.from(CERTIFICATE_PDF_BUCKET).remove([pdfPath]);
-          }
-          if (typeof err === "object" && err && "code" in err && err.code === "PT402") {
-            results.failed += rows.length - i - 1;
-            setProgress(rows.length);
-            break;
-          }
+      let status = "pending";
+      let pollFailures = 0;
+      let delay = pollDelay;
+      while (status !== "completed" && status !== "failed") {
+        await pause(delay, controller.signal);
+        const { data: batch, error: pollError } = await supabase.from("certificate_batches")
+          .select("status, generated_count, failed_count, total_count")
+          .eq("id", batchId)
+          .single();
+        if (pollError) {
+          // A transient network failure must not invite a duplicate batch.
+          pollFailures += 1;
+          delay = Math.min(30_000, pollDelay * 2 ** Math.min(pollFailures, 4));
+          continue;
         }
-
-        setProgress(i + 1);
-
-        if ((i + 1) % 5 === 0) {
-          await supabase
-            .from("certificate_batches")
-            .update({
-              status: "processing",
-              generated_count: results.success,
-            })
-            .eq("id", batchId);
-          await yieldToBrowser();
-        }
+        if (!batch) throw new Error("This batch is no longer available.");
+        pollFailures = 0;
+        delay = pollDelay;
+        status = batch.status;
+        setTotal(batch.total_count);
+        setProgress(Math.min(batch.total_count, batch.generated_count + batch.failed_count));
       }
 
-      await supabase
-        .from("certificate_batches")
-        .update({
-          status: results.failed === rows.length ? "failed" : "completed",
-          generated_count: results.success,
-        })
-        .eq("id", batchId);
-
-      setGenerating(false);
-      return results;
-    },
-    []
-  );
+      const files: GeneratedCertificateFile[] = [];
+      let offset = 0;
+      while (true) {
+        controller.signal.throwIfAborted();
+        const { data: certificates, error: loadError } = await supabase.from("certificates")
+          .select("serial_number, recipient_name, pdf_url")
+          .eq("batch_id", batchId)
+          .not("pdf_url", "is", null)
+          .order("created_at")
+          .order("id")
+          .range(offset, offset + 999);
+        if (loadError) throw loadError;
+        if (!certificates?.length) break;
+        for (const certificate of certificates) {
+          if (certificate.pdf_url) files.push({
+            serialNumber: certificate.serial_number,
+            recipientName: certificate.recipient_name,
+            pdfUrl: certificate.pdf_url,
+          });
+        }
+        offset += certificates.length;
+      }
+      setProgress(rows.length);
+      return {
+        batchId,
+        success: files.length,
+        failed: Math.max(0, rows.length - files.length),
+        certificates: files,
+      };
+    } finally {
+      if (polling.current === controller) {
+        polling.current = null;
+        setGenerating(false);
+      }
+    }
+  }, []);
 
   const downloadBatchAsZip = useCallback(
     async (certificates: GeneratedCertificateFile[], batchName: string) => {

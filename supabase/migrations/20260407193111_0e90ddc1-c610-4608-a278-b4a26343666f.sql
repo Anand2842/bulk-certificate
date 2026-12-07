@@ -124,7 +124,7 @@ CREATE TABLE public.certificates (
   template_id UUID NOT NULL REFERENCES public.templates(id),
   batch_id UUID REFERENCES public.certificate_batches(id) ON DELETE SET NULL,
   serial_number TEXT NOT NULL UNIQUE,
-  verification_token TEXT NOT NULL UNIQUE DEFAULT encode(gen_random_bytes(16), 'hex'),
+  verification_token TEXT NOT NULL UNIQUE DEFAULT encode(extensions.gen_random_bytes(16), 'hex'),
   recipient_name TEXT NOT NULL,
   recipient_email TEXT,
   recipient_data JSONB NOT NULL DEFAULT '{}',

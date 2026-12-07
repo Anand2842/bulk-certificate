@@ -13,6 +13,9 @@ export interface PreviewField {
   text_align: string;
   vertical_align?: string | null;
   max_width: number | null;
+  fit_mode?: string | null;
+  min_font_size?: number | null;
+  max_lines?: number | null;
 }
 
 export interface PreviewTemplate {
@@ -30,6 +33,7 @@ export interface PreviewTemplate {
   show_certificate_id: boolean;
   show_org_name: boolean;
   qr_code_x: number; qr_code_y: number;
+  qr_size?: number | null;
   cert_id_x: number; cert_id_y: number;
   org_name_x: number; org_name_y: number;
 }
@@ -40,6 +44,8 @@ interface CertificatePreviewProps {
   recipientData: Record<string, string>;
   recipientName: string;
   orgName: string;
+  certificateId?: string;
+  qrDataUrl?: string;
   canvasWidth?: number;
   canvasHeight?: number;
 }
@@ -54,6 +60,8 @@ const CertificatePreview = ({
   recipientData,
   recipientName,
   orgName,
+  certificateId,
+  qrDataUrl,
   canvasWidth = 842,
   canvasHeight = 595,
 }: CertificatePreviewProps) => {
@@ -80,10 +88,10 @@ const CertificatePreview = ({
       orgName,
       canvasWidth,
       canvasHeight,
-      // No qrDataUrl → renderer shows the dashed "QR" placeholder
-      // No certificateId → renderer shows "CERT-XXXXXX" placeholder
+      certificateId,
+      qrDataUrl,
     });
-  }, [template, fields, recipientName, recipientData, orgName, canvasWidth, canvasHeight]);
+  }, [template, fields, recipientName, recipientData, orgName, canvasWidth, canvasHeight, certificateId, qrDataUrl]);
 
   return (
     <div ref={frame} className="relative w-full overflow-hidden bg-white" style={{ aspectRatio: canvasWidth / canvasHeight }}>

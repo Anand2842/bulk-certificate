@@ -1,14 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
+export { certificateFileName } from "./certificate-file-name";
 
 export const CERTIFICATE_PDF_BUCKET = "certificate-pdfs";
 const PRIVATE_PDF_PREFIX = "storage:";
-
-export function certificateFileName(recipientName: string, serialNumber: string) {
-  const safeName = recipientName.replace(/[<>:"/\\|?*\p{Cc}\s]+/gu, "_").replace(/^[._]+|[._]+$/g, "");
-  const holder = Array.from(safeName).slice(0, 48).join("") || "certificate";
-  const serial = serialNumber.replace(/[^a-z0-9-]/gi, "") || "document";
-  return `${holder}_${serial}.pdf`;
-}
 
 export function privateCertificatePdf(path: string) {
   return `${PRIVATE_PDF_PREFIX}${path}`;
@@ -18,6 +12,14 @@ export async function getCertificatePdf(reference: string): Promise<Blob> {
   if (reference.startsWith(PRIVATE_PDF_PREFIX)) {
     const { data, error } = await supabase.storage.from(CERTIFICATE_PDF_BUCKET)
       .download(reference.slice(PRIVATE_PDF_PREFIX.length));
+    if (error) throw error;
+    return data;
+  }
+  const legacyBucket = "generated-certificates";
+  const legacyMarker = "/storage/v1/object/public/" + legacyBucket + "/";
+  const legacyPath = reference.split(legacyMarker)[1];
+  if (legacyPath) {
+    const { data, error } = await supabase.storage.from(legacyBucket).download(decodeURIComponent(legacyPath.split("?")[0]));
     if (error) throw error;
     return data;
   }

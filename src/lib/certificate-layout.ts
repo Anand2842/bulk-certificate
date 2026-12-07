@@ -16,6 +16,29 @@ export const CERTIFICATE_FONT_FAMILY = 'Arial, Helvetica, "Noto Sans Devanagari"
  */
 const ASCENT_RATIO = 0.75; // slightly rounded for cross-browser safety
 
+export function fitSingleLineFontSize(size: number, width: number, maxWidth: number | null | undefined) {
+  return maxWidth && maxWidth > 0 && width > maxWidth ? size * maxWidth / width : size;
+}
+
+export type TextFitMode = "shrink" | "wrap" | "shrink_wrap";
+
+export interface FieldLayoutOptions {
+  text: string;
+  fontSize: number;
+  maxWidth?: number | null;
+  minFontSize?: number | null;
+  maxLines?: number | null;
+  fitMode?: string | null;
+  /** Width of the whole string at `fontSize`. */
+  measure: (text: string) => number;
+}
+
+export interface FieldLayout {
+  fontSize: number;
+  lines: string[];
+  overflow: boolean;
+}
+
 export type HorizontalTextAlign = "left" | "center" | "right";
 export type VerticalTextAlign = "top" | "middle" | "bottom" | "baseline";
 
@@ -228,15 +251,90 @@ export const wrapText = (text: string, measure: (s: string) => number, maxWidth:
   const lines: string[] = [];
   let currentLine = "";
 
+  const pushLongWord = (word: string): string => {
+    let chunk = "";
+    for (const character of Array.from(word)) {
+      const test = chunk + character;
+      if (chunk && measure(test) > maxWidth) {
+        lines.push(chunk);
+        chunk = character;
+      } else {
+        chunk = test;
+      }
+    }
+    return chunk;
+  };
+
   for (const word of words) {
     const testLine = currentLine ? `${currentLine} ${word}` : word;
-    if (measure(testLine) > maxWidth && currentLine) {
-      lines.push(currentLine);
-      currentLine = word;
-    } else {
+    if (measure(testLine) <= maxWidth) {
       currentLine = testLine;
+      continue;
     }
+    if (currentLine) {
+      lines.push(currentLine);
+      currentLine = "";
+    }
+    currentLine = measure(word) <= maxWidth ? word : pushLongWord(word);
   }
   if (currentLine) lines.push(currentLine);
   return lines.length > 0 ? lines : [""];
+};
+
+const normalizeFitMode = (fitMode: string | null | undefined): TextFitMode => {
+  return fitMode === "shrink" || fitMode === "wrap" ? fitMode : "shrink_wrap";
+};
+
+/**
+ * Single source of truth for field fitting. The browser preview measures with
+ * canvas and the PDF renderer measures with the embedded font, but both use
+ * this algorithm and therefore choose the same font size and line breaks.
+ */
+export const computeFieldLayout = (options: FieldLayoutOptions): FieldLayout => {
+  const text = sanitizeText(options.text);
+  const baseSize = Math.max(1, options.fontSize);
+  const maxWidth = options.maxWidth && options.maxWidth > 0 ? options.maxWidth : null;
+  const maxLines = Math.max(1, Math.min(6, Math.round(options.maxLines ?? 1)));
+  const minSize = Math.max(4, Math.min(baseSize, options.minFontSize ?? 8));
+  const mode = normalizeFitMode(options.fitMode);
+
+  if (!text) return { fontSize: baseSize, lines: [""], overflow: false };
+  if (!maxWidth) return { fontSize: baseSize, lines: [text], overflow: false };
+
+  const widthAt = (value: string, size: number) => options.measure(value) * size / baseSize;
+
+  if (mode === "shrink") {
+    const measured = options.measure(text);
+    const fitted = Math.min(baseSize, Math.max(minSize, baseSize * maxWidth / Math.max(1, measured)));
+    return {
+      fontSize: fitted,
+      lines: [text],
+      overflow: fitted <= minSize + 0.01 && measured * fitted / baseSize > maxWidth + 0.5,
+    };
+  }
+
+  const baseLines = wrapText(text, (value) => widthAt(value, baseSize), maxWidth);
+  if (baseLines.length <= maxLines) {
+    return { fontSize: baseSize, lines: baseLines, overflow: false };
+  }
+  if (mode === "wrap") {
+    return { fontSize: baseSize, lines: baseLines, overflow: true };
+  }
+
+  let low = minSize;
+  let high = baseSize;
+  let best = minSize;
+  while (high - low > 0.25) {
+    const size = (low + high) / 2;
+    const candidate = wrapText(text, (value) => widthAt(value, size), maxWidth);
+    if (candidate.length <= maxLines) {
+      low = size;
+      best = size;
+    } else {
+      high = size;
+    }
+  }
+
+  const lines = wrapText(text, (value) => widthAt(value, best), maxWidth);
+  return { fontSize: best, lines, overflow: lines.length > maxLines };
 };

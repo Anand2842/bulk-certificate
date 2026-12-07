@@ -15,7 +15,10 @@ const hasValue = (cell: unknown) => String(cell ?? "").trim() !== "";
 async function parseSpreadsheet(file: File): Promise<{ headers: string[]; rows: Row[] }> {
   if (file.name.toLowerCase().endsWith(".csv")) {
     const csv = Papa.parse<Row>(await file.text(), { header: true, skipEmptyLines: "greedy", transformHeader: (header) => header.trim() });
-    const fatal = csv.errors.find((error) => error.type !== "FieldMismatch" || error.code === "TooManyFields");
+    const fatal = csv.errors.find(({ type, code }) => {
+      if (code === "UndetectableDelimiter" && csv.meta.fields?.length === 1) return false;
+      return type !== "FieldMismatch" || code === "TooManyFields";
+    });
     if (fatal) throw new Error(fatal.code === "TooManyFields" ? `Data row ${(fatal.row ?? 0) + 1} has more values than column headings.` : fatal.message);
     if (Object.keys(csv.meta.renamedHeaders ?? {}).length) throw new Error("Give each column a unique heading in the first row.");
     return { headers: csv.meta.fields ?? [], rows: csv.data };

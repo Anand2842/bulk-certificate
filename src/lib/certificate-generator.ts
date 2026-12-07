@@ -5,9 +5,9 @@ import {
   computeCoverDimensions,
   computePdfBaselineY,
   computePdfTextX,
+  computeFieldLayout,
   resolveFieldValue,
   sanitizeText,
-  wrapText,
 } from "./certificate-layout";
 
 export interface CertificateData {
@@ -35,7 +35,7 @@ export interface DisplayToggles {
   showQrCode?: boolean;
   showCertificateId?: boolean;
   showOrgName?: boolean;
-  qrCodeX?: number; qrCodeY?: number;
+  qrCodeX?: number; qrCodeY?: number; qrSize?: number;
   certIdX?: number; certIdY?: number;
   orgNameX?: number; orgNameY?: number;
 }
@@ -57,6 +57,9 @@ export interface GenerationConfig {
     textAlign: "left" | "center" | "right";
     verticalAlign?: "top" | "middle" | "bottom" | "baseline";
     maxWidth?: number;
+    fitMode?: string | null;
+    minFontSize?: number | null;
+    maxLines?: number | null;
   }[];
   assets?: TemplateAssets;
   displayToggles?: DisplayToggles;
@@ -64,7 +67,8 @@ export interface GenerationConfig {
 
 export const generateSerialNumber = (prefix = "CERT"): string => {
   const timestamp = Date.now().toString(36).toUpperCase();
-  const random = Math.random().toString(36).substring(2, 6).toUpperCase();
+  const random = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 16).toUpperCase()
+    ?? Math.random().toString(36).substring(2, 14).padEnd(12, "0").toUpperCase();
   return `${prefix}-${timestamp}-${random}`;
 };
 
@@ -240,8 +244,7 @@ const renderCertificate = async (
     const qrBytes = Uint8Array.from(atob(qrUrl.split(",")[1]), (c) => c.charCodeAt(0));
     const qrImg = await pdfDoc.embedPng(qrBytes);
     
-    // Web builder uses 80px for the final render, so match that explicitly
-    const qrSize = 80;
+    const qrSize = Math.max(24, Math.min(240, t.qrSize ?? 80));
     const qx = ((t.qrCodeX ?? 90) / 100) * config.width - qrSize / 2;
     // Remember PDF is bottom-up
     const qy = config.height - (((t.qrCodeY ?? 90) / 100) * config.height) - qrSize / 2;
@@ -286,17 +289,24 @@ const renderCertificate = async (
     const val = resolveFieldValue({ fieldKey: f.fieldKey, label: f.label }, { recipientName: data.recipientName, recipientData: data.recipientData });
     if (!val) continue;
 
-    const text = await prepareText(val, f.fontSize, f.fontWeight === "bold");
-    
-    // If it's a template field and has maxWidth, wrap it. Else use single line.
-    const isTemplateText = f.label.includes("{{");
-    const lines = (isTemplateText && f.maxWidth) ? wrapText(val, text.measure, f.maxWidth) : [val];
+    const bold = f.fontWeight === "bold";
+    const baseText = await prepareText(val, f.fontSize, bold);
+    const layout = computeFieldLayout({
+      text: val,
+      fontSize: f.fontSize,
+      maxWidth: f.maxWidth,
+      minFontSize: f.minFontSize,
+      maxLines: f.maxLines,
+      fitMode: f.fitMode,
+      measure: (text) => baseText.measure(text),
+    });
+    const text = layout.fontSize === f.fontSize ? baseText : await prepareText(val, layout.fontSize, bold);
 
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+    for (let i = 0; i < layout.lines.length; i++) {
+      const line = layout.lines[i];
       const lineW = text.measure(line);
       const px = computePdfTextX(config.width, f.xPosition, lineW, f.textAlign);
-      const py = computePdfBaselineY(config.height, f.yPosition, f.fontSize, lines.length, i, f.verticalAlign);
+      const py = computePdfBaselineY(config.height, f.yPosition, layout.fontSize, layout.lines.length, i, f.verticalAlign);
       await text.draw(line, px, py, f.fontColor || "#000000");
     }
   }

@@ -3,7 +3,10 @@
  * font stack and layout helpers.
  */
 import QRCode from "qrcode";
-import { CERTIFICATE_FONT_FAMILY, resolveFieldValue, LINE_HEIGHT_RATIO, sanitizeText, getTextAnchorTransform, getTextAnchorTop } from "./certificate-layout";
+import {
+  CERTIFICATE_FONT_FAMILY, resolveFieldValue, LINE_HEIGHT_RATIO, sanitizeText,
+  getTextAnchorTransform, getTextAnchorTop, computeFieldLayout, type FieldLayout,
+} from "./certificate-layout";
 
 export interface RenderField {
   id?: string;
@@ -17,6 +20,9 @@ export interface RenderField {
   text_align: string;
   vertical_align?: string | null;
   max_width: number | null;
+  fit_mode?: string | null;
+  min_font_size?: number | null;
+  max_lines?: number | null;
 }
 
 export interface RenderTemplate {
@@ -34,6 +40,7 @@ export interface RenderTemplate {
   show_certificate_id: boolean;
   show_org_name: boolean;
   qr_code_x: number; qr_code_y: number;
+  qr_size?: number | null;
   cert_id_x: number; cert_id_y: number;
   org_name_x: number; org_name_y: number;
 }
@@ -61,6 +68,40 @@ const absDiv = (styles: Partial<CSSStyleDeclaration>) => {
   setStyles(d, { position: "absolute", ...styles });
   return d;
 };
+
+let measureCanvas: HTMLCanvasElement | null = null;
+
+/** Measure certificate text with the same font stack used by the preview. */
+export function measureCertificateText(text: string, size: number, weight = "normal"): number {
+  if (typeof document === "undefined") return text.length * size * 0.55;
+  measureCanvas ??= document.createElement("canvas");
+  const context = measureCanvas.getContext("2d");
+  if (!context) return text.length * size * 0.55;
+  context.font = `${weight === "bold" ? "bold" : "normal"} ${size}px ${CERTIFICATE_FONT_FAMILY}`;
+  return context.measureText(text).width;
+}
+
+/** Resolve the fitted size and line breaks for one field. */
+export function layoutCertificateText(value: string, field: {
+  font_size: number;
+  font_weight: string;
+  max_width: number | null;
+  fit_mode?: string | null;
+  min_font_size?: number | null;
+  max_lines?: number | null;
+}): FieldLayout {
+  const size = Number(field.font_size);
+  const weight = field.font_weight || "normal";
+  return computeFieldLayout({
+    text: value,
+    fontSize: size,
+    maxWidth: field.max_width,
+    minFontSize: field.min_font_size,
+    maxLines: field.max_lines,
+    fitMode: field.fit_mode,
+    measure: (text) => measureCertificateText(text, size, weight),
+  });
+}
 
 /**
  * Build the certificate DOM into the given container.
@@ -90,28 +131,30 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
   for (const f of fields) {
     const value = resolveFieldValue({ fieldKey: f.field_key, label: f.label }, data);
     if (!value) continue;
-    const isTemplateText = f.label?.includes("{{");
-    const textAlign = (f.text_align as any) || "left";
+    const textAlign = f.text_align || "left";
     const verticalAlign = f.vertical_align || "middle";
+    const layout = layoutCertificateText(value, f);
     const el = absDiv({
       left: `${Number(f.x_position)}%`,
-      top: getTextAnchorTop(Number(f.y_position), Number(f.font_size), verticalAlign),
+      top: getTextAnchorTop(Number(f.y_position), layout.fontSize, verticalAlign),
       transform: getTextAnchorTransform(textAlign, verticalAlign),
-      fontSize: `${f.font_size}px`,
+      fontSize: `${layout.fontSize}px`,
       lineHeight: String(LINE_HEIGHT_RATIO),
       fontWeight: f.font_weight || "normal",
       color: f.font_color || "#000",
       textAlign,
+      width: f.max_width ? `${f.max_width}px` : "max-content",
       maxWidth: f.max_width ? `${f.max_width}px` : "",
-      whiteSpace: isTemplateText ? "normal" : "nowrap",
-      wordBreak: isTemplateText ? "break-word" : "normal",
+      whiteSpace: "pre",
+      wordBreak: "normal",
     });
-    el.textContent = value;
+    el.textContent = layout.lines.join("\n");
     container.appendChild(el);
   }
 
   // QR code
   if (t.show_qr_code !== false) {
+    const qrSize = Math.max(24, Math.min(240, Number(t.qr_size ?? 80)));
     const wrap = absDiv({
       left: `${Number(t.qr_code_x ?? 90)}%`,
       top: `${Number(t.qr_code_y ?? 90)}%`,
@@ -123,7 +166,8 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
     if (qrDataUrl) {
       const img = document.createElement("img");
       img.src = qrDataUrl;
-      setStyles(img, { width: "80px", height: "80px", display: "block" });
+      img.alt = "Verification QR code";
+      setStyles(img, { width: `${qrSize}px`, height: `${qrSize}px`, display: "block" });
       wrap.appendChild(img);
       const cap = document.createElement("div");
       cap.textContent = "Scan to verify";
@@ -132,7 +176,7 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
     } else {
       const box = document.createElement("div");
       setStyles(box, {
-        width: "56px", height: "56px",
+        width: `${qrSize}px`, height: `${qrSize}px`,
         border: "2px dashed rgba(100,100,100,0.6)",
         backgroundColor: "rgba(255,255,255,0.5)",
         borderRadius: "4px",

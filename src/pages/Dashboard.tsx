@@ -26,7 +26,16 @@ import { resolveWorkspace } from "@/lib/workspace";
 
 const recordsPerPage = 25;
 const certificateColumns = "id, serial_number, recipient_name, status, issued_at, pdf_url, verification_token";
-const batchColumns = "id, name, status, total_count, generated_count, created_at";
+const batchColumns = "id, name, status, total_count, generated_count, failed_count, last_error, created_at";
+type BatchSummary = Pick<Tables<"certificate_batches">,
+  "id" | "name" | "status" | "total_count" | "generated_count" | "failed_count" | "last_error" | "created_at">;
+const batchErrors: Record<string, string> = {
+  render: "PDF rendering failed",
+  storage: "PDF storage failed",
+  credits: "Certificate credits ran out",
+  interrupted: "Worker interrupted",
+  validation: "Recipient validation failed",
+};
 const substringPattern = (value: string) => `%${value.trim().replace(/[\\%_*]/g, "\\$&")}%`;
 
 const Dashboard = () => {
@@ -175,9 +184,11 @@ const Dashboard = () => {
     },
   });
 
-  const batchResults = useQuery({
+  const batchResults = useQuery<{ records: BatchSummary[]; total: number }>({
     queryKey: ["workspace-batches", orgId, batchSearch.trim(), batchPage],
     enabled: Boolean(orgId && view === "batches"),
+    refetchInterval: (query) => query.state.data?.records.some((batch) =>
+      batch.status === "pending" || batch.status === "processing") ? 2500 : false,
     queryFn: async ({ signal }) => {
       let query = supabase.from("certificate_batches").select(batchColumns, { count: "exact" })
         .eq("organization_id", orgId!);
@@ -449,6 +460,11 @@ const Dashboard = () => {
                   <div className="min-w-0">
                     <p className="break-words font-semibold">{batch.name}</p>
                     <p className="text-xs text-muted-foreground">{batch.generated_count} of {batch.total_count} issued · {new Date(batch.created_at).toLocaleDateString()}</p>
+                    {batch.failed_count > 0 && (batch.status === "failed" || batch.status === "completed") && (
+                      <p className="text-xs text-destructive">
+                        {batch.failed_count} failed{batch.last_error && batchErrors[batch.last_error] ? ` · ${batchErrors[batch.last_error]}` : ""}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="ml-auto flex items-center gap-1">

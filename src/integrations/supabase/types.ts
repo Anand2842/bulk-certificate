@@ -1,3 +1,5 @@
+import type { PrintDeskFunctions } from "@/lib/print-types"
+
 export type Json =
   | string
   | number
@@ -16,43 +18,73 @@ export type Database = {
     Tables: {
       certificate_batches: {
         Row: {
+          attempts: number
+          available_at: string
           created_at: string
           created_by: string
           csv_file_url: string | null
+          failed_count: number
+          finished_at: string | null
           generated_count: number
           id: string
+          last_error: string | null
+          lease_token: string | null
+          lease_until: string | null
           name: string
           organization_id: string
+          recipient_rows: Json
+          render_config: Json | null
           status: string
           template_id: string
           total_count: number
           updated_at: string
+          verification_fields: string[]
         }
         Insert: {
+          attempts?: number
+          available_at?: string
           created_at?: string
           created_by: string
           csv_file_url?: string | null
+          failed_count?: number
+          finished_at?: string | null
           generated_count?: number
           id?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
           name: string
           organization_id: string
+          recipient_rows?: Json
+          render_config?: Json | null
           status?: string
           template_id: string
           total_count?: number
           updated_at?: string
+          verification_fields?: string[]
         }
         Update: {
+          attempts?: number
+          available_at?: string
           created_at?: string
           created_by?: string
           csv_file_url?: string | null
+          failed_count?: number
+          finished_at?: string | null
           generated_count?: number
           id?: string
+          last_error?: string | null
+          lease_token?: string | null
+          lease_until?: string | null
           name?: string
           organization_id?: string
+          recipient_rows?: Json
+          render_config?: Json | null
           status?: string
           template_id?: string
           total_count?: number
           updated_at?: string
+          verification_fields?: string[]
         }
         Relationships: [
           {
@@ -251,13 +283,16 @@ export type Database = {
         Row: {
           created_at: string
           field_key: string
+          fit_mode: string
           font_color: string
           font_family: string
           font_size: number
           font_weight: string
           id: string
           label: string
+          max_lines: number
           max_width: number | null
+          min_font_size: number
           sort_order: number
           template_id: string
           text_align: string
@@ -268,13 +303,16 @@ export type Database = {
         Insert: {
           created_at?: string
           field_key: string
+          fit_mode?: string
           font_color?: string
           font_family?: string
           font_size?: number
           font_weight?: string
           id?: string
           label: string
+          max_lines?: number
           max_width?: number | null
+          min_font_size?: number
           sort_order?: number
           template_id: string
           text_align?: string
@@ -285,13 +323,16 @@ export type Database = {
         Update: {
           created_at?: string
           field_key?: string
+          fit_mode?: string
           font_color?: string
           font_family?: string
           font_size?: number
           font_weight?: string
           id?: string
           label?: string
+          max_lines?: number
           max_width?: number | null
+          min_font_size?: number
           sort_order?: number
           template_id?: string
           text_align?: string
@@ -329,6 +370,7 @@ export type Database = {
           organization_id: string
           qr_code_x: number
           qr_code_y: number
+          qr_size: number
           seal_height: number
           seal_url: string | null
           seal_width: number
@@ -365,6 +407,7 @@ export type Database = {
           organization_id: string
           qr_code_x?: number
           qr_code_y?: number
+          qr_size?: number
           seal_height?: number
           seal_url?: string | null
           seal_width?: number
@@ -401,6 +444,7 @@ export type Database = {
           organization_id?: string
           qr_code_x?: number
           qr_code_y?: number
+          qr_size?: number
           seal_height?: number
           seal_url?: string | null
           seal_width?: number
@@ -432,7 +476,7 @@ export type Database = {
     Views: {
       [_ in never]: never
     }
-    Functions: {
+    Functions: PrintDeskFunctions<Json> & {
       log_certificate_verification: {
         Args: { _token: string; _user_agent: string }
         Returns: undefined
@@ -440,6 +484,50 @@ export type Database = {
       certificate_credit_balance: {
         Args: { _organization_id: string }
         Returns: number
+      }
+      claim_certificate_generation: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      fail_certificate_generation: {
+        Args: {
+          _job_id: string
+          _lease_token: string
+          _reason: string
+          _retry: boolean
+          _generated: number
+          _failed: number
+        }
+        Returns: boolean
+      }
+      finish_certificate_generation: {
+        Args: {
+          _job_id: string
+          _lease_token: string
+          _generated: number
+          _failed: number
+          _reason: string | null
+        }
+        Returns: boolean
+      }
+      get_certificate_generation: {
+        Args: { _id: string }
+        Returns: Json
+      }
+      queue_certificate_generation: {
+        Args: {
+          _organization_id: string
+          _template_id: string
+          _name: string
+          _rows: Json
+          _config: Json
+          _verification_fields: string[]
+        }
+        Returns: string
+      }
+      update_certificate_generation: {
+        Args: { _job_id: string; _lease_token: string; _generated: number; _failed: number }
+        Returns: boolean
       }
       my_certificate_credit_balance: {
         Args: Record<PropertyKey, never>

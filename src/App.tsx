@@ -13,6 +13,9 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Billing = lazy(() => import("./pages/Billing"));
 const GenerateCertificates = lazy(() => import("./pages/GenerateCertificates"));
 const TemplateBuilder = lazy(() => import("./pages/TemplateBuilder"));
+const PrintDesk = lazy(() => import("./pages/PrintDesk"));
+const PrintProof = lazy(() => import("./pages/PrintOrganizer").then((module) => ({ default: module.PrintProofPage })));
+const PrintUpload = lazy(() => import("./pages/PrintOrganizer").then((module) => ({ default: module.PrintUploadPage })));
 const Verify = lazy(() => import("./pages/Verify"));
 const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -34,11 +37,14 @@ const App = () => (
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/billing" element={<Billing />} />
               <Route path="/generate" element={<GenerateCertificates />} />
+              <Route path="/print-desk/:id?" element={<PrintDesk />} />
             </Route>
             <Route path="/templates/new" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
             <Route path="/templates/:id/edit" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
             <Route path="/verify" element={<Verify />} />
             <Route path="/verify/:id" element={<Verify />} />
+            <Route path="/print-proof/:token" element={<PrintProof />} />
+            <Route path="/print-upload/:id/:token" element={<PrintUpload />} />
             <Route path="/login" element={<Login />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="*" element={<NotFound />} />

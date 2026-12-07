@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Coins, FileBadge, FolderArchive, LayoutGrid, LogOut, Menu, PanelsTopLeft, Plus, ScanLine } from "lucide-react";
+import { Coins, FileBadge, FolderArchive, LayoutGrid, LogOut, Menu, PanelsTopLeft, Plus, Printer, ScanLine } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -28,6 +28,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
     <>
       <Button asChild className="mt-8 w-full justify-start"><Link to="/generate" onClick={() => setMenuOpen(false)}><Plus /> Create certificate</Link></Button>
       <nav aria-label="Workspace" className="mt-6 space-y-1">
+        <NavLink to="/print-desk" className={({ isActive }) => cn(itemStyle, isActive && activeStyle)}><Printer className="size-4" /> Print Desk</NavLink>
         {workspaceSections.map(({ id, label, icon: Icon }) => {
           const active = location.pathname === "/dashboard" && section === id;
           return (

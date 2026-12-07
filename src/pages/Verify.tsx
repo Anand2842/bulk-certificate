@@ -16,13 +16,12 @@ interface CertificateResult {
   status: string;
   issued_at: string;
   organization_id: string;
-  template_id: string;
 }
 
 interface OrgBranding {
   org_name: string;
   org_logo_url: string | null;
-  verification_fields: string[];
+  verification_fields?: string[];
 }
 
 const Verify = () => {
@@ -37,6 +36,23 @@ const Verify = () => {
     if (!token) return;
     setStatus("loading");
     setBranding(null);
+
+    if (/^print-/i.test(token)) {
+      try {
+        const { data, error } = await supabase.rpc("verify_print_certificate", {
+          _token: /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase(),
+        });
+        if (error) throw error;
+        const result = data as unknown as (CertificateResult & { branding: OrgBranding }) | null;
+        setCertificate(result);
+        setBranding(result?.branding ?? null);
+        setStatus(result ? "found" : "not-found");
+      } catch {
+        setCertificate(null);
+        setStatus("network-error");
+      }
+      return;
+    }
 
     let cert: any = null;
     let usedFallback = false;
@@ -260,7 +276,7 @@ const VerifiedCard = ({
       </h3>
     </div>
     <div className="space-y-0 text-sm">
-      <Row label="Holder" value={certificate.recipient_name} />
+      {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
       <Row
         label="Issue Date"
@@ -300,7 +316,7 @@ const RevokedCard = ({ certificate, displayName }: { certificate: CertificateRes
       </h3>
     </div>
     <div className="space-y-0 text-sm">
-      <Row label="Holder" value={certificate.recipient_name} />
+      {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
       <Row label="ID" value={certificate.serial_number} />
       <div className="flex justify-between py-2.5">
@@ -325,7 +341,7 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
       </h3>
     </div>
     <div className="space-y-0 text-sm">
-      <Row label="Holder" value={certificate.recipient_name} />
+      {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
       <Row label="ID" value={certificate.serial_number} />
     </div>

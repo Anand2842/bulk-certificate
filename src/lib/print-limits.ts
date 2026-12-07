@@ -1,0 +1,2 @@
+export const PRINT_BROWSER_BATCH_LIMIT = 1_000;
+export const PRINT_SERVER_BATCH_LIMIT = 10_000;
