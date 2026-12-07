@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from "react";
+﻿import { useState, useEffect, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -24,6 +24,7 @@ import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
+import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
 
 const recordsPerPage = 25;
 const certificateColumns = "id, organization_id, template_id, serial_number, recipient_name, status, issued_at, pdf_url, verification_token";
@@ -50,6 +51,8 @@ const Dashboard = () => {
   const [stats, setStats] = useState({ templates: 0, certificates: 0, verifications: 0, issuerClicks: 0, batches: 0 });
   const [certificates, setCertificates] = useState<CertificateSummary[]>([]);
   const [managedCertificate, setManagedCertificate] = useState<ManagedCertificate | null>(null);
+  const [sharedCertificate, setSharedCertificate] = useState<ShareableCertificate | null>(null);
+  const shareTrigger = useRef<HTMLButtonElement | null>(null);
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
@@ -346,7 +349,7 @@ const Dashboard = () => {
               <p className="break-all text-xs text-muted-foreground">{cert.serial_number} · {new Date(cert.issued_at).toLocaleDateString()}</p>
             </div>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
             <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{cert.status}</span>
             {cert.pdf_url && <Button variant="outline" size="sm" onClick={async () => {
               try {
@@ -355,6 +358,12 @@ const Dashboard = () => {
                 toast({ title: "Download failed", description: "Try again in a moment.", variant: "destructive" });
               }
             }} aria-label={`Download PDF for ${cert.recipient_name}`}><Download /> PDF</Button>}
+            {cert.status === "active" && (
+              <Button variant="outline" size="sm" aria-label={`Share certificate ${cert.serial_number}`} onClick={(event) => {
+                shareTrigger.current = event.currentTarget;
+                setSharedCertificate({ id: cert.id, organization_id: cert.organization_id });
+              }}>Share</Button>
+            )}
             {canManageCertificates && <Button variant="outline" size="sm" onClick={() => setManagedCertificate(cert)}
               aria-label={`Manage certificate for ${cert.recipient_name}`}>Manage</Button>}
             <Button variant="ghost" size="icon" asChild><Link to={`/verify/${cert.verification_token}`} aria-label={`Verify certificate for ${cert.recipient_name}`}><Eye /></Link></Button>
@@ -368,6 +377,8 @@ const Dashboard = () => {
     <div className="mx-auto max-w-[85rem] space-y-7 px-4 py-7 sm:px-7 sm:py-9 lg:px-9 xl:px-12">
       {managedCertificate && <CertificateLifecycleDialog key={managedCertificate.id} certificate={managedCertificate}
         onClose={() => setManagedCertificate(null)} onChanged={refreshLifecycle} />}
+      {sharedCertificate && <CertificateShareKitDialog key={sharedCertificate.id} certificate={sharedCertificate}
+        onClose={() => setSharedCertificate(null)} trigger={shareTrigger.current} />}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
         <Button variant="outline" asChild><Link to="/billing"><Coins /> {credits === null ? "Credits" : `${credits.toLocaleString("en-IN")} credits`}</Link></Button>
