@@ -106,8 +106,8 @@ const Login = () => {
                   options: { redirectTo: window.location.origin + destination },
                 });
                 if (error) throw error;
-              } catch (err: any) {
-                toast({ title: "Error", description: err.message, variant: "destructive" });
+              } catch (err: unknown) {
+                toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
                 setLoading(false);
               }
             }}
@@ -165,8 +165,8 @@ const Login = () => {
                     });
                     if (error) throw error;
                     toast({ title: "Check your email", description: "We sent you a password reset link." });
-                  } catch (err: any) {
-                    toast({ title: "Error", description: err.message, variant: "destructive" });
+                  } catch (err: unknown) {
+                    toast({ title: "Error", description: (err as Error).message, variant: "destructive" });
                   }
                 }}
                 className="text-sm text-muted-foreground hover:text-foreground hover:underline"

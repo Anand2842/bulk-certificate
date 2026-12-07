@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+﻿import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { PublicLayout } from "@/components/PublicLayout";
 import { ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 
 interface CertificateResult {
   id: string;
@@ -24,6 +25,10 @@ interface OrgBranding {
   verification_fields?: string[];
 }
 
+type CertificateLookup = Database["public"]["Functions"]["verify_certificate_by_token"]["Returns"][number] & {
+  branding?: OrgBranding;
+};
+
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
   const [query, setQuery] = useState(tokenFromUrl || "");
@@ -31,8 +36,7 @@ const Verify = () => {
   const [branding, setBranding] = useState<OrgBranding | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error">("idle");
 
-  const handleVerify = async (searchToken?: string) => {
-    const token = searchToken || query.trim();
+  const handleVerify = useCallback(async (token: string) => {
     if (!token) return;
     setStatus("loading");
     setBranding(null);
@@ -54,7 +58,7 @@ const Verify = () => {
       return;
     }
 
-    let cert: any = null;
+    let cert: CertificateLookup | null = null;
     let usedFallback = false;
     let primaryNetworkFailed = false;
     let fallbackNetworkFailed = false;
@@ -86,9 +90,9 @@ const Verify = () => {
         const fallbackUrl = `${window.location.origin}/certificates-manifest.json`;
         const res = await fetch(fallbackUrl, { signal: AbortSignal.timeout(5000) });
         if (res.ok) {
-          const manifest = await res.json();
+          const manifest = await res.json() as (CertificateLookup & { verification_token: string })[];
           const match = Array.isArray(manifest)
-            ? manifest.find((c: any) => c.verification_token === token)
+            ? manifest.find((c) => c.verification_token === token)
             : null;
           if (match) {
             cert = match;
@@ -141,14 +145,14 @@ const Verify = () => {
     }
 
     setStatus("found");
-  };
+  }, []);
 
   useEffect(() => {
     if (tokenFromUrl) {
       setQuery(tokenFromUrl);
       handleVerify(tokenFromUrl);
     }
-  }, [tokenFromUrl]);
+  }, [tokenFromUrl, handleVerify]);
 
   const recipientData = certificate?.recipient_data as Record<string, string> | undefined;
   const isRevoked = certificate?.status === "revoked";
@@ -203,7 +207,7 @@ const Verify = () => {
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Verify certificate</h1>
           <p className="mt-2 text-sm text-muted-foreground">Enter a certificate ID or open the link from its QR code.</p>
         </div>
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(); }}>
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(query.trim()); }}>
           <Label htmlFor="verify-query">Certificate ID or verification code</Label>
           <div className="flex flex-wrap items-center gap-2">
             <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
@@ -240,7 +244,7 @@ const Verify = () => {
           {status === "not-found" && <NotFoundCard />}
 
           {/* 📡 Network error */}
-          {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify()} />}
+          {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify(query.trim())} />}
 
         </div>
       </div>

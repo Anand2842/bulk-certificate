@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from "react";
+﻿import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -86,7 +86,7 @@ const Dashboard = () => {
   // Re-download
   const [downloadingBatchId, setDownloadingBatchId] = useState<string | null>(null);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!user) return;
 
     const { id: oid } = await resolveWorkspace(user.id);
@@ -153,17 +153,17 @@ const Dashboard = () => {
 
     if (certsRes?.data) setCertificates(certsRes.data);
     if (tmplRes?.data) setTemplates(tmplRes.data.filter((template) => !template.name.startsWith(pendingDesignPrefix)));
-  };
+  }, [user]);
 
-  const refreshWorkspace = () => {
+  const refreshWorkspace = useCallback(() => {
     setLoading(true);
     setLoadError(false);
     void loadData().catch(() => setLoadError(true)).finally(() => setLoading(false));
-  };
+  }, [loadData]);
 
   useEffect(() => {
     if (user && !requestedDesign) refreshWorkspace();
-  }, [user, requestedDesign]);
+  }, [user, requestedDesign, refreshWorkspace]);
 
 
   const certResults = useQuery({
@@ -230,8 +230,8 @@ const Dashboard = () => {
       setCertPage(0);
       await Promise.all([batchResults.refetch(), certResults.refetch()]);
       await loadData();
-    } catch (err: any) {
-      toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Delete failed", description: (err as Error).message, variant: "destructive" });
     } finally {
       setDeleting(false);
       setDeleteBatchId(null);
@@ -264,8 +264,8 @@ const Dashboard = () => {
         return;
       }
       saveCertificateFile(await zip.generateAsync({ type: "blob" }), `${batchName.replace(/\s+/g, "_")}.zip`);
-    } catch (err: any) {
-      toast({ title: "Download failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Download failed", description: (err as Error).message, variant: "destructive" });
     } finally {
       setDownloadingBatchId(null);
     }
@@ -280,8 +280,8 @@ const Dashboard = () => {
       if (error) throw error;
       toast({ title: "Template deleted", description: `"${deleteTemplateName}" has been removed.` });
       await loadData();
-    } catch (err: any) {
-      toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Delete failed", description: (err as Error).message, variant: "destructive" });
     } finally {
       setDeletingTemplate(false);
       setDeleteTemplateId(null);
@@ -293,12 +293,12 @@ const Dashboard = () => {
     if (!renameTemplateId || !renameValue.trim()) return;
     setRenaming(true);
     try {
-      const { error } = await supabase.from("templates").update({ name: renameValue.trim() } as any).eq("id", renameTemplateId);
+      const { error } = await supabase.from("templates").update({ name: renameValue.trim() }).eq("id", renameTemplateId);
       if (error) throw error;
       toast({ title: "Template renamed" });
       await loadData();
-    } catch (err: any) {
-      toast({ title: "Rename failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Rename failed", description: (err as Error).message, variant: "destructive" });
     } finally {
       setRenaming(false);
       setRenameTemplateId(null);
