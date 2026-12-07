@@ -26,12 +26,10 @@ interface OrgBranding {
   verification_fields?: string[];
 }
 
-type CertificateLookup = Database["public"]["Functions"]["verify_certificate_by_token"]["Returns"][number] & {
-  branding?: OrgBranding;
-};
+type DigitalVerification = Database["public"]["Functions"]["get_certificate_verification_page"]["Returns"][number];
 
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-const privateKeys = new Set(["name", "email", "recipient_name", "recipient_email"]);
+const lifecycleRefreshMs = 5_000;
 
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
@@ -39,8 +37,18 @@ const Verify = () => {
   const [certificate, setCertificate] = useState<CertificateResult | null>(null);
   const [branding, setBranding] = useState<OrgBranding | null>(null);
   const [issuerProfile, setIssuerProfile] = useState<(IssuerProfile & { token: string }) | null>(null);
+  const [liveToken, setLiveToken] = useState<string | null>(null);
   const lookup = useRef(0);
   const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error">("idle");
+  const invalidateLookup = useCallback(() => { lookup.current++; }, []);
+
+  const showDigitalResult = useCallback((result: DigitalVerification | undefined, token: string) => {
+    setCertificate(result ? result as CertificateResult : null);
+    setBranding(result ?? null);
+    setIssuerProfile(result ? { ...result, token } : null);
+    setStatus(result ? "found" : "not-found");
+    setLiveToken(result ? token : null);
+  }, []);
 
   const handleVerify = useCallback(async (token: string) => {
     if (!token) return;
@@ -48,6 +56,7 @@ const Verify = () => {
     setStatus("loading");
     setBranding(null);
     setIssuerProfile(null);
+    setLiveToken(null);
 
     if (/^print-/i.test(token)) {
       try {
@@ -68,63 +77,79 @@ const Verify = () => {
       return;
     }
 
-    let primaryNetworkFailed = false;
-
     try {
       const { data, error } = await supabase.rpc("get_certificate_verification_page", { _token: token });
       if (error) throw error;
       if (request !== lookup.current) return;
       const result = data?.[0];
-      if (result) {
-        setCertificate(result as CertificateResult);
-        setBranding(result);
-        setIssuerProfile({ ...result, token });
-        setStatus("found");
-        if (result.status === "active") {
-          void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
-        }
-        return;
+      showDigitalResult(result, token);
+      if (result?.status === "active") {
+        void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
       }
     } catch {
-      primaryNetworkFailed = true;
-    }
-
-    try {
-      const res = await fetch("/certificates-manifest.json", { signal: AbortSignal.timeout(5000) });
+      // A cached active result could outlive a revoke, expiry, or reissue.
       if (request !== lookup.current) return;
-      if (res.ok) {
-        const manifest = await res.json() as (CertificateLookup & { verification_token: string })[];
-        if (request !== lookup.current) return;
-        const match = Array.isArray(manifest)
-          ? manifest.find((item) => item?.verification_token === token && item.status !== "draft")
-          : null;
-        if (match) {
-          const allowed = match.branding?.verification_fields;
-          const keys = new Set(Array.isArray(allowed) ? allowed.filter((key) => typeof key === "string").map(toKey) : []);
-          const details = Object.entries(match.recipient_data ?? {}).filter(([key]) => !privateKeys.has(toKey(key)) && keys.has(toKey(key)));
-          setCertificate({ ...match, recipient_data: Object.fromEntries(details) } as CertificateResult);
-          setBranding(match.branding ?? null);
-          setStatus("found");
-          return;
-        }
-        primaryNetworkFailed = false;
-      }
-    } catch {
-      // A definitive database miss can still be shown when the manifest is unavailable.
-    }
-
-    if (request === lookup.current) {
-      setStatus(primaryNetworkFailed ? "network-error" : "not-found");
+      setStatus("network-error");
       setCertificate(null);
     }
-  }, []);
+  }, [showDigitalResult]);
+
+  useEffect(() => {
+    if (!liveToken) return;
+    const request = lookup.current;
+    let active = true;
+    let inFlight: AbortController | undefined;
+
+    async function refresh() {
+      if (document.visibilityState !== "visible" || inFlight || request !== lookup.current) return;
+      const controller = new AbortController();
+      inFlight = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 8_000);
+      try {
+        const { data, error } = await supabase.rpc("get_certificate_verification_page", { _token: liveToken })
+          .abortSignal(controller.signal);
+        if (error) throw error;
+        if (active && request === lookup.current) showDigitalResult(data?.[0], liveToken);
+      } catch {
+        if (!active || request !== lookup.current) return;
+        setStatus("network-error");
+        setCertificate(null);
+        setBranding(null);
+        setIssuerProfile(null);
+      } finally {
+        window.clearTimeout(timeout);
+        inFlight = undefined;
+      }
+    }
+
+    const timer = window.setInterval(() => void refresh(), lifecycleRefreshMs);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      active = false;
+      inFlight?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [liveToken, showDigitalResult]);
 
   useEffect(() => {
     if (tokenFromUrl) {
       setQuery(tokenFromUrl);
-      handleVerify(tokenFromUrl);
+      void handleVerify(tokenFromUrl);
+    } else {
+      setQuery("");
+      setCertificate(null);
+      setBranding(null);
+      setIssuerProfile(null);
+      setLiveToken(null);
+      setStatus("idle");
     }
-  }, [tokenFromUrl, handleVerify]);
+    return invalidateLookup;
+  }, [tokenFromUrl, handleVerify, invalidateLookup]);
 
   const recipientData = certificate?.recipient_data as Record<string, string> | undefined;
   const isRevoked = certificate?.status === "revoked";
@@ -188,10 +213,11 @@ const Verify = () => {
           <Label htmlFor="verify-query">Certificate ID or verification code</Label>
           <div className="flex flex-wrap items-center gap-2">
             <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
-              lookup.current++;
+              invalidateLookup();
               setQuery(event.target.value);
               setBranding(null);
               setIssuerProfile(null);
+              setLiveToken(null);
               if (status !== "idle") setStatus("idle");
             }} />
             <Button type="submit" disabled={status === "loading"}>
@@ -344,6 +370,8 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
       {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
       <Row label="ID" value={certificate.serial_number} />
+      {certificate.status === "reissued" && <p className="mt-2 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
+      {certificate.status === "expired" && <p className="mt-2 text-muted-foreground">This certificate is no longer valid.</p>}
     </div>
   </div>
 );

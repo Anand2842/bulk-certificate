@@ -23,9 +23,11 @@ import { DesignGallery, SavedDesignArtwork } from "@/components/DesignGallery";
 import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib/certificate-designs";
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
+import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 
 const recordsPerPage = 25;
-const certificateColumns = "id, serial_number, recipient_name, status, issued_at, pdf_url, verification_token";
+const certificateColumns = "id, organization_id, template_id, serial_number, recipient_name, status, issued_at, pdf_url, verification_token";
+type CertificateSummary = ManagedCertificate & Pick<Tables<"certificates">, "status" | "issued_at" | "pdf_url" | "verification_token">;
 const batchColumns = "id, name, status, total_count, generated_count, failed_count, last_error, created_at";
 type BatchSummary = Pick<Tables<"certificate_batches">,
   "id" | "name" | "status" | "total_count" | "generated_count" | "failed_count" | "last_error" | "created_at">;
@@ -46,8 +48,8 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [stats, setStats] = useState({ templates: 0, certificates: 0, verifications: 0, issuerClicks: 0, batches: 0 });
-  const [certificates, setCertificates] = useState<Pick<Tables<"certificates">,
-    "id" | "serial_number" | "recipient_name" | "status" | "issued_at" | "pdf_url" | "verification_token">[]>([]);
+  const [certificates, setCertificates] = useState<CertificateSummary[]>([]);
+  const [managedCertificate, setManagedCertificate] = useState<ManagedCertificate | null>(null);
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
@@ -204,6 +206,23 @@ const Dashboard = () => {
   });
 
   const filteredCerts = certResults.data?.records ?? [];
+  const { refetch: refetchCertificates } = certResults;
+  const { data: canManageCertificates } = useQuery({
+    queryKey: ["certificate-lifecycle-admin", orgId, user?.id],
+    enabled: Boolean(orgId && user && (view === "overview" || view === "certificates")),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("is_org_admin", { _org_id: orgId!, _user_id: user!.id });
+      if (error) throw error;
+      return data;
+    },
+  });
+  const refreshLifecycle = useCallback(() => {
+    if (view === "certificates") void refetchCertificates();
+    else void loadData();
+    if (orgId) void supabase.rpc("certificate_credit_balance", { _organization_id: orgId }).then(({ data, error }) => {
+      if (!error) setCredits(data);
+    });
+  }, [view, refetchCertificates, loadData, orgId]);
   const filteredBatches = batchResults.data?.records ?? [];
   const filteredTemplates = templateSearch
     ? templates.filter((t) => t.name.toLowerCase().includes(templateSearch.toLowerCase()))
@@ -219,6 +238,9 @@ const Dashboard = () => {
         .from("certificates")
         .delete()
         .eq("batch_id", deleteBatchId);
+      if (certErr?.code === "23503" && certErr.message.includes("lifecycle_")) {
+        throw new Error("This batch contains certificates with lifecycle history and must be kept.");
+      }
       if (certErr) throw certErr;
 
       const { error: batchErr } = await supabase
@@ -333,6 +355,8 @@ const Dashboard = () => {
                 toast({ title: "Download failed", description: "Try again in a moment.", variant: "destructive" });
               }
             }} aria-label={`Download PDF for ${cert.recipient_name}`}><Download /> PDF</Button>}
+            {canManageCertificates && <Button variant="outline" size="sm" onClick={() => setManagedCertificate(cert)}
+              aria-label={`Manage certificate for ${cert.recipient_name}`}>Manage</Button>}
             <Button variant="ghost" size="icon" asChild><Link to={`/verify/${cert.verification_token}`} aria-label={`Verify certificate for ${cert.recipient_name}`}><Eye /></Link></Button>
           </div>
         </div>
@@ -342,6 +366,8 @@ const Dashboard = () => {
 
   return (
     <div className="mx-auto max-w-[85rem] space-y-7 px-4 py-7 sm:px-7 sm:py-9 lg:px-9 xl:px-12">
+      {managedCertificate && <CertificateLifecycleDialog key={managedCertificate.id} certificate={managedCertificate}
+        onClose={() => setManagedCertificate(null)} onChanged={refreshLifecycle} />}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
         <Button variant="outline" asChild><Link to="/billing"><Coins /> {credits === null ? "Credits" : `${credits.toLocaleString("en-IN")} credits`}</Link></Button>

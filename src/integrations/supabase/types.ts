@@ -142,6 +142,58 @@ export type Database = {
           },
         ]
       }
+      certificate_lifecycle_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          batch_id: string | null
+          certificate_id: string
+          id: string
+          occurred_at: string
+          organization_id: string
+          previous_status: string
+          reason: string
+          replacement_certificate_id: string | null
+          replacement_serial: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          batch_id?: string | null
+          certificate_id: string
+          id?: string
+          occurred_at?: string
+          organization_id: string
+          previous_status: string
+          reason: string
+          replacement_certificate_id?: string | null
+          replacement_serial?: string | null
+        }
+        Update: Partial<Database["public"]["Tables"]["certificate_lifecycle_events"]["Insert"]>
+        Relationships: [
+          {
+            foreignKeyName: "certificate_lifecycle_events_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lifecycle_certificate_fkey"
+            columns: ["certificate_id"]
+            isOneToOne: false
+            referencedRelation: "certificates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lifecycle_replacement_fkey"
+            columns: ["replacement_certificate_id"]
+            isOneToOne: false
+            referencedRelation: "certificates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       certificate_verifications: {
         Row: {
           certificate_id: string
@@ -598,6 +650,20 @@ export type Database = {
       get_certificate_generation: {
         Args: { _id: string }
         Returns: Json
+      }
+      get_certificate_lifecycle: {
+        Args: { _certificate_id: string }
+        Returns: Json
+      }
+      manage_certificate_lifecycle: {
+        Args: {
+          _certificate_id: string
+          _action: string
+          _reason: string
+          _request_id: string
+          _legacy_config?: Json
+        }
+        Returns: string
       }
       queue_certificate_generation: {
         Args: {
