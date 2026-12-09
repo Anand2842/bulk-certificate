@@ -1,65 +1,62 @@
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+import { Helmet } from "react-helmet-async";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { MAX_CERTIFICATE_BATCH_SIZE } from "@/lib/certificate-issuance";
+import { FREE_CERTIFICATES } from "@/lib/pricing";
 
 const faqs = [
   {
-    q: "How does QR code verification work?",
-    a: "Each certificate contains a unique QR code. When scanned, it opens a verification page that confirms the certificate's authenticity, holder name, issue date, and status — all in real time.",
+    question: "How many certificates can I issue at once?",
+    answer: `One batch can include up to ${MAX_CERTIFICATE_BATCH_SIZE.toLocaleString("en-IN")} recipients. You need one available credit per recipient. Split larger spreadsheets into separate batches.`,
   },
   {
-    q: "Can I customize which details appear on the verification page?",
-    a: "Yes. During certificate generation, you choose exactly which fields from your spreadsheet are visible after scanning — student name, roll number, course, or any custom field.",
+    question: "What comes with a free account?",
+    answer: `You start with ${FREE_CERTIFICATES} certificate credits. Use a credit to issue a personalized PDF with QR verification. You can buy more credits when you need them.`,
   },
   {
-    q: "Is the verification page branded with my organization?",
-    a: "Absolutely. The verification page displays your organization's name and logo, giving recipients and verifiers a professional, white-label experience.",
+    question: "Do I need a spreadsheet?",
+    answer: "You can type a single recipient’s details by hand. For a group, upload a CSV or Excel file with a header row and a name for each recipient.",
   },
   {
-    q: "How many certificates can I generate at once?",
-    a: "There is no hard limit. Upload a CSV with thousands of rows and CertifyPro processes them in batches, generating PDFs with QR codes for each recipient.",
+    question: "What does someone see when they scan the QR code?",
+    answer: "The code opens the public verification page. For an active certificate, it shows the recipient’s name, issuer, issue date, certificate ID, status, and any extra fields the issuer published.",
   },
   {
-    q: "What happens if a certificate needs to be revoked?",
-    a: "Admins can revoke any certificate from the dashboard. Once revoked, the verification page immediately shows a 'Revoked' status when the QR is scanned.",
+    question: "Which spreadsheet details become public?",
+    answer: "During review, you choose which extra fields to publish, such as a course title or workshop date. Other spreadsheet columns stay off the verification page.",
   },
   {
-    q: "Do I need technical knowledge to use CertifyPro?",
-    a: "Not at all. The entire workflow — uploading templates, mapping fields, generating certificates — is designed for non-technical users with a simple drag-and-drop interface.",
+    question: "Can the verification page show our logo?",
+    answer: "Yes. The verification page displays the issuing organization’s name and its logo when the organization has added one.",
+  },
+  {
+    question: "What happens if a certificate is revoked?",
+    answer: "The original QR code still opens the record. The verification page marks the certificate as revoked, so someone checking an earlier PDF can see its current status.",
   },
 ];
 
-const FAQ = () => {
-  return (
-    <section id="faq" className="section-padding">
-      <div className="container mx-auto max-w-3xl">
-        <div className="text-center mb-12">
-          <h2 className="font-heading text-3xl lg:text-4xl font-bold text-foreground">
-            Frequently Asked Questions
-          </h2>
-          <p className="mt-4 text-muted-foreground max-w-lg mx-auto">
-            Everything you need to know about generating and verifying certificates.
-          </p>
-        </div>
+const faqSchema = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map(({ question, answer }) => ({
+    "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: answer },
+  })),
+};
 
-        <Accordion type="single" collapsible className="w-full">
-          {faqs.map((faq, i) => (
-            <AccordionItem key={i} value={`item-${i}`}>
-              <AccordionTrigger className="text-left text-foreground font-medium">
-                {faq.q}
-              </AccordionTrigger>
-              <AccordionContent className="text-muted-foreground leading-relaxed">
-                {faq.a}
-              </AccordionContent>
+export default function FAQ() {
+  return (
+    <section aria-labelledby="faq" className="page-width py-12 sm:py-16">
+      <Helmet><script type="application/ld+json">{JSON.stringify(faqSchema)}</script></Helmet>
+      <div className="mx-auto max-w-3xl">
+        <h2 id="faq" tabIndex={-1} className="landing-title mb-5 sm:mb-7">Frequently asked questions</h2>
+        <Accordion type="single" collapsible className="border-t">
+          {faqs.map(({ question, answer }) => (
+            <AccordionItem key={question} value={question}>
+              <AccordionTrigger className="gap-3 text-left font-semibold">{question}</AccordionTrigger>
+              <AccordionContent className="leading-relaxed text-muted-foreground">{answer}</AccordionContent>
             </AccordionItem>
           ))}
         </Accordion>
       </div>
     </section>
   );
-};
-
-export default FAQ;
+}

@@ -102,6 +102,8 @@ export const certificateDesigns: Design[] = [
 export type CertificateDesign = (typeof certificateDesigns)[number];
 export type SavedDesign = Pick<Tables<"templates">, "id" | "name" | "background_url" | "width_px" | "height_px">;
 
+export const designSignupPath = (designId: string) => `/login?mode=signup&design=${encodeURIComponent(designId)}`;
+
 export const designSettings = {
   width_px: defaultCertificatePage.width,
   height_px: defaultCertificatePage.height,

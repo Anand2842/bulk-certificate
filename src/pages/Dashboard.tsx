@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback, useRef } from "react";
+﻿import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -25,8 +25,9 @@ import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
-
+const VerificationFunnel = lazy(() => import("@/components/VerificationFunnel"));
 const recordsPerPage = 25;
+const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const certificateColumns = "id, organization_id, template_id, serial_number, recipient_name, status, issued_at, pdf_url, verification_token";
 type CertificateSummary = ManagedCertificate & Pick<Tables<"certificates">, "status" | "issued_at" | "pdf_url" | "verification_token">;
 const batchColumns = "id, name, status, total_count, generated_count, failed_count, last_error, created_at";
@@ -43,8 +44,11 @@ const substringPattern = (value: string) => `%${value.trim().replace(/[\\%_*]/g,
 
 const Dashboard = () => {
   const { user } = useAuth();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "overview";
+  const requestedReference = params.get("ref");
+  const recordReference = requestedReference && uuidPattern.test(requestedReference) ? requestedReference : null;
+  const isOverview = !["templates", "certificates", "batches"].includes(view);
   const requestedDesign = certificateDesigns.find((design) => design.id === params.get("design"));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -174,16 +178,18 @@ const Dashboard = () => {
 
 
   const certResults = useQuery({
-    queryKey: ["workspace-certificates", orgId, certSearch.trim(), certPage],
+    queryKey: ["workspace-certificates", orgId, recordReference, certSearch.trim(), certPage],
     enabled: Boolean(orgId && view === "certificates"),
     queryFn: async ({ signal }) => {
       let query = supabase.from("certificates").select(certificateColumns, { count: "exact" })
         .eq("organization_id", orgId!).neq("status", "draft");
-      if (certSearch.trim()) {
+      if (recordReference) {
+        query = query.eq("id", recordReference);
+      } else if (certSearch.trim()) {
         const pattern = substringPattern(certSearch).replace(/[\\"]/g, "\\$&");
         query = query.or(`recipient_name.ilike."${pattern}",serial_number.ilike."${pattern}"`);
       }
-      const first = certPage * recordsPerPage;
+      const first = recordReference ? 0 : certPage * recordsPerPage;
       const { data, count, error } = await query.order("created_at", { ascending: false }).order("id")
         .range(first, first + recordsPerPage - 1).abortSignal(signal);
       if (error) throw error;
@@ -192,15 +198,16 @@ const Dashboard = () => {
   });
 
   const batchResults = useQuery<{ records: BatchSummary[]; total: number }>({
-    queryKey: ["workspace-batches", orgId, batchSearch.trim(), batchPage],
+    queryKey: ["workspace-batches", orgId, recordReference, batchSearch.trim(), batchPage],
     enabled: Boolean(orgId && view === "batches"),
     refetchInterval: (query) => query.state.data?.records.some((batch) =>
       batch.status === "pending" || batch.status === "processing") ? 2500 : false,
     queryFn: async ({ signal }) => {
       let query = supabase.from("certificate_batches").select(batchColumns, { count: "exact" })
         .eq("organization_id", orgId!);
-      if (batchSearch.trim()) query = query.ilike("name", substringPattern(batchSearch));
-      const first = batchPage * recordsPerPage;
+      if (recordReference) query = query.eq("id", recordReference);
+      else if (batchSearch.trim()) query = query.ilike("name", substringPattern(batchSearch));
+      const first = recordReference ? 0 : batchPage * recordsPerPage;
       const { data, count, error } = await query.order("created_at", { ascending: false }).order("id")
         .range(first, first + recordsPerPage - 1).abortSignal(signal);
       if (error) throw error;
@@ -212,7 +219,7 @@ const Dashboard = () => {
   const { refetch: refetchCertificates } = certResults;
   const { data: canManageCertificates } = useQuery({
     queryKey: ["certificate-lifecycle-admin", orgId, user?.id],
-    enabled: Boolean(orgId && user && (view === "overview" || view === "certificates")),
+    enabled: Boolean(orgId && user && (isOverview || view === "certificates")),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("is_org_admin", { _org_id: orgId!, _user_id: user!.id });
       if (error) throw error;
@@ -227,6 +234,11 @@ const Dashboard = () => {
     });
   }, [view, refetchCertificates, loadData, orgId]);
   const filteredBatches = batchResults.data?.records ?? [];
+  const clearRecordReference = () => {
+    setCertPage(0);
+    setBatchPage(0);
+    setParams({ view });
+  };
   const filteredTemplates = templateSearch
     ? templates.filter((t) => t.name.toLowerCase().includes(templateSearch.toLowerCase()))
     : templates;
@@ -334,7 +346,6 @@ const Dashboard = () => {
 
   if (requestedDesign) return <Navigate to={`/generate?design=${requestedDesign.id}`} replace />;
 
-  const isOverview = !["templates", "certificates", "batches"].includes(view);
   const title = isOverview ? "Your workspace" : { templates: "Templates", certificates: "Certificates", batches: "Batches" }[view];
 
   const renderCertificates = (records: typeof certificates, empty: string) => (
@@ -429,6 +440,11 @@ const Dashboard = () => {
               ))}
             </dl>
           )}
+          {orgId && canManageCertificates && (
+            <Suspense fallback={<p role="status" className="workspace-panel p-4 text-sm text-muted-foreground">Loading verification analytics…</p>}>
+              <VerificationFunnel key={orgId} organizationId={orgId} />
+            </Suspense>
+          )}
         </>
       )}
 
@@ -471,28 +487,33 @@ const Dashboard = () => {
       {view === "certificates" && (
         <section aria-label="Issued certificates" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchBox label="Search certificates" value={certSearch} onChange={(value) => { setCertSearch(value); setCertPage(0); }} />
+            {recordReference ? <Button variant="outline" onClick={clearRecordReference}>Show all certificates</Button>
+              : <SearchBox label="Search certificates" value={certSearch} onChange={(value) => { setCertSearch(value); setCertPage(0); }} />}
             <p className="text-sm text-muted-foreground">{certResults.data?.total ?? stats.certificates} issued</p>
           </div>
                     <div className="workspace-panel">
             {certResults.isError ? <ListError name="certificates" retry={() => void certResults.refetch()} />
               : certResults.isPending && !loadError ? <p role="status" className="p-6 text-sm text-muted-foreground">Loading certificates…</p>
-              : renderCertificates(filteredCerts, certSearch ? "No matching certificates." : "Issued certificates will appear here.")}
+              : renderCertificates(filteredCerts, recordReference ? "Certificate unavailable."
+                : certSearch ? "No matching certificates." : "Issued certificates will appear here.")}
           </div>
-          <Pagination page={certPage} total={certResults.data?.total} onChange={setCertPage} />
+          {!recordReference && <Pagination page={certPage} total={certResults.data?.total} onChange={setCertPage} />}
         </section>
       )}
 
       {view === "batches" && (
         <section aria-label="Certificate batches" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchBox label="Search batches" value={batchSearch} onChange={(value) => { setBatchSearch(value); setBatchPage(0); }} />
+            {recordReference ? <Button variant="outline" onClick={clearRecordReference}>Show all batches</Button>
+              : <SearchBox label="Search batches" value={batchSearch} onChange={(value) => { setBatchSearch(value); setBatchPage(0); }} />}
             <p className="text-sm text-muted-foreground">{batchResults.data?.total ?? stats.batches} total</p>
           </div>
           <div className="workspace-panel divide-y">
                         {batchResults.isError && <ListError name="batches" retry={() => void batchResults.refetch()} />}
             {batchResults.isPending && !loadError && <p role="status" className="p-6 text-sm text-muted-foreground">Loading batches…</p>}
-            {batchResults.isSuccess && filteredBatches.length === 0 && <p className="p-6 text-sm text-muted-foreground">{batchSearch ? "No matching batches." : "Issued batches will appear here."}</p>}
+            {batchResults.isSuccess && filteredBatches.length === 0 && <p className="p-6 text-sm text-muted-foreground">
+              {recordReference ? "Batch unavailable." : batchSearch ? "No matching batches." : "Issued batches will appear here."}
+            </p>}
             {filteredBatches.map((batch) => (
               <div key={batch.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                 <div className="flex min-w-0 items-center gap-3">
@@ -517,7 +538,7 @@ const Dashboard = () => {
               </div>
             ))}
           </div>
-          <Pagination page={batchPage} total={batchResults.data?.total} onChange={setBatchPage} />
+          {!recordReference && <Pagination page={batchPage} total={batchResults.data?.total} onChange={setBatchPage} />}
         </section>
       )}
       {/* Delete confirmation dialog */}

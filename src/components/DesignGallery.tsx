@@ -1,11 +1,11 @@
 import { ArrowUpRight, FileBadge } from "lucide-react";
 import { Link } from "react-router-dom";
 import CertificatePreview from "@/components/CertificatePreview";
-import { builtInIssuanceTemplate, certificateDesigns, type CertificateDesign, type SavedDesign } from "@/lib/certificate-designs";
+import { builtInIssuanceTemplate, certificateDesigns, designSignupPath, type CertificateDesign, type SavedDesign } from "@/lib/certificate-designs";
 import { certificatePage } from "@/lib/certificate-page";
 import { cn } from "@/lib/utils";
 
-export function DesignArtwork({ design, className }: { design: CertificateDesign; className?: string }) {
+export function DesignArtwork({ design, className, qrDataUrl }: { design: CertificateDesign; className?: string; qrDataUrl?: string }) {
   const template = builtInIssuanceTemplate(design);
   return (
     <figure aria-label={`${design.name} sample`} className={cn("overflow-hidden rounded-sm shadow-[0_10px_24px_#241b3c29]", className)}>
@@ -15,6 +15,8 @@ export function DesignArtwork({ design, className }: { design: CertificateDesign
         recipientName={design.sampleName}
         recipientData={design.sampleData}
         orgName="Example issuer"
+        certificateId={qrDataUrl ? "CERT-SAMPLE" : undefined}
+        qrDataUrl={qrDataUrl}
       />
     </figure>
   );
@@ -35,7 +37,7 @@ export function DesignGallery({ publicSite = false }: { publicSite?: boolean }) 
   return (
     <div className="grid gap-4 sm:grid-cols-3">
       {certificateDesigns.map((design) => (
-        <Link key={design.id} to={publicSite ? `/login?mode=signup&design=${design.id}` : `/generate?design=${design.id}`}
+        <Link key={design.id} to={publicSite ? designSignupPath(design.id) : `/generate?design=${design.id}`}
           className="group min-w-0 overflow-hidden rounded-2xl border bg-card transition-shadow hover:shadow-md">
           <div className={cn("px-5 py-5 sm:p-4 xl:p-6", design.surface)}><DesignArtwork design={design} /></div>
           <div className="flex items-center justify-between gap-2 p-4">

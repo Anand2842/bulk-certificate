@@ -1,10 +1,22 @@
-import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Brand } from "@/components/Brand";
 import { DesignArtwork } from "@/components/DesignGallery";
 import { certificateDesigns } from "@/lib/certificate-designs";
 
 export function PublicLayout({ children, artwork = false }: { children: ReactNode; artwork?: boolean }) {
+  const { state } = useLocation();
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!state?.focusHeading) return;
+    const heading = main.current?.querySelector("h1");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [state]);
+
   return (
     <div className="min-h-screen">
       <header className="border-b bg-card">
@@ -13,7 +25,7 @@ export function PublicLayout({ children, artwork = false }: { children: ReactNod
           <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">Verify certificate</Link>
         </div>
       </header>
-      <main className={`page-width py-8 sm:py-14 ${artwork ? "lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-stretch lg:gap-6" : ""}`}>
+      <main ref={main} className={`page-width py-8 sm:py-14 ${artwork ? "lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-stretch lg:gap-6" : ""}`}>
         <div className={`flex items-center justify-center ${artwork ? "" : "mx-auto max-w-2xl"}`}>
           <div className="workspace-panel w-full max-w-[34rem] p-5 shadow-sm sm:p-10">
             {children}

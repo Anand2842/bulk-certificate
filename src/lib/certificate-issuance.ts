@@ -6,6 +6,8 @@ import { certificatePage } from "./certificate-page";
 export type IssuanceTemplate = PreviewTemplate & { name: string };
 export type RecipientRow = Record<string, string>;
 
+export const MAX_CERTIFICATE_BATCH_SIZE = 10_000;
+
 export const normalizeSpreadsheetLabel = (value: string) => value.toLowerCase().replace(/[\s_\-.]+/g, "");
 
 export function certificateEntryFields(fields: PreviewField[]) {

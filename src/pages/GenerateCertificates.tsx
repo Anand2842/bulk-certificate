@@ -21,7 +21,7 @@ import { resolveWorkspace } from "@/lib/workspace";
 import { sanitizeText } from "@/lib/certificate-layout";
 import {
   certificateEntryFields, certificateGenerationConfig, mapCertificateRecipient,
-  normalizeSpreadsheetLabel as normalize, verificationFieldMapping, type IssuanceTemplate, type RecipientRow,
+  MAX_CERTIFICATE_BATCH_SIZE, normalizeSpreadsheetLabel as normalize, verificationFieldMapping, type IssuanceTemplate, type RecipientRow,
 } from "@/lib/certificate-issuance";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import { certificateFileName, getCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
@@ -263,7 +263,7 @@ const GenerateCertificates = () => {
   function review(event: FormEvent) {
     event.preventDefault();
     setFormAttempted(true);
-    if (!fieldsReady || !nameColumn || !csvRows.length || csvRows.length > 10000 || blankRows.length
+    if (!fieldsReady || !nameColumn || !csvRows.length || csvRows.length > MAX_CERTIFICATE_BATCH_SIZE || blankRows.length
       || unresolvedRows.length || (isSingle && !sanitizeText(entry.recipient_name).trim())) {
       document.getElementById(isSingle ? "entry-recipient_name" : unresolvedRows.length ? "design-column" : "name-column")?.focus();
       return;
@@ -541,8 +541,8 @@ const GenerateCertificates = () => {
                       {unresolvedRows.length > 20 ? ` and ${unresolvedRows.length - 20} more` : ""}. Assign every value and fill any blank design cells.
                     </p>
                   )}
-                  {count > 10000 && (
-                    <p role="alert" className="text-sm text-destructive">Upload up to 10,000 recipients per batch.</p>
+                  {count > MAX_CERTIFICATE_BATCH_SIZE && (
+                    <p role="alert" className="text-sm text-destructive">Upload up to {MAX_CERTIFICATE_BATCH_SIZE.toLocaleString("en-IN")} recipients per batch.</p>
                   )}
                   {blankRows.length > 0 && (
                     <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
@@ -554,7 +554,7 @@ const GenerateCertificates = () => {
               )}
               <div className="flex flex-wrap gap-2 border-t pt-4">
                 <Button type="button" variant="outline" onClick={() => setStep("choose")}><ArrowLeft /> Back</Button>
-                <Button type="submit" disabled={!fieldsReady || count > 10000 || !!unresolvedRows.length || (!isSingle && !spreadsheet)}>
+                <Button type="submit" disabled={!fieldsReady || count > MAX_CERTIFICATE_BATCH_SIZE || !!unresolvedRows.length || (!isSingle && !spreadsheet)}>
                   {isSingle ? "Review certificate" : "Review certificates"} <ArrowRight />
                 </Button>
               </div>

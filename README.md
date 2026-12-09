@@ -75,6 +75,10 @@ Set `SUPABASE_DATABASE_URL` to the Session pooler connection string without the 
 
 Set the Auth Site URL and add the allowed `/dashboard` and `/reset-password` redirects for the deployed fork. For a public rollout, configure email delivery and verify signup confirmation and password reset with an address outside the Supabase team. For Google sign-in, enable the provider in Supabase, then set `VITE_GOOGLE_AUTH_ENABLED=true` in the frontend.
 
+### Staging
+
+Use a separate Supabase project. Never point staging at `bynzdodoqpandvfjfyrr`. Copy `.env.staging.example` to `.env.staging.local`, set the staging URL and publishable key, and run `npm run staging:check`. Set the Vercel staging project Build Command to `npm run build:staging`; that mode fails if the production project ref is used. `vercel.json` rewrites direct `/verify/:id`, `/print-proof/:token`, `/print-upload/:id/:token`, and dashboard paths to the SPA. Set the staging frontend URL as the Auth Site URL and allow `/dashboard` and `/reset-password` redirects.
+
 ### Print Desk
 
 Apply database migrations before deploying the Print Desk frontend. The Print Desk migration adds private proof and press storage and puts legacy certificate PDFs behind workspace access.
@@ -104,7 +108,7 @@ Open **PDF/X-4 CMYK** in a released proof. Upload your printer's CMYK output ICC
 
 ### Certificate Background Generation
 
-In staging, apply `20261207090000_certificate_output_fidelity.sql`, `20261207110000_certificate_generation_jobs.sql`, `20261207130000_certificate_queue_health.sql`, and `20261207140000_certificate_lease_activation.sql` in order before deploying the worker. Bulk issuance queues a batch and returns control immediately. The worker renders drafts, uploads PDFs, and activates each certificate. The Batches dashboard refreshes while a visible batch is active. Issued PDFs remain available from the dashboard and ZIP download.
+In staging, apply all migrations through `20261208120000_verification_funnel_analytics.sql` in order before deploying the frontend or worker. Bulk issuance queues a batch and returns control immediately. The worker renders drafts, uploads PDFs, and activates each certificate. The Batches dashboard refreshes while a visible batch is active. Issued PDFs remain available from the dashboard and ZIP download.
 
 Install Node.js 22 on the worker host. Run `npm ci --include=dev --legacy-peer-deps` and `npx playwright install chromium`. Start `npm run certificate:worker` in addition to `npm run print:worker` or as a separate service. Set these variables in the worker service environment.
 

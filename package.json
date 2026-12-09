@@ -7,6 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "build:staging": "vite build --mode staging",
+    "staging:check": "node scripts/staging-preflight.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "certificate:worker": "node scripts/certificate-worker.mjs",

@@ -655,6 +655,10 @@ export type Database = {
         Args: { _certificate_id: string }
         Returns: Json
       }
+      get_verification_funnel: {
+        Args: { _organization_id: string; _days: number }
+        Returns: Json
+      }
       manage_certificate_lifecycle: {
         Args: {
           _certificate_id: string
