@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { certificatePdfSource, type CertificateRecord } from "./certificate-pdf-source";
+import { certificatePdfSource, saveCertificatesZip, type CertificateRecord } from "./certificate-pdf-source";
 
-const mocks = vi.hoisted(() => ({ design: vi.fn(), download: vi.fn(), prepare: vi.fn(), render: vi.fn() }));
+const mocks = vi.hoisted(() => ({ design: vi.fn(), download: vi.fn(), prepare: vi.fn(), render: vi.fn(), save: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => {
   const query = { select: () => query, eq: () => query, maybeSingle: mocks.design };
   return { supabase: { from: () => query, storage: { from: () => ({ download: mocks.download }) } } };
 });
+vi.mock("./certificate-download", async (original) => ({
+  ...await original<typeof import("./certificate-download")>(), saveCertificateFile: mocks.save,
+}));
 vi.mock("./certificate-generator", () => ({ prepareCertificateRenderer: mocks.prepare }));
 
 const record: CertificateRecord = {
@@ -44,5 +47,21 @@ describe("certificate PDFs", () => {
   it("refuses a certificate whose design was never saved", async () => {
     mocks.design.mockResolvedValue({ data: null, error: null });
     await expect(certificatePdfSource()(record)).rejects.toThrow("no saved design");
+  });
+
+  it("finishes the ZIP without a certificate that fails, and returns it for a retry", async () => {
+    const rows = ["One", "Two", "Three"].map((recipient_name) => ({ ...record, recipient_name, serial_number: recipient_name }));
+    mocks.render.mockImplementation(async ({ recipientName }) => {
+      if (recipientName === "Three") throw new Error("bad name");
+      return new Uint8Array([1]);
+    });
+    await expect(saveCertificatesZip(rows, "Batch", vi.fn())).resolves.toEqual({ total: 3, failed: [rows[2]] });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves nothing and explains why when every certificate fails", async () => {
+    mocks.render.mockRejectedValue(new Error("no artwork"));
+    await expect(saveCertificatesZip([record, record], "Batch", vi.fn())).rejects.toThrow("no artwork");
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

@@ -60,22 +60,34 @@ export async function batchCertificates(batchId: string, offset: number, count: 
   return data;
 }
 
+type Progress = (done: number, total: number) => void;
+
 /** Save one ZIP of up to 500 certificates, leaving out revoked and replaced ones. Parts count from zero. */
-export async function saveBatchZip(batchId: string, name: string, part: number, onProgress: (done: number, total: number) => void) {
+export async function saveBatchZip(batchId: string, name: string, part: number, onProgress: Progress) {
   const certificates = (await batchCertificates(batchId, part * CERTIFICATES_PER_ZIP, CERTIFICATES_PER_ZIP))
     .filter(({ status }) => status !== "revoked" && status !== "reissued");
   if (!certificates.length) throw new Error("Every certificate here has been revoked or replaced.");
+  return saveCertificatesZip(certificates, name, onProgress, part * CERTIFICATES_PER_ZIP + 1);
+}
+
+/** Saves every certificate that can be made and returns the ones that could not. */
+export async function saveCertificatesZip(certificates: CertificateRecord[], name: string, onProgress: Progress, first = 1) {
   const draw = certificatePdfSource();
-  const first = part * CERTIFICATES_PER_ZIP + 1;
+  const failed: CertificateRecord[] = [];
   let zip = new JSZip();
   let bytes = 0;
   let start = 0;
   for (const [index, certificate] of certificates.entries()) {
-    const pdf = await draw(certificate);
-    zip.file(certificateFileName(certificate.recipient_name, certificate.serial_number), pdf);
-    bytes += pdf.size;
+    try {
+      const pdf = await draw(certificate);
+      zip.file(certificateFileName(certificate.recipient_name, certificate.serial_number), pdf);
+      bytes += pdf.size;
+    } catch (error) {
+      failed.push(certificate);
+      if (failed.length === certificates.length) throw error;
+    }
     onProgress(index + 1, certificates.length);
-    if (bytes >= MAX_ZIP_BYTES || index === certificates.length - 1) {
+    if (bytes && (bytes >= MAX_ZIP_BYTES || index === certificates.length - 1)) {
       saveCertificateFile(await zip.generateAsync({ type: "blob" }),
         `${name.replace(/\s+/g, "_")}_${first + start}-${first + index}.zip`);
       zip = new JSZip();
@@ -85,4 +97,5 @@ export async function saveBatchZip(batchId: string, name: string, part: number, 
       await new Promise((resolve) => window.setTimeout(resolve, 0)); // let the page repaint
     }
   }
+  return { total: certificates.length, failed };
 }

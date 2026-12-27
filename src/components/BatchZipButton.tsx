@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
-import { CERTIFICATES_PER_ZIP, saveBatchZip } from "@/lib/certificate-pdf-source";
+import { CERTIFICATES_PER_ZIP, saveBatchZip, saveCertificatesZip, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { errorMessage } from "@/lib/utils";
 
 /** Large batches are saved one part at a time, so phones don't run out of memory. */
@@ -12,12 +12,18 @@ export function BatchZipButton({ batchId, name, total, label, ...button }: {
   const parts = Math.ceil(total / CERTIFICATES_PER_ZIP);
   const [part, setPart] = useState(0);
   const [done, setDone] = useState<string | null>(null);
+  const [result, setResult] = useState<{ total: number; failed: CertificateRecord[] } | null>(null);
+  const failed = result?.failed ?? [];
 
-  async function download() {
+  async function download(retry?: CertificateRecord[]) {
     setDone("Preparing…");
+    const progress = (count: number, size: number) => setDone(`${count} of ${size}`);
     try {
-      await saveBatchZip(batchId, name, part, (count, size) => setDone(`${count} of ${size}`));
-      if (part < parts - 1) setPart(part + 1);
+      const saved = retry
+        ? await saveCertificatesZip(retry, `${name} retry`, progress)
+        : await saveBatchZip(batchId, name, part, progress);
+      setResult(saved);
+      if (!saved.failed.length && part < parts - 1) setPart(part + 1);
     } catch (error) {
       toast({
         title: "Could not make the ZIP",
@@ -33,7 +39,7 @@ export function BatchZipButton({ batchId, name, total, label, ...button }: {
     <span className="inline-flex flex-wrap items-center gap-2">
       {parts > 1 && (
         <select aria-label={`Certificates to download from ${name}`} value={part} disabled={done !== null}
-          onChange={(event) => setPart(Number(event.target.value))}
+          onChange={(event) => { setPart(Number(event.target.value)); setResult(null); }}
           className="h-9 rounded-lg border border-input bg-card px-2 text-sm">
           {Array.from({ length: parts }, (_, index) => (
             <option key={index} value={index}>
@@ -45,6 +51,15 @@ export function BatchZipButton({ batchId, name, total, label, ...button }: {
       <Button {...button} disabled={done !== null || total === 0} aria-label={`Download ZIP for ${name}`} onClick={() => void download()}>
         {done ? <Loader2 className="animate-spin" /> : <Download />} {done ?? label}
       </Button>
+      {result && failed.length > 0 && (
+        <span role="alert" className="flex w-full flex-wrap items-center gap-2 text-left text-sm text-destructive">
+          <span className="min-w-0 break-words">
+            {result.total - failed.length} of {result.total} ready, {failed.length} failed: {failed.slice(0, 5).map((row) => row.recipient_name).join(", ")}
+            {failed.length > 5 && ` and ${failed.length - 5} more`}
+          </span>
+          <Button type="button" variant="outline" size="sm" disabled={done !== null} onClick={() => void download(failed)}>Retry failed</Button>
+        </span>
+      )}
     </span>
   );
 }

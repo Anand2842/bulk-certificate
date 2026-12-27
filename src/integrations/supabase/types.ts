@@ -709,6 +709,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      list_unneeded_print_files: {
+        Args: { _organization_id: string }
+        Returns: string[]
+      }
       list_public_certificate_coupons: {
         Args: Record<PropertyKey, never>
         Returns: { code: string; discount_percent: number; ends_at: string | null }[]

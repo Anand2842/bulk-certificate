@@ -32,7 +32,7 @@ export interface PrintRecipient extends Attendee {
 
 type PrintJob = PrintDetails & { id: string; organization_id: string; status: PrintStatus; revision: number };
 export type PrintSummary = PrintJob & { quantity: number; generation_status?: PrintGeneration["status"] | null };
-export type PrintOrder = PrintJob & { roster: PrintRecipient[]; upload_token: string };
+export type PrintOrder = PrintJob & { roster: PrintRecipient[]; upload_token: string; updated_at: string };
 
 export interface PrintProof {
   id: string;
@@ -44,6 +44,7 @@ export interface PrintProof {
   print_rows: PrintRecipient[];
   note: string | null;
   approved_at: string | null;
+  released_at: string | null;
   expires_at: string;
 }
 

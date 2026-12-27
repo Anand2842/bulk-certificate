@@ -110,6 +110,15 @@ function cropMarks(page: PDFPage, g: ReturnType<typeof printGeometry>) {
   }
 }
 
+function fitText(text: string, size: number, maximumWidth: number, measured: number) {
+  const fitted = Math.min(size, size * maximumWidth / Math.max(1, measured));
+  if (fitted < 8) throw new Error(`"${text}" will print too small. Reduce the safe margin or shorten this name.`);
+  return fitted;
+}
+
+const browserFont = (weight: string, size: number) =>
+  weight + " " + size + 'px "DM Sans", "Noto Sans Devanagari", system-ui, sans-serif';
+
 async function drawText(
   pdf: PDFDocument, page: PDFPage, embedded: { font: PDFFont; characters: Set<number> },
   text: string, x: number, y: number, maximumWidth: number,
@@ -118,11 +127,7 @@ async function drawText(
   const clampY = (height: number) => yLimits
     ? Math.max(yLimits[0] + height / 2, Math.min(y, yLimits[1] - height / 2))
     : y;
-  const fit = (measured: number) => {
-    const fitted = Math.min(size, size * maximumWidth / Math.max(1, measured));
-    if (fitted < 8) throw new Error("Name will print too small. Increase its safe area or shorten the approved name.");
-    return fitted;
-  };
+  const fit = (measured: number) => fitText(text, size, maximumWidth, measured);
   if (Array.from(text).every((character) => embedded.characters.has(character.codePointAt(0)!))) {
     const font = embedded.font;
     const fitted = fit(font.widthOfTextAtSize(text, size));
@@ -142,7 +147,7 @@ async function drawText(
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Text renderer unavailable.");
-  const font = (value: number) => weight + " " + value + 'px "DM Sans", "Noto Sans Devanagari", system-ui, sans-serif';
+  const font = (value: number) => browserFont(weight, value);
   await document.fonts.load(font(size), text);
   context.font = font(size);
   const measured = context.measureText(text).width;
@@ -177,6 +182,34 @@ export function printSampleRows<T extends { recipient_name: string }>(rows: T[])
   return Array.from(new Set([rows[0], longest, rows[rows.length - 1]].filter((row): row is T => !!row)));
 }
 
+async function embedPrintFont(pdf: PDFDocument) {
+  const [fontkit, fontAsset] = await Promise.all([import("@pdf-lib/fontkit"), fetch("/fonts/noto-sans-print.ttf")]);
+  if (!fontAsset.ok) throw new Error("Could not load the print font.");
+  pdf.registerFontkit(fontkit.default);
+  const font = await pdf.embedFont(await fontAsset.arrayBuffer(), { subset: true });
+  return { font, characters: new Set(font.getCharacterSet()) };
+}
+
+/** Finds a name that cannot be printed before the organiser approves the proof. */
+export async function checkPrintNames(options: PrintDetails, rows: PrintRecipient[]) {
+  const { font, characters } = await embedPrintFont(await PDFDocument.create());
+  const context = document.createElement("canvas").getContext("2d");
+  const size = options.name_size;
+  const maximumWidth = printGeometry(options.paper).width - 2 * point(options.safe_mm);
+  for (const { recipient_name: name } of rows) {
+    let measured: number;
+    if (Array.from(name).every((character) => characters.has(character.codePointAt(0)!))) {
+      measured = font.widthOfTextAtSize(name, size);
+    } else {
+      if (!context) throw new Error("Text renderer unavailable.");
+      await document.fonts.load(browserFont("600", size), name);
+      context.font = browserFont("600", size);
+      measured = context.measureText(name).width;
+    }
+    fitText(name, size, maximumWidth, measured);
+  }
+}
+
 export async function renderPrintPdf(
   options: PrintDetails,
   file: Blob,
@@ -185,13 +218,8 @@ export async function renderPrintPdf(
   settings: { proof?: boolean; onProgress?: (done: number) => void } = {},
 ) {
   if (!rows.length || rows.length > PRINT_SERVER_BATCH_LIMIT) throw new Error("Select 1 to 10,000 certificates.");
-  const [art, pdf, fontkit, fontAsset] = await Promise.all([
-    inspectArtwork(file), PDFDocument.create(), import("@pdf-lib/fontkit"), fetch("/fonts/noto-sans-print.ttf"),
-  ]);
-  if (!fontAsset.ok) throw new Error("Could not load the print font.");
-  pdf.registerFontkit(fontkit.default);
-  const font = await pdf.embedFont(await fontAsset.arrayBuffer(), { subset: true });
-  const embedded = { font, characters: new Set(font.getCharacterSet()) };
+  const [art, pdf] = await Promise.all([inspectArtwork(file), PDFDocument.create()]);
+  const embedded = await embedPrintFont(pdf);
   pdf.setTitle(options.title + " - " + options.event_name);
   const g = printGeometry(options.paper);
   const placement = artworkPlacement(art, options.paper);

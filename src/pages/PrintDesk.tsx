@@ -14,7 +14,8 @@ import {
   createProofSignature, downloadPrintFile, isUuid, loadPrintGeneration, loadPrintOrder, loadPrintOrders,
   printAssetPath, saveRoster, unwrap, uploadPrintFile,
 } from "@/lib/print-desk";
-import { createPrintZip, extractPrintPage, printManifest, printSampleRows, renderPrintPdf } from "@/lib/print-renderer";
+import { clearUnneededPrintFiles, eachPressFile, pressFilesCleared, proofSample, reprintPage } from "@/lib/print-files";
+import { checkPrintNames, createPrintZip, printManifest, printSampleRows, renderPrintPdf } from "@/lib/print-renderer";
 import { PRINT_BROWSER_BATCH_LIMIT } from "@/lib/print-limits";
 import type { PrintGeneration, PrintIssuance, PrintOrderView, PrintProof, PrintStatus } from "@/lib/print-types";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -64,6 +65,10 @@ function OrderBoard({ organizationId, newOrder }: { organizationId: string; newO
     refetchInterval: (query) => query.state.data?.some((job) => activeGeneration(job.generation_status)) ? 5000 : false,
   });
   const [filter, setFilter] = useState("");
+  useEffect(() => {
+    // Tidying up can wait for the next visit if it fails.
+    if (newOrder) void clearUnneededPrintFiles(organizationId).catch(() => undefined);
+  }, [newOrder, organizationId]);
   const rows = orders.data?.filter((row) => !filter || row.status === filter) ?? [];
   return (
     <>
@@ -151,8 +156,11 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
     }
   };
 
-  const sample = async () => renderPrintPdf(order, await downloadPrintFile(order.artwork_path),
-    printSampleRows(newRows), window.location.origin, { proof: true });
+  const sample = async () => {
+    await checkPrintNames(order, newRows);
+    return renderPrintPdf(order, await downloadPrintFile(order.artwork_path),
+      printSampleRows(newRows), window.location.origin, { proof: true });
+  };
   const sendProof = () => run("Preparing proof", async () => {
     const path = printAssetPath(order, "proof", "pdf");
     await uploadPrintFile(path, await sample());
@@ -177,10 +185,13 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
       _id: order.id, _revision: order.revision, _proof_id: currentProof.id, _path: path,
     }));
   });
-  const download = (path: string, filename: string) => run("Downloading", async () =>
-    saveCertificateFile(await downloadPrintFile(path), filename), false);
+  const downloadSample = (proof: PrintProof) => run("Downloading", async () =>
+    saveCertificateFile(await proofSample(order, proof), "proof-v" + proof.version + ".pdf"), false);
+  const downloadPress = (proof: PrintProof) => run("Downloading", () => eachPressFile(order, proof,
+    (done) => setProgress(done + " / " + proof.print_rows.length),
+    (file, _rows, range) => saveCertificateFile(file, "press-v" + proof.version + range + ".pdf")), false);
   const reprint = (entry: PrintIssuance) => run("Preparing reprint", async () => {
-    const file = await extractPrintPage(await downloadPrintFile(entry.press_path), entry.page_index);
+    const file = await reprintPage(order, entry);
     unwrap(await supabase.rpc("record_print_reprint", {
       _id: order.id, _issuance_id: entry.id, _reason: reason.trim(),
     }));
@@ -194,11 +205,10 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
       setAddition({ attendee_id: "", recipient_name: "" });
     });
   };
-  const downloadZip = (proof: PrintProof) => run("Building ZIP", async () => {
-    if (!proof.press_path) return;
-    const press = await downloadPrintFile(proof.press_path);
-    const zip = await createPrintZip(press, proof.print_rows, (done) => setProgress(done + " / " + proof.print_rows.length));
-    saveCertificateFile(zip, "print-v" + proof.version + ".zip");
+  const downloadZip = (proof: PrintProof) => run("Building ZIP", () => {
+    const showProgress = (done: number) => setProgress(done + " / " + proof.print_rows.length);
+    return eachPressFile(order, proof, showProgress, async (press, rows, range) =>
+      saveCertificateFile(await createPrintZip(press, rows, showProgress), "print-v" + proof.version + range + ".zip"));
   }, false);
 
   return (
@@ -298,9 +308,9 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
             <div className="flex flex-wrap items-center justify-between gap-2 py-3" key={proof.id}>
               <p className="text-sm font-semibold">Proof v{proof.version} · {proof.status.replace(/_/g, " ")}</p>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void download(proof.sample_path, "proof-v" + proof.version + ".pdf")}>Proof PDF</Button>
+                {(proof.released_at || (proof === currentProof && proof.status !== "superseded")) && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void downloadSample(proof)}>Proof PDF</Button>}
                 {proof.press_path && <>
-                  <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void download(proof.press_path!, "press-v" + proof.version + ".pdf")}>
+                  <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void downloadPress(proof)}>
                     <Download /> Press PDF
                   </Button>
                   <Button size="sm" variant="outline" disabled={!!busy} onClick={() =>
@@ -308,7 +318,7 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
                   <Button size="sm" variant="outline" disabled={!!busy} onClick={() => void downloadZip(proof)}>Individual PDFs ZIP</Button>
                 </>}
               </div>
-              {proof.press_path && <PrintPressExport order={order} proof={proof} canManage={admin} />}
+              {proof.press_path && <PrintPressExport order={order} proof={proof} canManage={admin && !pressFilesCleared(order)} />}
             </div>
           ))}
         </div>}

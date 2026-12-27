@@ -85,6 +85,8 @@ Apply database migrations before deploying the Print Desk frontend. The Print De
 
 Open **Print Desk** in the workspace. Create an event order with landscape PDF or PNG artwork, map attendee IDs and names, and share the organizer proof link. The link expires after three days. Release the approved proof to get the press PDF, individual PDFs, and manifest. Reprints use the released page and preserve its verification code. New certificates use workspace credits. Record the offline quote or invoice reference on the order.
 
+Print Desk keeps the artwork, names, and codes. Apply `20261227120000_clear_unneeded_print_files.sql` to clear the rest when a workspace admin opens the job board: replaced artwork and samples, samples whose link has ended, and press PDFs 30 days after the order is closed. Files under a day old and PDF/X-4 exports are never cleared. A cleared sample, press PDF, or reprint is drawn again on the device for no credits. Closed orders over 1,000 pages come back in parts of 1,000.
+
 Confirm trim, bleed, printed names, and QR scans on a paper sample before the full run.
 
 #### Background generation
@@ -131,7 +133,7 @@ The three `20261227*` migrations and the matching frontend must go live together
 
 1. Back up the database.
 2. Finish queued work: no `certificate_batches` row should be `pending` or `processing`.
-3. Preview with `supabase db push --dry-run`. Only the three `20261227*` files should be listed. If older files are listed, stop and check the migration history first.
+3. Preview with `supabase db push --dry-run`. Every migration up to `20261227120000` was applied to the live database by 28 December 2026, so only newer files should be listed. If an older file is listed, stop and check the migration history first.
 4. Build the frontend with `VITE_SITE_URL` set to the live address, and have it ready to publish.
 5. Apply the migrations, then publish the frontend straight away.
 6. Issue one certificate, scan its QR code on a phone, reissue it, and check that the first one shows as replaced.
