@@ -8,6 +8,7 @@ import { PublicLayout } from "@/components/PublicLayout";
 import { openedFromRecoveryLink } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/utils";
 
 const ResetPassword = () => {
   const [password, setPassword] = useState("");
@@ -57,7 +58,7 @@ const ResetPassword = () => {
       toast({ title: "Password updated", description: "You can now sign in with your new password." });
       navigate("/dashboard");
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not update your password.");
+      setFormError(errorMessage(error, "Could not update your password."));
     } finally {
       setLoading(false);
     }

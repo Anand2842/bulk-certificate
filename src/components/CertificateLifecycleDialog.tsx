@@ -3,12 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { certificateGenerationConfig } from "@/lib/certificate-issuance";
+import { sanitizeText } from "@/lib/certificate-layout";
+import { errorMessage } from "@/lib/utils";
 
 export type ManagedCertificate = Pick<Tables<"certificates">,
   "id" | "organization_id" | "template_id" | "recipient_name" | "serial_number">;
@@ -32,7 +35,7 @@ const actionLabel: Record<LifecycleAction, string> = { revoke: "Revoke", expire:
 const actionDescription: Record<LifecycleAction, string> = {
   revoke: "The public verification page will show this certificate as revoked.",
   expire: "The public verification page will show this certificate as expired immediately.",
-  reissue: "The replacement gets a new certificate ID and verification link. It uses one credit when issued. This certificate becomes superseded once the replacement is ready.",
+  reissue: "The replacement gets a new certificate ID and verification link. It uses one credit. This certificate will show as replaced straight away.",
 };
 const eventLabel: Record<LifecycleEvent["action"], string> = {
   revoked: "Revoked",
@@ -63,6 +66,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   const { user } = useAuth();
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [reason, setReason] = useState("");
+  const [name, setName] = useState(certificate.recipient_name);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string }>();
@@ -88,16 +92,21 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   function selectAction(next: LifecycleAction | null) {
     setAction(next);
     setReason("");
+    setName(certificate.recipient_name);
     setError("");
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const note = reason.trim();
-    if (!action || !note || saving) return;
-    const key = JSON.stringify([action, note]);
+    const recipientName = sanitizeText(name).trim();
+    if (!action || !note || !recipientName || saving) return;
+    const key = JSON.stringify([action, note, recipientName]);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
-    const args = { _certificate_id: certificate.id, _action: action, _reason: note, _request_id: request.current.id };
+    const args = {
+      _certificate_id: certificate.id, _action: action, _reason: note, _request_id: request.current.id,
+      ...(action === "reissue" && { _recipient_name: recipientName }),
+    };
     setSaving(true);
     setError("");
     try {
@@ -114,7 +123,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
       await details.refetch();
       onChanged();
     } catch (failure) {
-      setError(failure && typeof failure === "object" && "message" in failure ? String(failure.message) : "Could not update the certificate.");
+      setError(errorMessage(failure, "Could not update the certificate."));
       void details.refetch();
     } finally {
       setSaving(false);
@@ -154,6 +163,14 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
         {action && (
           <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border p-3">
             <p className="text-sm text-muted-foreground">{actionDescription[action]}</p>
+            {action === "reissue" && (
+              <div className="space-y-1.5">
+                <Label htmlFor="certificate-lifecycle-name">Recipient name</Label>
+                <Input id="certificate-lifecycle-name" value={name} onChange={(event) => setName(event.target.value)}
+                  required disabled={saving} autoComplete="off" aria-describedby="certificate-lifecycle-name-help" />
+                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">Correct the spelling here if needed.</p>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label htmlFor="certificate-lifecycle-reason">Reason</Label>
               <Textarea id="certificate-lifecycle-reason" value={reason} onChange={(event) => setReason(event.target.value)}
@@ -163,7 +180,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={saving} onClick={() => selectAction(null)}>Back</Button>
-              <Button type="submit" variant={action === "reissue" ? "default" : "destructive"} disabled={!reason.trim() || saving}>
+              <Button type="submit" variant={action === "reissue" ? "default" : "destructive"} disabled={!reason.trim() || !name.trim() || saving}>
                 {saving ? "Saving…" : `${actionLabel[action]} certificate`}
               </Button>
             </div>

@@ -9,8 +9,8 @@ export interface IssuerProfile {
 export const issuerProfileColumns = "brand_primary_color, brand_accent_color, verification_description, verification_cta_label, verification_cta_url";
 
 export const issuerColorFields = [
-  { key: "brand_primary_color", label: "Primary color" },
-  { key: "brand_accent_color", label: "Accent color" },
+  { key: "brand_primary_color", label: "Primary colour" },
+  { key: "brand_accent_color", label: "Accent colour" },
 ] as const;
 
 export const emptyIssuerProfile: IssuerProfile = {

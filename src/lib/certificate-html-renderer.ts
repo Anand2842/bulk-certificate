@@ -156,7 +156,7 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
 
   // Certificate ID
   if (t.show_certificate_id !== false) {
-    container.appendChild(certificateTextElement(`Certificate ID: ${sanitizeText(certificateId || "CERT-XXXXXX")}`,
+    container.appendChild(certificateTextElement(`Certificate ID: ${sanitizeText(certificateId || "QRT-0000-0000")}`,
       certificateTextDefaults.certificateId, "#808080", Number(t.cert_id_x ?? 50), Number(t.cert_id_y ?? 90)));
   }
 

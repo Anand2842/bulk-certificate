@@ -1,5 +1,6 @@
 @import './lib/certificate-fonts.css';
 
+/* DM Sans is drawn into Print Desk PDFs and issuer badges. The interface uses Satoshi and Clash Display. */
 @font-face {
   font-family: 'DM Sans';
   font-style: normal;
@@ -24,35 +25,39 @@
 
 @layer base {
   :root {
-    --background: 255 48% 98%;
-    --foreground: 257 36% 16%;
+    --background: 36 50% 96.1%;
+    --foreground: 240 10% 7.8%;
 
     --card: 0 0% 100%;
-    --card-foreground: 257 36% 16%;
+    --card-foreground: 240 10% 7.8%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 257 36% 16%;
+    --popover-foreground: 240 10% 7.8%;
 
-    --primary: 258 69% 47%;
+    --primary: 348.7 100% 44.7%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 255 79% 95%;
-    --secondary-foreground: 257 66% 33%;
+    --secondary: 35 25% 90.6%;
+    --secondary-foreground: 240 10% 7.8%;
 
-    --muted: 250 36% 95%;
-    --muted-foreground: 253 15% 40%;
+    --muted: 36.9 35.1% 92.7%;
+    --muted-foreground: 240 4.8% 37.1%;
 
-    --accent: 256 73% 93%;
-    --accent-foreground: 257 66% 32%;
+    --accent: 36.9 35.1% 92.7%;
+    --accent-foreground: 240 10% 7.8%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 328 74.7% 31%;
     --destructive-foreground: 0 0% 100%;
+    --destructive-soft: 330 71.4% 94.5%;
 
-    --border: 255 25% 89%;
-    --input: 255 20% 76%;
-    --ring: 258 69% 47%;
+    --border: 36 18.5% 84.1%;
+    --input: 38.8 15% 77.8%;
+    --ring: 348.7 100% 44.7%;
 
-    --radius: 0.75rem;
+    /* Red Deep. Small red text on Paper; Qertiva Red is for actions, the mark and large type. */
+    --primary-text: 348.2 100% 32%;
+
+    --radius: 0.875rem;
 
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
@@ -63,12 +68,14 @@
     --sidebar-border: 220 13% 91%;
     --sidebar-ring: 217.2 91.2% 59.8%;
 
-    --success: 160 40% 45%;
+    --success: 160 83.5% 26.1%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
+    --success-soft: 150 38.1% 91.8%;
+    --warning: 37.3 92.5% 31.4%;
     --warning-foreground: 0 0% 100%;
+    --warning-soft: 40.6 81% 91.8%;
 
-    --font-heading: 'DM Sans', 'Noto Sans Devanagari', sans-serif;
+    --font-heading: 'Clash Display', 'Satoshi', 'Noto Sans Devanagari', sans-serif;
 
     --shadow-soft: 0 1px 3px 0 hsl(220 20% 10% / 0.04), 0 1px 2px -1px hsl(220 20% 10% / 0.04);
     --shadow-medium: 0 4px 6px -1px hsl(220 20% 10% / 0.06), 0 2px 4px -2px hsl(220 20% 10% / 0.04);
@@ -117,6 +124,11 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
+  }
+
+  ::selection {
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
   }
 
   :focus-visible {
@@ -168,7 +180,15 @@
   }
 
   .landing-title {
-    @apply text-[1.8rem] font-extrabold leading-[1.12] tracking-[-0.045em] sm:text-4xl;
+    @apply text-[clamp(2.7rem,6.2vw,5.2rem)] font-semibold leading-[1.02] tracking-[-0.015em];
+  }
+
+  .landing-title em {
+    @apply block font-serif font-medium italic tracking-normal text-brand-red;
+  }
+
+  .on-ink .landing-title em {
+    @apply text-brand-blush;
   }
 
   .landing-text-link {
@@ -187,47 +207,22 @@
     @apply size-5;
   }
 
-  .landing-sample {
-    @apply relative isolate flex min-w-0 items-center overflow-hidden;
-    padding: 1.1rem clamp(1.35rem, 5vw, 3.5rem) .65rem;
-    background: linear-gradient(125deg, #e6d8f8 0%, #cbb3e9 65%, #c0a4df 100%);
+  .marquee-track {
+    animation: marquee 26s linear infinite;
   }
 
-  .landing-sample::before,
-  .landing-sample::after {
-    content: "";
-    position: absolute;
-    width: 105%;
-    aspect-ratio: 1.4;
-    border-radius: 50%;
-    background: repeating-radial-gradient(ellipse at center, transparent 0 8px, #78559d40 8.5px 9.25px, transparent 10px 15px);
-    transform: rotate(-35deg);
-    pointer-events: none;
+  /* One pass of the scan line, then the result. */
+  .scan-beam {
+    opacity: 0;
+    animation: scan 0.9s cubic-bezier(.65, 0, .35, 1);
   }
 
-  .landing-sample::before {
-    top: -50%;
-    right: -26%;
-  }
-
-  .landing-sample::after {
-    bottom: -52%;
-    left: -32%;
-  }
-
-  @screen sm {
-    .landing-sample {
-      padding-block: 2rem 1.25rem;
-    }
+  .seal-spin {
+    animation: spin 18s linear infinite;
   }
 
   .workspace-panel {
-    @apply min-w-0 rounded-2xl border bg-card;
-  }
-
-  .studio-grid {
-    background-image: radial-gradient(hsl(var(--primary) / 0.18) 1px, transparent 1px);
-    background-size: 18px 18px;
+    @apply min-w-0 rounded-[20px] border bg-card;
   }
 }
 
@@ -254,5 +249,22 @@
   @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
+  }
+
+  @keyframes marquee {
+    to { transform: translateX(-50%); }
+  }
+
+  @keyframes scan {
+    0% { top: 10%; opacity: 1; }
+    100% { top: 88%; opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

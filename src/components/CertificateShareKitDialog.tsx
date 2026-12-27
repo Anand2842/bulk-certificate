@@ -46,13 +46,16 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
   });
   const verifiedActive = certificateQuery.isFetchedAfterMount && !certificateQuery.isError && certificateQuery.data?.status === "active";
   const issuerQuery = useQuery({
-    queryKey: ["certificate-share-issuer", certificate.organization_id],
+    queryKey: ["certificate-share-issuer", certificate.id],
     enabled: verifiedActive,
     queryFn: async ({ signal }) => {
-      const { data, error } = await supabase.from("organizations").select("name, logo_url, brand_primary_color, brand_accent_color")
-        .eq("id", certificate.organization_id).abortSignal(signal).single();
-      if (error) throw error;
-      return data;
+      const [workspace, issued] = await Promise.all([
+        supabase.from("organizations").select("name, logo_url, brand_primary_color, brand_accent_color")
+          .eq("id", certificate.organization_id).abortSignal(signal).single(),
+        supabase.rpc("get_org_branding_for_certificate", { _cert_id: certificate.id }).abortSignal(signal),
+      ]);
+      if (workspace.error || issued.error) throw workspace.error ?? issued.error;
+      return { ...workspace.data, name: issued.data[0]?.org_name ?? workspace.data.name };
     },
   });
 

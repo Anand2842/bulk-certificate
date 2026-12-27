@@ -666,6 +666,7 @@ export type Database = {
           _reason: string
           _request_id: string
           _legacy_config?: Json
+          _recipient_name?: string
         }
         Returns: string
       }
@@ -681,6 +682,16 @@ export type Database = {
         Returns: string
       }
       queue_certificate_generation_v2: {
+        Args: {
+          _organization_id: string
+          _name: string
+          _rows: Json
+          _designs: Json
+          _request_id: string
+        }
+        Returns: string
+      }
+      issue_certificates: {
         Args: {
           _organization_id: string
           _name: string

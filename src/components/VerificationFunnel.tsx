@@ -16,7 +16,7 @@ const dateAtUtcMidnight = (day: string) => new Date(day + "T00:00:00Z");
 
 const chartConfig = {
   scans: { label: "Scans", color: "hsl(var(--primary))" },
-  cta_clicks: { label: "CTA clicks", theme: { light: "hsl(172 67% 32%)", dark: "hsl(168 57% 61%)" } },
+  cta_clicks: { label: "CTA clicks", color: "hsl(var(--foreground))" },
 } satisfies ChartConfig;
 
 type EventCounts = { scans: number; cta_clicks: number };
@@ -139,7 +139,7 @@ export default function VerificationFunnel({ organizationId }: { organizationId:
                 <ul aria-label="Chart series" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <li className="flex items-center gap-2"><span aria-hidden="true" className="w-5 border-t-2 border-primary" /> Scans</li>
                   <li className="flex items-center gap-2">
-                    <span aria-hidden="true" className="w-5 border-t-2 border-dashed border-teal-700 dark:border-teal-300" /> CTA clicks
+                    <span aria-hidden="true" className="w-5 border-t-2 border-dashed border-foreground" /> CTA clicks
                   </li>
                 </ul>
                 <ChartContainer config={chartConfig} className="h-60 w-full min-w-0 aspect-auto">

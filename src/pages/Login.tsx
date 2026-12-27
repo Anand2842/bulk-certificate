@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Loader2, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { Separator } from "@/components/ui/separator";
 import { PublicLayout } from "@/components/PublicLayout";
@@ -68,7 +69,7 @@ const Login = () => {
         navigate(destination);
       }
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not continue. Try again.");
+      setFormError(errorMessage(error, "Could not continue. Try again."));
     } finally {
       setLoading(false);
     }

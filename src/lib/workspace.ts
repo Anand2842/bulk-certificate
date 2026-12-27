@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 
 type Workspace = { id: string; name: string };
+// New workspaces get this name until their owner gives the real one.
+export const defaultWorkspaceName = "My Organization";
 const pending = new Map<string, Promise<Workspace>>();
 
 export function resolveWorkspace(userId: string, preferredTemplate?: string | null): Promise<Workspace> {
@@ -29,7 +31,7 @@ async function findOrCreateWorkspace(userId: string, preferredTemplate?: string 
     return organizations.find(({ id }) => id === latest.data?.[0]?.organization_id) ?? first;
   }
 
-  const name = "My Organization";
+  const name = defaultWorkspaceName;
   const { data: id, error: createError } = await supabase.rpc("create_user_organization", {
     _name: name, _slug: `org-${userId.slice(0, 8)}`, _owner_id: userId,
   });

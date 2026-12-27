@@ -18,6 +18,10 @@ export default defineConfig(({ mode }) => {
     }
   }
 
+  // index.html needs an absolute URL for the social image. Vercel supplies the domain when VITE_SITE_URL is unset.
+  const vercelDomain = env.VERCEL_PROJECT_PRODUCTION_URL;
+  process.env.VITE_SITE_URL = env.VITE_SITE_URL || (vercelDomain ? `https://${vercelDomain}` : "");
+
   return {
     server: {
       host: "127.0.0.1",

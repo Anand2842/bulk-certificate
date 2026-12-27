@@ -6,7 +6,7 @@ import { sanitizeText } from "./certificate-layout";
 export type CertificateShareIssuer = Pick<Tables<"organizations">,
   "name" | "logo_url" | "brand_primary_color" | "brand_accent_color">;
 
-const qrOptions = { width: 512, margin: 4, errorCorrectionLevel: "M" as const, color: { dark: "#111827", light: "#ffffff" } };
+const qrOptions = { width: 512, margin: 4, errorCorrectionLevel: "M" as const, color: { dark: "#121216", light: "#ffffff" } };
 
 export function certificateShareLink(origin: string, token: string) {
   return new URL(`/verify/${encodeURIComponent(token)}`, origin).href;
@@ -76,8 +76,8 @@ function loadBadgeLogo(source: string | null, signal: AbortSignal): Promise<HTML
 export async function createCertificateShareBadge(issuer: CertificateShareIssuer, qrCanvas: HTMLCanvasElement, signal: AbortSignal) {
   const name = sanitizeText(issuer.name) || "Issuer";
   const logo = await loadBadgeLogo(issuer.logo_url, signal);
-  const primary = isBrandColor(issuer.brand_primary_color) ? issuer.brand_primary_color : "#5325a8";
-  const accent = isBrandColor(issuer.brand_accent_color) ? issuer.brand_accent_color : "#e5d9fa";
+  const primary = isBrandColor(issuer.brand_primary_color) ? issuer.brand_primary_color : "#121216";
+  const accent = isBrandColor(issuer.brand_accent_color) ? issuer.brand_accent_color : "#E4002B";
 
   await document.fonts?.load('700 46px "DM Sans", "Noto Sans Devanagari"', name).catch(() => {});
   if (signal.aborted) throw new DOMException("Badge preparation was cancelled.", "AbortError");

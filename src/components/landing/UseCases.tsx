@@ -2,30 +2,35 @@ import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { designSignupPath } from "@/lib/certificate-designs";
 import { audiences } from "./audiences";
+import { SectionMark } from "./SectionMark";
 
 export default function UseCases() {
   return (
-    <section aria-labelledby="audience-title" className="page-width pb-12 sm:pb-16">
-      <h2 id="audience-title" className="landing-title mb-5 sm:mb-7">Who are you issuing for?</h2>
-      <div className="grid gap-3 md:grid-cols-3 md:gap-4">
-        {audiences.map(({ id, label, icon: Icon, color, description, templates }) => (
-          <section key={id} aria-labelledby={id} className="flex min-w-0 flex-col rounded-2xl border bg-card p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${color}`}>
-                <Icon className="size-[22px]" aria-hidden="true" />
-              </span>
-              <h3 id={id} tabIndex={-1} className="text-xl font-bold tracking-tight">{label}</h3>
-            </div>
-            <p className="mb-4 mt-3 text-sm leading-relaxed text-muted-foreground">{description}</p>
-            <div className="mt-auto flex flex-wrap gap-x-4 border-t pt-1">
-              {templates.map((template) => (
-                <Link key={template.id} to={designSignupPath(template.id)} className="landing-text-link">
-                  {template.label} <ArrowUpRight aria-hidden="true" />
-                </Link>
-              ))}
-            </div>
-          </section>
-        ))}
+    <section aria-labelledby="audience-title" className="on-ink bg-brand-ink py-20 text-brand-paper sm:py-28">
+      <div className="page-width">
+        <SectionMark className="text-brand-stone">Who it is for</SectionMark>
+        <h2 id="audience-title" tabIndex={-1} className="landing-title">Made for the <em>people who issue.</em></h2>
+        <div className="mt-12 border-t border-brand-paper/15 sm:mt-16">
+          {audiences.map(({ id, label, headline, description, templates }, index) => (
+            <section key={id} aria-labelledby={id} className="grid gap-x-10 gap-y-4 border-b border-brand-paper/15 py-8 lg:grid-cols-2">
+              <div className="flex items-baseline gap-4 sm:gap-6">
+                <span aria-hidden="true" className="font-mono text-xs font-medium text-brand-blush">0{index + 1}</span>
+                <h3 id={id} tabIndex={-1} className="text-[clamp(1.9rem,4.4vw,3.5rem)] font-semibold leading-none tracking-[-0.02em]">{label}</h3>
+              </div>
+              <div>
+                <p className="text-xl font-bold">{headline}</p>
+                <p className="mt-2 max-w-[36rem] text-brand-stone">{description}</p>
+                <div className="mt-2 flex flex-wrap gap-x-5">
+                  {templates.map((template) => (
+                    <Link key={template.id} to={designSignupPath(template.id)} className="landing-text-link !text-brand-blush">
+                      {template.label} <ArrowUpRight aria-hidden="true" />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </section>
+          ))}
+        </div>
       </div>
     </section>
   );

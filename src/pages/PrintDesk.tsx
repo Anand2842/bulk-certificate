@@ -232,8 +232,8 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
         onSaved={() => { setEditing(false); void refresh(); }} onCancel={() => setEditing(false)} />}
       <Panel title="Attendee roster">
         {mayChange && !order.roster.length && order.status === "draft" && (
-          <div className="space-y-2"><p className="text-sm text-muted-foreground">Organizer upload link</p>
-            <ShareLink path={"/print-upload/" + order.id + "/" + order.upload_token} label="Organizer upload link" /></div>
+          <div className="space-y-2"><p className="text-sm text-muted-foreground">Organiser upload link</p>
+            <ShareLink path={"/print-upload/" + order.id + "/" + order.upload_token} label="Organiser upload link" /></div>
         )}
         {mayChange && <PrintRosterForm key={order.revision} disabled={!!busy} merge={issued.length > 0} onSave={(attendees) =>
           run("Saving roster", () => saveRoster(order.id, order.revision, attendees, issued.length > 0))} />}
@@ -267,7 +267,7 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
         {currentProof?.note && <p className="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm">{currentProof.note}</p>}
         {order.status === "proof_sent" && currentProof && (
           <div className="space-y-2">
-            <ShareLink path={"/print-proof/" + currentProof.token} label="Organizer proof link" />
+            <ShareLink path={"/print-proof/" + currentProof.token} label="Organiser proof link" />
             <p className="text-xs text-muted-foreground">Expires {new Date(currentProof.expires_at).toLocaleString()}</p>
           </div>
         )}

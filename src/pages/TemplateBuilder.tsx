@@ -44,7 +44,7 @@ import {
 } from "@/lib/certificate-text";
 import { resolveWorkspace } from "@/lib/workspace";
 import { emptyIssuerProfile, isBrandColor, issuerColorFields, issuerProfileColumns, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
-import { cn } from "@/lib/utils";
+import { cn, errorMessage } from "@/lib/utils";
 
 interface FieldItem {
   id: string;
@@ -175,8 +175,6 @@ type CanvasReplacement = { design?: CertificateDesign; file?: File };
 const isElementKind = (target: string): target is ElementKind =>
   Object.prototype.hasOwnProperty.call(elementLabels, target);
 const clampPosition = (value: number) => Math.max(0, Math.min(100, value));
-const errorMessage = (error: unknown, fallback: string) =>
-  error && typeof error === "object" && "message" in error && typeof error.message === "string" ? error.message : fallback;
 
 function EditorCertificateText({ layout, align }: { layout: CertificateTextLayout; align: string }) {
   return <span ref={(element) => element?.replaceChildren(createCertificateTextSvg(layout, align))} />;
@@ -667,7 +665,7 @@ const TemplateBuilder = () => {
     setNameError("");
     const profilePatch = { ...issuerProfileChanges };
     if (issuerColorFields.some(({ key }) => profilePatch[key] != null && !isBrandColor(profilePatch[key]))) {
-      toast({ title: "Invalid issuer color", description: "Enter a six-digit hex color such as #24376A.", variant: "destructive" });
+      toast({ title: "Invalid issuer colour", description: "Enter a six-digit hex colour such as #24376A.", variant: "destructive" });
       return;
     }
     if ("verification_description" in profilePatch) {
@@ -858,7 +856,7 @@ const TemplateBuilder = () => {
   const recipientName = example?.sampleName ?? "Avery Patel";
   const { qrCaption, certificateId, issuer } = certificateTextDefaults;
   const qrLayout = layoutCertificateText(qrCaption.text, qrCaption);
-  const idLayout = layoutCertificateText("Certificate ID: CERT-XXXXXX", certificateId);
+  const idLayout = layoutCertificateText("Certificate ID: QRT-0000-0000", certificateId);
   const issuerLayout = textFontsReady ? layoutCertificateText(sanitizeText(orgName || "Example issuer"), issuer) : null;
   sampleData.recipient_name = recipientName;
   for (const field of fields) {
@@ -957,7 +955,7 @@ const TemplateBuilder = () => {
       <details className="rounded-xl border bg-card p-3">
         <summary className="cursor-pointer text-sm font-bold">Issuer settings</summary>
         <div className="mt-3 space-y-3">
-          <p className="text-xs leading-relaxed text-muted-foreground">These details appear on your workspace’s verification pages.</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">These details appear on your workspace’s verification pages. A new issuer name applies to certificates you issue from now on.</p>
           <div className="space-y-1.5">
             <Label htmlFor="editor-organization-name" className="text-xs">Issuer name</Label>
             <Input id="editor-organization-name" value={orgName} onChange={(e) => { setOrgName(e.target.value); issuerEdited.current.name = true; }} />
@@ -1040,7 +1038,7 @@ const TemplateBuilder = () => {
             onChange={(event) => updateField(selectedFieldData.id, { fontSize: Number(event.target.value) })} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="editor-color-hex">Text color</Label>
+          <Label htmlFor="editor-color-hex">Text colour</Label>
           <div className="flex gap-1.5">
             <input type="color" aria-label="Choose text color" className="h-10 w-8 shrink-0 cursor-pointer rounded-lg border bg-card"
               value={/^#[0-9a-f]{6}$/i.test(selectedFieldData.fontColor) ? selectedFieldData.fontColor : "#000000"}
@@ -1225,7 +1223,7 @@ const TemplateBuilder = () => {
             </div>
           </aside>
         )}
-        <section aria-label="Certificate canvas" className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f0edf6]">
+        <section aria-label="Certificate canvas" className="flex min-h-0 min-w-0 flex-1 flex-col bg-secondary">
           <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-card/80 px-4 py-1.5">
             <div className="flex flex-wrap items-center gap-x-2">
               <h2 className="text-sm font-bold">{previewing ? "Certificate preview" : "Certificate"}</h2>
@@ -1264,11 +1262,11 @@ const TemplateBuilder = () => {
             </div>
           </div>
           <div ref={containerRef} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-            <div className="relative shrink-0 shadow-[0_14px_36px_#26174028]" style={{ width: canvasWidth * canvasScale, height: canvasHeight * canvasScale }}>
+            <div className="relative shrink-0 shadow-[0_14px_36px_#12121628]" style={{ width: canvasWidth * canvasScale, height: canvasHeight * canvasScale }}>
               {previewing ? (
                 <CertificatePreview template={documentSettings} fields={fields.map(toPreviewField)}
                   recipientData={sampleData} recipientName={recipientName} orgName={orgName || "Example issuer"} orgColor={issuerColor}
-                  certificateId="CERT-SAMPLE" qrDataUrl={sampleQr} />
+                  certificateId="QRT-2026-SAMPLE" qrDataUrl={sampleQr} />
               ) : (
           <div
             ref={canvasRef}

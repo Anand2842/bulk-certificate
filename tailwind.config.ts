@@ -15,10 +15,27 @@ export default {
     },
     extend: {
       fontFamily: {
-        heading: ['DM Sans', 'Noto Sans Devanagari', 'sans-serif'],
-        body: ['DM Sans', 'Noto Sans Devanagari', 'sans-serif'],
+        heading: ['Clash Display', 'Satoshi', 'Noto Sans Devanagari', 'sans-serif'],
+        body: ['Satoshi', 'Noto Sans Devanagari', 'sans-serif'],
+        serif: ['Cormorant Garamond', 'Georgia', 'serif'],
+        mono: ['IBM Plex Mono', 'ui-monospace', 'monospace'],
+      },
+      textColor: {
+        primary: {
+          DEFAULT: "hsl(var(--primary-text))",
+          foreground: "hsl(var(--primary-foreground))",
+        },
       },
       colors: {
+        brand: {
+          red: "#E4002B",
+          "red-deep": "#A30020",
+          blush: "#FF8FA5",
+          ink: "#121216",
+          "ink-2": "#1D1D24",
+          paper: "#FAF6F0",
+          stone: "#B9B4AB",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -35,6 +52,7 @@ export default {
         destructive: {
           DEFAULT: "hsl(var(--destructive))",
           foreground: "hsl(var(--destructive-foreground))",
+          soft: "hsl(var(--destructive-soft))",
         },
         muted: {
           DEFAULT: "hsl(var(--muted))",
@@ -47,10 +65,12 @@ export default {
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
+          soft: "hsl(var(--success-soft))",
         },
         warning: {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
+          soft: "hsl(var(--warning-soft))",
         },
         popover: {
           DEFAULT: "hsl(var(--popover))",

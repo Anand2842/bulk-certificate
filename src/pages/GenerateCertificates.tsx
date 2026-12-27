@@ -1,4 +1,5 @@
-﻿import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+﻿import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { ArrowLeft, ArrowRight, Check, CheckCircle, Download, FileSpreadsheet, FileText, Loader2, UserRound } from "lucide-react";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
+import { BatchZipButton } from "@/components/BatchZipButton";
 import CSVUpload from "@/components/dashboard/CSVUpload";
 import CertificatePreview, { type PreviewField } from "@/components/CertificatePreview";
 import { DesignArtwork, SavedDesignArtwork } from "@/components/DesignGallery";
@@ -17,23 +18,17 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { builtInIssuanceTemplate, certificateDesigns, pendingDesignPrefix, type CertificateDesign } from "@/lib/certificate-designs";
 import { builtInTemplateId, saveCertificateDesign } from "@/lib/save-certificate-design";
-import { resolveWorkspace } from "@/lib/workspace";
+import { defaultWorkspaceName, resolveWorkspace } from "@/lib/workspace";
 import { sanitizeText } from "@/lib/certificate-layout";
 import {
   certificateEntryFields, certificateGenerationConfig, mapCertificateRecipient,
   MAX_CERTIFICATE_BATCH_SIZE, normalizeSpreadsheetLabel as normalize, verificationFieldMapping, type IssuanceTemplate, type RecipientRow,
 } from "@/lib/certificate-issuance";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
-import { certificateFileName, getCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
-import { cn } from "@/lib/utils";
+import { batchCertificates, saveCertificatePdf, verifyOrigin, type CertificateRecord } from "@/lib/certificate-pdf-source";
+import { cn, errorMessage } from "@/lib/utils";
 
 type Step = "choose" | "recipients" | "configure" | "preparing" | "generating" | "complete";
-type GeneratedCertificate = {
-  serialNumber: string;
-  recipientName: string;
-  pdfUrl: string;
-  pdfBlob?: Blob;
-};
 
 const workflow = ["Choose design", "Add recipients", "Review", "Download"];
 const stages: Record<Step, number> = { choose: 0, recipients: 1, configure: 2, preparing: 2, generating: 3, complete: 3 };
@@ -63,6 +58,8 @@ const GenerateCertificates = () => {
   const [reviewDesignId, setReviewDesignId] = useState("");
   const [batchName, setBatchName] = useState("");
   const [orgName, setOrgName] = useState("");
+  const [workspaceUnnamed, setWorkspaceUnnamed] = useState(false);
+  const [orgNameError, setOrgNameError] = useState(false);
   const [orgColor, setOrgColor] = useState<string | null>(null);
   const [orgId, setOrgId] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);
@@ -79,12 +76,16 @@ const GenerateCertificates = () => {
   const [refreshingCredits, setRefreshingCredits] = useState(false);
   const [publicFields, setPublicFields] = useState({ single: [] as string[], spreadsheet: [] as string[] });
   const [issueDate, setIssueDate] = useState(() => new Date());
-  const [generatedCerts, setGeneratedCerts] = useState<GeneratedCertificate[]>([]);
+  const [issuedBatchId, setIssuedBatchId] = useState<string | null>(null);
+  const issued = useQuery({
+    queryKey: ["issued-certificates", issuedBatchId],
+    enabled: issuedBatchId !== null,
+    queryFn: () => batchCertificates(issuedBatchId!, 0, 100),
+  });
   const [sampleQr, setSampleQr] = useState<string>();
-  const [downloading, setDownloading] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
-  const { generateBatch, downloadBatchAsZip, generating, progress, total, hasPendingSubmission } = useCertificateGeneration();
+  const { issueBatch, generating, hasPendingSubmission } = useCertificateGeneration();
   const userId = user?.id;
 
   useEffect(() => {
@@ -111,7 +112,8 @@ const GenerateCertificates = () => {
         const ids = Object.fromEntries(await Promise.all(certificateDesigns.map(async (design) => [design.id, await builtInTemplateId(org.id, design)])));
         if (!active) return;
         setOrgId(org.id);
-        setOrgName(org.name);
+        setOrgName(org.name === defaultWorkspaceName ? "" : org.name);
+        setWorkspaceUnnamed(org.name === defaultWorkspaceName);
         setOrgColor(issuer.brand_primary_color);
         setTemplates(saved);
         setPresetIds(ids);
@@ -275,6 +277,12 @@ const GenerateCertificates = () => {
   const handleGenerate = async () => {
     if (generating || step !== "configure") return;
     if (!orgId || !user || !fieldsReady || !nameColumn || !csvRows.length || blankRows.length || unresolvedRows.length) return;
+    const issuerName = sanitizeText(orgName).trim();
+    if (!issuerName) {
+      setOrgNameError(true);
+      document.getElementById("issue-org")?.focus();
+      return;
+    }
     setIssueError("");
     setStep("preparing");
 
@@ -282,7 +290,7 @@ const GenerateCertificates = () => {
       const designs = await Promise.all(designMappings.map(async (design) => ({
         selectionId: design.id,
         templateId: design.builtIn ? (await saveCertificateDesign(design.builtIn, orgId, user.id)).id : design.id,
-        config: certificateGenerationConfig(design.template, design.visibleFields, orgName, orgColor, issueDate),
+        config: certificateGenerationConfig(design.template, design.visibleFields, issuerName, orgColor, issueDate),
         verificationFields: design.publicMapping.map(({ key }) => key),
       })));
       const templateIds = new Map(designs.map((design) => [design.selectionId, design.templateId]));
@@ -297,66 +305,41 @@ const GenerateCertificates = () => {
           templateId,
         };
       });
+      // Check that this device can load the artwork before any credits are used.
+      const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
+      for (const { config } of designs) await prepareCertificateRenderer(config, verifyOrigin());
       setStep("generating");
-      const results = await generateBatch({
+      const batchId = await issueBatch({
         rows,
         designs: designs.map(({ templateId, config, verificationFields }) => ({ templateId, config, verificationFields })),
         organizationId: orgId,
-        batchName: batchName || `Batch ${new Date().toLocaleDateString()}`,
+        batchName: batchName || `Batch ${new Date().toLocaleDateString("en-GB")}`,
       });
+      setIssuedBatchId(batchId);
+      setStep("complete");
+      if (workspaceUnnamed) {
+        const { error } = await supabase.from("organizations").update({ name: issuerName }).eq("id", orgId);
+        if (!error) setWorkspaceUnnamed(false);
+      }
       const { data: remaining } = await supabase.rpc("certificate_credit_balance", { _organization_id: orgId });
       setCreditBalance(remaining);
-
-      setGeneratedCerts(results.certificates);
-      setStep("complete");
-
-      if (results.failed > 0) {
-        toast({
-          title: "Generation complete with errors",
-          description: `${results.success} succeeded, ${results.failed} failed`,
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: "All certificates generated!",
-          description: `${results.success} certificates ready for download`,
-        });
-      }
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
       const { data: remaining } = await supabase.rpc("certificate_credit_balance", { _organization_id: orgId });
       if (remaining !== null) setCreditBalance(remaining);
-      const message = error instanceof Error
-        ? error.message
-        : error && typeof error === "object" && "message" in error ? String(error.message) : "";
-      const description = message || "Try again or choose another template.";
+      const description = errorMessage(error, "Try again or choose another template.");
       setIssueError(description);
       toast({ title: "Could not issue these certificates", description, variant: "destructive" });
       setStep("configure");
     }
   };
 
-  const downloadSingleCertificate = async (cert: GeneratedCertificate) => {
+  const downloadSingleCertificate = async (cert: CertificateRecord) => {
     try {
-      const blob = cert.pdfBlob ?? await getCertificatePdf(cert.pdfUrl);
-      saveCertificateFile(blob, certificateFileName(cert.recipientName, cert.serialNumber));
+      await saveCertificatePdf(cert);
     } catch {
-      toast({ title: "Could not download the PDF", description: "Try again in a moment.", variant: "destructive" });
+      toast({ title: "Could not make the PDF", description: "Check your connection and try again.", variant: "destructive" });
     }
   };
-
-  const handleDownloadZip = async () => {
-    setDownloading(true);
-    try {
-      await downloadBatchAsZip(generatedCerts, batchName || "batch");
-    } catch {
-      toast({ title: "Could not download the batch", description: "Try again in a moment.", variant: "destructive" });
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-
 
   async function refreshCredits() {
     if (!orgId) return;
@@ -586,11 +569,11 @@ const GenerateCertificates = () => {
                 )}
                 <span>{summary.recipientName}{count > 1 && " · Sample recipient"}</span>
               </figcaption>
-              <div className="studio-grid bg-muted p-3 sm:p-5">
+              <div className="bg-muted p-3 sm:p-5">
                 <div className="overflow-hidden rounded-sm shadow-md">
                   <CertificatePreview template={previewDesign.template} fields={previewDesign.visibleFields} recipientData={summary.recipientData}
                     recipientName={summary.recipientName} orgName={orgName} orgColor={orgColor}
-                    certificateId="CERT-PREVIEW" qrDataUrl={sampleQr} />
+                    certificateId="QRT-2026-PREVIEW" qrDataUrl={sampleQr} />
                 </div>
               </div>
             </figure>
@@ -609,6 +592,14 @@ const GenerateCertificates = () => {
                   <Button variant="ghost" className="w-full" disabled={refreshingCredits} onClick={() => void refreshCredits()}>Refresh balance</Button>
                 </div>
               )}
+              <div className="space-y-2 border-t pt-4">
+                <Label htmlFor="issue-org">Organisation name</Label>
+                <Input id="issue-org" value={orgName} aria-invalid={orgNameError} aria-describedby="issue-org-help"
+                  onChange={(event) => { setOrgName(event.target.value); setOrgNameError(false); }} />
+                <p id="issue-org-help" className={cn("text-xs", orgNameError ? "text-destructive" : "text-muted-foreground")}>
+                  {orgNameError ? "Enter your organisation name." : "Shown on the certificate and when someone verifies it."}
+                </p>
+              </div>
               <Button className="w-full" onClick={() => void handleGenerate()} disabled={generating || lowCredits}>
                 <FileText /> {count === 1 ? "Issue certificate" : `Issue ${count.toLocaleString("en-IN")} certificates`}
               </Button>
@@ -617,14 +608,12 @@ const GenerateCertificates = () => {
           </div>
 
           <details className="workspace-panel p-4">
-            <summary className="cursor-pointer text-sm font-bold">Issue date and issuer</summary>
+            <summary className="cursor-pointer text-sm font-bold">{isSingle ? "Issue date" : "Issue date and batch name"}</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {!isSingle && (
                 <div className="space-y-2"><Label htmlFor="batch-name">Batch name</Label><Input id="batch-name" value={batchName}
                   placeholder="e.g. Spring cohort" onChange={(event) => setBatchName(event.target.value)} /></div>
               )}
-              <div className="space-y-2"><Label htmlFor="issue-org">Organization name on the PDF</Label><Input id="issue-org" value={orgName}
-                onChange={(event) => setOrgName(event.target.value)} /></div>
               <div className="space-y-2"><Label htmlFor="issue-date">Issue date</Label><Input type="date" id="issue-date" value={format(issueDate, "yyyy-MM-dd")}
                 onChange={(event) => { if (event.target.value && !Number.isNaN(parseISO(event.target.value).getTime())) setIssueDate(parseISO(event.target.value)); }} /></div>
             </div>
@@ -668,10 +657,8 @@ const GenerateCertificates = () => {
       {(step === "preparing" || step === "generating") && (
         <div role="status" className="workspace-panel space-y-4 px-4 py-14 text-center">
           <Loader2 className="mx-auto size-10 animate-spin text-primary" />
-          <h2 ref={heading} tabIndex={-1} className="text-2xl font-extrabold">{step === "preparing" ? "Preparing certificates" : "Issuing certificates"}</h2>
-          <p className="text-sm text-muted-foreground">{step === "preparing" ? "Checking credits and queueing your batch…" : `${progress} of ${total} recipients processed`}</p>
-          {step === "generating" && <Progress aria-label="Issuance progress" value={total ? Math.min(100, progress / total * 100) : 0} className="mx-auto max-w-xs" />}
-          {step === "generating" && <p className="text-sm text-muted-foreground">You can close this tab; generation continues in the background.</p>}
+          <h2 ref={heading} tabIndex={-1} className="text-2xl font-extrabold">{step === "preparing" ? "Checking the design" : "Issuing certificates"}</h2>
+          <p className="text-sm text-muted-foreground">{step === "preparing" ? "Loading the artwork on this device…" : "Saving the records and creating the codes…"}</p>
         </div>
       )}
 
@@ -680,28 +667,27 @@ const GenerateCertificates = () => {
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-secondary text-primary"><CheckCircle className="size-7" /></span>
           <div>
             <h2 id="download-heading" ref={heading} tabIndex={-1} className="text-3xl font-extrabold tracking-tight">
-              {generatedCerts.length === 1 ? "Certificate ready" : generatedCerts.length ? "Certificates ready" : "No certificates issued"}
+              {isSingle ? "Certificate issued" : `${count.toLocaleString("en-IN")} certificates issued`}
             </h2>
-            <p className="mt-2 text-sm text-muted-foreground">{generatedCerts.length} of {count} issued</p>
+            <p className="mt-2 text-sm text-muted-foreground">Your device makes the PDFs when you download them. Keep this page open until the download finishes. You can download again any time from your dashboard.</p>
           </div>
           <div className="flex flex-wrap justify-center gap-2">
-            {isSingle && generatedCerts.length === 1 && <Button onClick={() => void downloadSingleCertificate(generatedCerts[0])}><Download /> Download PDF</Button>}
-            {!isSingle && generatedCerts.length > 0 && <Button disabled={downloading} onClick={() => void handleDownloadZip()}>
-              {downloading ? <Loader2 className="animate-spin" /> : <Download />}{downloading ? "Preparing ZIP…" : "Download ZIP"}
-            </Button>}
-            {!generatedCerts.length && <Button variant="outline" onClick={() => setStep("configure")}>Back to review</Button>}
+            {isSingle && <Button disabled={!issued.data?.length} onClick={() => void downloadSingleCertificate(issued.data![0])}><Download /> Download PDF</Button>}
+            {!isSingle && issuedBatchId && <BatchZipButton batchId={issuedBatchId} name={batchName || "Certificates"} total={count} label="Download ZIP" />}
             <Button variant="outline" asChild><Link to="/dashboard">Back to workspace</Link></Button>
           </div>
-          {!isSingle && generatedCerts.length > 0 && (
+          {issued.isError && <p role="alert" className="text-sm text-destructive">The certificates are issued, but the list could not load.{" "}
+            <Button variant="outline" size="sm" onClick={() => void issued.refetch()}>Try again</Button></p>}
+          {!isSingle && issued.data && (
             <ul aria-label="Issued certificates" className="mx-auto max-h-72 max-w-2xl divide-y overflow-auto rounded-xl border text-left">
-              {generatedCerts.slice(0, 100).map((cert) => (
-                <li key={cert.serialNumber} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                  <div className="min-w-0"><p className="break-words font-semibold">{cert.recipientName}</p><p className="break-all text-xs text-muted-foreground">{cert.serialNumber}</p></div>
-                  <Button variant="outline" size="sm" aria-label={`Download PDF for ${cert.recipientName}`} onClick={() => void downloadSingleCertificate(cert)}><Download /> PDF</Button>
+              {issued.data.map((cert) => (
+                <li key={cert.serial_number} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                  <div className="min-w-0"><p className="break-words font-semibold">{cert.recipient_name}</p><p className="break-all text-xs text-muted-foreground">{cert.serial_number}</p></div>
+                  <Button variant="outline" size="sm" aria-label={`Download PDF for ${cert.recipient_name}`} onClick={() => void downloadSingleCertificate(cert)}><Download /> PDF</Button>
                 </li>
               ))}
-              {generatedCerts.length > 100 && (
-                <li className="p-3 text-center text-xs text-muted-foreground">Showing the first 100 of {generatedCerts.length.toLocaleString("en-IN")}. Download the ZIP for the full batch.</li>
+              {count > 100 && (
+                <li className="p-3 text-center text-xs text-muted-foreground">Showing the first 100 of {count.toLocaleString("en-IN")}. Download the ZIP for the rest.</li>
               )}
             </ul>
           )}

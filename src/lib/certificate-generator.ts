@@ -72,13 +72,6 @@ export interface GenerationConfig {
   displayToggles?: DisplayToggles;
 }
 
-export const generateSerialNumber = (prefix = "CERT"): string => {
-  const timestamp = Date.now().toString(36).toUpperCase();
-  const random = globalThis.crypto?.randomUUID?.().replace(/-/g, "").slice(0, 16).toUpperCase()
-    ?? Math.random().toString(36).substring(2, 14).padEnd(12, "0").toUpperCase();
-  return `${prefix}-${timestamp}-${random}`;
-};
-
 // Helper to convert hex color to pdf-lib rgb
 const hexToRgb = (hex: string) => {
   const cleanHex = hex.replace("#", "");
@@ -266,7 +259,7 @@ const renderCertificate = async (
 
   // 4. Draw Certificate ID
   if (t.showCertificateId !== false) {
-    const certText = `Certificate ID: ${sanitizeText(data.serialNumber || "CERT-XXXXXX")}`;
+    const certText = `Certificate ID: ${sanitizeText(data.serialNumber || "QRT-0000-0000")}`;
     await drawText(certText, certificateTextDefaults.certificateId, "#808080", t.certIdX ?? 50, t.certIdY ?? 90);
   }
 

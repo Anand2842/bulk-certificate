@@ -6,14 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
-import { creditPacks, ENTERPRISE_EMAIL, formatRupees, MAX_SELF_SERVE_CERTIFICATES, quoteCreditPack } from "@/lib/pricing";
+import { creditPacks, ENTERPRISE_EMAIL, formatRupees, launchOfferActive, quoteCreditPack } from "@/lib/pricing";
 import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
 import { useAuth } from "@/contexts/AuthContext";
 
 const Billing = () => {
   const { user } = useAuth();
-  const [selected, setSelected] = useState<number | "custom">(100);
-  const [custom, setCustom] = useState("1500");
+  const [quantity, setQuantity] = useState<number>(creditPacks[0].quantity);
   const [coupon, setCoupon] = useState("");
   const [discount, setDiscount] = useState<{ code: string; percent: number; amount: number; quantity: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,8 +31,8 @@ const Billing = () => {
     },
   });
 
-  const quantity = selected === "custom" ? Number(custom) : selected;
-  const subtotal = selected === "custom" && quantity <= 1000 ? null : quoteCreditPack(quantity);
+  const offer = launchOfferActive();
+  const subtotal = quoteCreditPack(quantity);
   const normalizedCoupon = coupon.trim().toUpperCase();
   const applied = discount?.quantity === quantity && discount.code === normalizedCoupon ? discount : null;
   const total = applied?.amount ?? subtotal;
@@ -74,7 +73,7 @@ const Billing = () => {
         order_id: order.orderId,
         amount: order.amount,
         currency: "INR",
-        name: "CertifyPro",
+        name: "Qertiva",
         description: `${quantity.toLocaleString("en-IN")} certificate credits`,
         modal: { ondismiss: () => {
           if (confirming) return;
@@ -149,7 +148,7 @@ const Billing = () => {
           {paymentCheck.message}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#e6dafe] p-4 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-secondary p-4 sm:px-6">
         <div className="flex items-center gap-3">
           <span className="grid size-11 place-items-center rounded-xl bg-card text-primary"><Coins className="size-5" /></span>
           <div>
@@ -164,25 +163,14 @@ const Billing = () => {
           <legend className="rounded-lg border bg-card px-3 py-1 text-sm font-bold">Choose a pack</legend>
           {creditPacks.map((pack) => (
             <label key={pack.quantity} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-secondary/60">
-              <input type="radio" name="pack" checked={selected === pack.quantity} onChange={() => setSelected(pack.quantity)} />
-              <span className="flex-1 font-semibold">{pack.quantity.toLocaleString("en-IN")} credits</span>
-              <strong>{formatRupees(pack.quantity * pack.ratePaise)}</strong>
+              <input type="radio" name="pack" checked={quantity === pack.quantity} onChange={() => setQuantity(pack.quantity)} />
+              <span className="flex-1"><span className="font-semibold">{pack.name}</span> <span className="block text-muted-foreground">{pack.quantity.toLocaleString("en-IN")} credits</span></span>
+              <span className="text-right">
+                {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-muted-foreground">{formatRupees(pack.pricePaise)}</s><span className="sr-only">Launch price </span></>}
+                <strong>{formatRupees(offer ? pack.launchPaise : pack.pricePaise)}</strong>
+              </span>
             </label>
           ))}
-          <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-secondary/60">
-            <input type="radio" name="pack" checked={selected === "custom"} onChange={() => setSelected("custom")} />
-            <span className="flex-1 font-semibold">1,001–5,000 credits</span>
-            <strong>₹1 each</strong>
-          </label>
-          {selected === "custom" && (
-            <div className="space-y-2">
-              <Label htmlFor="custom-credits">Number of credits</Label>
-              <Input id="custom-credits" type="number" min={1001} max={MAX_SELF_SERVE_CERTIFICATES}
-                value={custom} onChange={(event) => setCustom(event.target.value)} aria-invalid={subtotal === null}
-                aria-describedby={subtotal === null ? "custom-credits-error" : undefined} />
-              {subtotal === null && <p id="custom-credits-error" className="text-sm text-destructive">Enter a whole number from 1,001 to 5,000.</p>}
-            </div>
-          )}
         </fieldset>
         <section className="workspace-panel space-y-4 p-4 sm:p-5">
           <h2 className="text-xl font-extrabold">Order summary</h2>
@@ -206,7 +194,7 @@ const Billing = () => {
             )}
             {applied && <p className="text-sm text-muted-foreground">{applied.percent}% discount applied</p>}
           </div>
-          <div className="flex justify-between border-t pt-4 font-semibold"><span>Total</span><span>{total === null ? "—" : formatRupees(total)}</span></div>
+          <div className="flex justify-between border-t pt-4 font-semibold"><span>Total <span className="font-normal text-muted-foreground">excluding GST</span></span><span>{total === null ? "—" : formatRupees(total)}</span></div>
           <Button variant="hero" className="w-full" disabled={total === null || needsCoupon || busy || applying || checkingPayment} onClick={startCheckout}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Pay securely
           </Button>
@@ -214,7 +202,7 @@ const Billing = () => {
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
         </section>
       </div>
-      <p className="mt-6 text-sm text-muted-foreground">More than 5,000 credits?{" "}
+      <p className="mt-6 text-sm text-muted-foreground">Issuing 10,000 or more certificates?{" "}
         <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`} className="font-medium text-foreground underline">Contact sales</a>
       </p>
     </div>
