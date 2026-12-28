@@ -12,6 +12,14 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
+    <!-- Remembers the first campaign a visitor came from, so a sign-up can be traced to it. Nothing else is stored. -->
+    <script>
+      try {
+        const utm = [...new URLSearchParams(location.search)].filter(([key]) => /^utm_(source|medium|campaign|content|term)$/.test(key)).map(([key, value]) => [key, value.slice(0, 100)]);
+        if (utm.length && !localStorage.getItem("qertiva_utm")) localStorage.setItem("qertiva_utm", JSON.stringify(Object.fromEntries(utm)));
+      } catch { /* Storage can be blocked. */ }
+    </script>
+
     <!-- Fontshare drops Satoshi when both families share one URL, so each has its own link. -->
     <link rel="preconnect" href="https://api.fontshare.com" />
     <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
@@ -36,6 +44,7 @@
   </head>
 
   <body>
+    <!--home-static-->
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

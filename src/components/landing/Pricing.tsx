@@ -29,12 +29,12 @@ export function Pricing() {
           </div>
           <div className="max-w-[23rem]">
             <p className="text-lg text-muted-foreground">
-              Your first {FREE_CERTIFICATES} certificates every year are free. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
+              Your first {FREE_CERTIFICATES} certificates every year are free, QR code included. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
             </p>
             <Button asChild className="mt-5"><Link to="/login?mode=signup">Start free <ArrowRight aria-hidden="true" /></Link></Button>
           </div>
         </div>
-        {offer && <p className="mb-4 font-bold">Launch offer: 50% off Starter, Growth and Institute until 18 February 2027.</p>}
+        {offer && <p className="mb-4 font-bold">Launch offer: 50% off Starter, Growth and Institute until 18 February 2027. Enterprise is priced separately and is not part of the offer.</p>}
         <ul className="border-t-2 border-foreground">
           {creditPacks.map(({ name, quantity, pricePaise, launchPaise, detail }) => {
             const paise = offer ? launchPaise : pricePaise;

@@ -9,46 +9,46 @@ BEGIN
   PERFORM t.is(public.email_domain_kind('x.mailinator.com'), 'disposable', 'subdomain of a throwaway domain');
   PERFORM t.is(public.email_domain_kind('acme.in'), NULL::text, 'ordinary domain');
 
-  -- 100 a year, QR included, used before bought credits, and never exceeded.
+  -- 250 a year, QR included, used before bought credits, and never exceeded.
   a := t.person('asha@acme.in'); org_a := t.org(a, 'Acme Academy');
   PERFORM t.login(a);
   usage := public.get_certificate_usage(org_a);
-  PERFORM t.is((usage->>'free_left')::int, 100, 'new organisation');
+  PERFORM t.is((usage->>'free_left')::int, 250, 'new organisation');
   PERFORM t.is(usage->>'resets_at', NULL::text, 'the year starts with the first certificate');
   batch := t.issue(org_a, 60, NULL, request);
   PERFORM t.is(t.issue(org_a, 60, NULL, request), batch, 'retry returns the same batch');
   usage := public.get_certificate_usage(org_a);
   PERFORM t.is((usage->>'free_used')::int, 60, 'a retry is not charged again');
   PERFORM t.is((usage->>'resets_at')::timestamptz, now() + interval '1 year', 'reset date');
-  PERFORM t.fails(format('SELECT t.issue(%L, 41)', org_a), 'PT402');
+  PERFORM t.fails(format('SELECT t.issue(%L, 191)', org_a), 'PT402');
   PERFORM t.is((public.get_certificate_usage(org_a)->>'free_used')::int, 60, 'a refused batch costs nothing');
 
-  -- A second workspace or a colleague shares the same 100.
+  -- A second workspace or a colleague shares the same 250.
   org_a2 := t.org(a, 'Acme Second');
-  PERFORM t.is(public.certificate_credit_balance(org_a2), 40, 'second workspace');
+  PERFORM t.is(public.certificate_credit_balance(org_a2), 190, 'second workspace');
   b := t.person('ravi@acme.in'); org_b := t.org(b, 'Acme Training');
   PERFORM t.login(b);
-  PERFORM t.is(public.certificate_credit_balance(org_b), 40, 'colleague at the same domain');
-  PERFORM t.issue(org_b, 40);
+  PERFORM t.is(public.certificate_credit_balance(org_b), 190, 'colleague at the same domain');
+  PERFORM t.issue(org_b, 190);
   PERFORM t.fails(format('SELECT t.issue(%L, 1)', org_b), 'PT402');
 
   -- Bought credits top up what the allowance does not cover.
   INSERT INTO public.certificate_credit_accounts VALUES (b, 5);
   PERFORM t.issue(org_b, 5);
   PERFORM t.fails(format('SELECT t.issue(%L, 1)', org_b), 'PT402');
-  PERFORM t.is((SELECT sum(free_change)::int FROM public.certificate_credit_entries WHERE allowance_key = 'domain:acme.in'), -100, 'ledger, free');
+  PERFORM t.is((SELECT sum(free_change)::int FROM public.certificate_credit_entries WHERE allowance_key = 'domain:acme.in'), -250, 'ledger, free');
   PERFORM t.is((SELECT sum(paid_change)::int FROM public.certificate_credit_entries WHERE account_id = b), -5, 'ledger, bought');
 
   -- The allowance returns a year later. Bought credits are untouched.
   UPDATE public.free_allowances SET started_at = now() - interval '1 year 1 day' WHERE allowance_key = 'domain:acme.in';
-  PERFORM t.is(public.certificate_credit_balance(org_b), 100, 'new year');
+  PERFORM t.is(public.certificate_credit_balance(org_b), 250, 'new year');
   PERFORM t.issue(org_b, 30);
-  PERFORM t.is(public.certificate_credit_balance(org_b), 70, 'second year');
+  PERFORM t.is(public.certificate_credit_balance(org_b), 220, 'second year');
   PERFORM t.is((public.get_certificate_usage(org_b)->>'resets_at')::timestamptz, now() - interval '1 year 1 day' + interval '2 years', 'second reset date');
 
   -- Changing email does not bring a new allowance.
   UPDATE auth.users SET email = 'ravi@another.in' WHERE id = b;
-  PERFORM t.is(public.certificate_credit_balance(org_b), 70, 'changed email');
+  PERFORM t.is(public.certificate_credit_balance(org_b), 220, 'changed email');
 
   -- No free certificates before the address is confirmed, or on a throwaway one.
   c := t.person('new@fresh.in', false); org_c := t.org(c, 'Fresh Institute'); PERFORM t.login(c);
@@ -60,11 +60,11 @@ BEGIN
 
   -- The phone switch is off by default and works when turned on.
   UPDATE auth.users SET email = 'new@fresh.in' WHERE id = c;
-  PERFORM t.is(public.certificate_credit_balance(org_c), 100, 'switch off');
+  PERFORM t.is(public.certificate_credit_balance(org_c), 250, 'switch off');
   UPDATE public.product_settings SET require_phone = true;
   PERFORM t.is(public.get_certificate_usage(org_c)->>'state', 'confirm_phone', 'switch on');
   UPDATE auth.users SET phone_confirmed_at = now() WHERE id = c;
-  PERFORM t.is(public.certificate_credit_balance(org_c), 100, 'phone confirmed');
+  PERFORM t.is(public.certificate_credit_balance(org_c), 250, 'phone confirmed');
   UPDATE public.product_settings SET require_phone = false;
 END $$;
 
@@ -83,7 +83,7 @@ BEGIN
   PERFORM t.issue(org2, 25, 'Sharma Classes');
   PERFORM t.fails(format('SELECT t.issue(%L, 1, ''Another Name'')', org2), 'PT402');
   UPDATE public.free_allowances SET status = 'cleared' WHERE allowance_key = 'mail:sharmaclasses2@gmail.com';
-  PERFORM t.is(public.certificate_credit_balance(org2), 75, 'cleared by support');
+  PERFORM t.is(public.certificate_credit_balance(org2), 225, 'cleared by support');
   UPDATE public.free_allowances SET status = 'held' WHERE allowance_key = 'mail:sharmaclasses2@gmail.com';
   PERFORM t.is(public.certificate_credit_balance(org2), 0, 'held by support');
   PERFORM t.login(first);

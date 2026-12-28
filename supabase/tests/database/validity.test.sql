@@ -26,11 +26,11 @@ BEGIN
   PERFORM t.is(page.status, 'ended', 'ended'); PERFORM t.is(page.recipient_name, 'Person 1', 'the record is still shown');
   PERFORM t.is(public.get_recipient_certificate(cert.recipient_token)->>'status', 'ended', 'ended on the private link');
   PERFORM t.is((SELECT quantity::int FROM public.list_ending_validity(org)), 3, 'listed for renewal');
-  PERFORM t.is(public.certificate_credit_balance(org), 97, 'before extending');
+  PERFORM t.is(public.certificate_credit_balance(org), 247, 'before extending');
   PERFORM t.is(public.extend_validity('certificate', cert.id), 1, 'one extended');
   PERFORM t.is(public.extend_validity('batch', batch), 2, 'the other two');
   PERFORM t.is(public.extend_validity('batch', batch), 0, 'a second click costs nothing');
-  PERFORM t.is(public.certificate_credit_balance(org), 94, 'one certificate each');
+  PERFORM t.is(public.certificate_credit_balance(org), 244, 'one certificate each');
   PERFORM t.is((SELECT status FROM public.get_certificate_verification_page(code)), 'active', 'valid again');
   -- Extending early keeps the days that are left.
   UPDATE public.certificates SET valid_until = now() + interval '30 days' WHERE id = cert.id;
@@ -75,13 +75,13 @@ BEGIN
   VALUES (job, 1, row_, row_, 'x', 'x', now() + interval '1 day', 'approved') RETURNING id INTO proof;
   INSERT INTO storage.objects (bucket_id, name) VALUES ('print-desk', org || '/' || job || '/press/a.pdf');
   PERFORM public.release_print_order(job, 0, proof, org || '/' || job || '/press/a.pdf');
-  PERFORM t.is(public.certificate_credit_balance(org), 98, 'print uses the free allowance');
+  PERFORM t.is(public.certificate_credit_balance(org), 248, 'print uses the free allowance');
   PERFORM t.is(public.verify_print_certificate('PRINT-A')->>'status', 'active', 'print valid');
   UPDATE public.print_issuances SET valid_until = now() - interval '1 day' WHERE order_id = job;
   PERFORM t.is(public.verify_print_certificate('PRINT-A')->>'status', 'ended', 'print ended');
   PERFORM public.log_certificate_verification('print-a', 'phone');
   PERFORM t.is((public.get_engagement('print_order', job)->>'scans')::int, 1, 'print scans');
   PERFORM t.is(public.extend_validity('print_order', job), 2, 'print extended');
-  PERFORM t.is(public.certificate_credit_balance(org), 96, 'print extension charged');
+  PERFORM t.is(public.certificate_credit_balance(org), 246, 'print extension charged');
 END $$;
 ROLLBACK;

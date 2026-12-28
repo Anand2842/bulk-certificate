@@ -3,8 +3,8 @@ import { Brand } from "@/components/Brand";
 import { ENTERPRISE_EMAIL } from "@/lib/pricing";
 
 const columns = [
-  { title: "Product", links: [["#templates", "Templates"], ["#bulk", "Bulk QR"], ["#verification", "Verification"], ["#traceability", "Traceability"]] },
-  { title: "Company", links: [["#audience-title", "Who it is for"], ["#pricing", "Pricing"], ["#faq", "FAQ"], [`mailto:${ENTERPRISE_EMAIL}`, "Contact support"]] },
+  { title: "Product", links: [["#templates", "Templates"], ["#bulk", "Bulk QR"], ["#verification", "Verification"], ["#traceability", "Traceability"], ["/certificate-templates", "Certificate formats"]] },
+  { title: "Company", links: [["#audience-title", "Who it is for"], ["#pricing", "Pricing"], ["#faq", "FAQ"], ["/help", "Help centre"], [`mailto:${ENTERPRISE_EMAIL}`, "Contact support"]] },
 ];
 
 const Footer = () => (

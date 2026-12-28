@@ -16,8 +16,8 @@ BEGIN
   SELECT public.create_certificate_credit_order(buyer, 100, NULL, (SELECT total_paise FROM public.quote_certificate_credits(100))) INTO o;
   UPDATE public.certificate_credit_orders SET provider_order_id = 'order_A', amount_paise = 49900 WHERE id = o;
   PERFORM t.fails('SELECT public.settle_certificate_credit_order(''order_A'', ''pay_A'', 100)', 'PT422');
-  PERFORM t.is(public.settle_certificate_credit_order('order_A', 'pay_A', 49900), 200, 'free 100 plus bought 100');
-  PERFORM t.is(public.settle_certificate_credit_order('order_A', 'pay_A', 49900), 200, 'webhook and browser together count once');
+  PERFORM t.is(public.settle_certificate_credit_order('order_A', 'pay_A', 49900), 350, 'free 250 plus bought 100');
+  PERFORM t.is(public.settle_certificate_credit_order('order_A', 'pay_A', 49900), 350, 'webhook and browser together count once');
   PERFORM t.fails('SELECT public.settle_certificate_credit_order(''order_A'', ''pay_B'', 49900)', 'PT422');
   PERFORM t.login(buyer);
   PERFORM t.is(jsonb_array_length(public.list_my_credit_orders()), 1, 'receipt listed');
@@ -25,7 +25,7 @@ BEGIN
 
   -- Refunds: support only, unused credits only.
   PERFORM t.fails(format('SELECT public.begin_credit_refund(%L, 1, ''please'')', o), '42501');
-  PERFORM t.issue(org, 100); PERFORM t.issue(org, 30);
+  PERFORM t.issue(org, 250); PERFORM t.issue(org, 30);
   PERFORM t.login(staff);
   PERFORM t.fails(format('SELECT public.begin_credit_refund(%L, 71, ''Asked by phone'')', o), 'PT409');
   r := public.begin_credit_refund(o, 40, 'Asked by phone');
@@ -54,7 +54,7 @@ BEGIN
   PERFORM t.is(public.record_credit_refund('pay_B', 'rfnd_9', 49900, 'processed', (r->>'id')::uuid), 'processed', 'webhook first');
   PERFORM t.is(public.record_credit_refund('pay_B', 'rfnd_9', 49900, 'pending', (r->>'id')::uuid), 'processed', 'late answer changes nothing');
   PERFORM t.is((SELECT count(*)::int FROM public.certificate_credit_refunds WHERE order_id = o), 1, 'one refund');
-  PERFORM t.is(public.available_certificates(buyer), 100, 'only the free ones remain');
+  PERFORM t.is(public.available_certificates(buyer), 250, 'only the free ones remain');
   PERFORM t.is(public.record_credit_refund('pay_ZZZ', 'rfnd_0', 1, 'processed'), 'unknown_payment', 'someone else''s payment');
 END $$;
 
@@ -66,6 +66,6 @@ BEGIN
   PERFORM public.settle_certificate_credit_order('order_C', 'pay_C', 49900);
   PERFORM t.is(public.record_credit_refund('pay_C', 'rfnd_C', 24950, 'processed'), 'processed', 'dashboard refund');
   PERFORM t.is(public.record_credit_refund('pay_C', 'rfnd_C', 24950, 'processed'), 'processed', 'repeated');
-  PERFORM t.is(public.available_certificates(buyer), 150, 'half the credits taken once');
+  PERFORM t.is(public.available_certificates(buyer), 300, 'half the credits taken once');
 END $$;
 ROLLBACK;

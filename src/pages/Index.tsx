@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, Navigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
@@ -32,6 +32,11 @@ const jsonLd = {
 
 export default function Index() {
   const { user, loading } = useAuth();
+
+  // scripts/build-site.mjs puts a plain copy of this page in the HTML. It goes once the real one is ready.
+  useLayoutEffect(() => {
+    if (!loading) document.getElementById("home-static")?.remove();
+  }, [loading]);
 
   useEffect(() => {
     if (loading || user || !window.location.hash) return;
@@ -84,7 +89,7 @@ export default function Index() {
           <h2 id="get-started" className="text-[clamp(3.6rem,11vw,10rem)] font-semibold leading-[.95] tracking-[-0.015em]">
             Issue <em className="block font-serif font-medium tracking-normal text-[#FFD9E1]">proof.</em>
           </h2>
-          <p className="mx-auto mt-7 max-w-[32rem] text-xl font-medium">Your template, your sheet. Your first {FREE_CERTIFICATES} certificates every year are free.</p>
+          <p className="mx-auto mt-7 max-w-[32rem] text-xl font-medium">Your template, your sheet. Your first {FREE_CERTIFICATES} certificates every year are free, QR code included.</p>
           <Button asChild size="xl" className="mt-9 bg-white text-brand-red-deep hover:bg-brand-paper focus-visible:ring-white focus-visible:ring-offset-brand-red">
             <Link to="/login?mode=signup">Start free</Link>
           </Button>

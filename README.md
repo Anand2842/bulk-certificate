@@ -157,7 +157,7 @@ Publish approved coupon codes by adding rows to `public.certificate_coupons` wit
 
 ### Free certificates
 
-Each organisation gets 100 free certificates a year. The year starts with its first certificate. The allowance belongs to the email domain, or to one mailbox on public providers such as Gmail, so a second account at the same domain shares it. Free certificates are used before bought credits, in the same transaction that issues the certificates.
+Each organisation gets 250 free certificates a year. The year starts with its first certificate. The allowance belongs to the email domain, or to one mailbox on public providers such as Gmail, so a second account at the same domain shares it. Free certificates are used before bought credits, in the same transaction that issues the certificates.
 
 If two accounts use the same issuer name, the newer one can issue 25 until support clears it. Support can also switch on a phone check for free certificates. It is off by default and needs phone sign-in set up in Supabase Auth.
 
@@ -236,3 +236,13 @@ Contributions are welcome! Please open an issue or submit a pull request.
 ---
 
 Built with ❤️ using [Lovable](https://lovable.dev)
+
+## Public pages
+
+`npm run build` runs `vite build`, then `scripts/build-site.mjs`. The script writes the pages in `src/site` (certificate templates, help centre, the `/free-certificates` advert page) as plain HTML, adds a readable copy of the home page to `index.html`, and writes `sitemap.xml`. Addresses without a file of their own open `app.html`. `npm run dev` does not serve these pages, so check them in a build.
+
+Addresses in the sitemap come from `VITE_SITE_URL`, or from the production domain on Vercel. `public/samples` holds pictures of finished certificates. After changing a design, run `node scripts/render-sample-certificates.mjs`.
+
+A page named `*.draft.tsx` is ignored by Git and is written to `dist-ssr/drafts` only.
+
+A visitor's first `utm_*` values are saved with their account at sign-up, in `raw_user_meta_data`.

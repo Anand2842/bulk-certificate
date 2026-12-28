@@ -12,6 +12,15 @@ import { Separator } from "@/components/ui/separator";
 import { PublicLayout } from "@/components/PublicLayout";
 import { certificateDesigns } from "@/lib/certificate-designs";
 
+/** The campaign index.html saved on the first visit, if there was one. */
+function firstCampaign(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem("qertiva_utm") ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
 const googleSignInEnabled = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
 
 const Login = () => {
@@ -53,7 +62,7 @@ const Login = () => {
           email: normalizedEmail,
           password,
           options: {
-            data: { full_name: name },
+            data: { ...firstCampaign(), full_name: name },
             emailRedirectTo: window.location.origin + destination,
           },
         });
