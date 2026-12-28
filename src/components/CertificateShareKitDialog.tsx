@@ -9,8 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import {
-  certificateBadgeFileName, certificateShareLink, certificateShareText, createCertificateShareBadge, createCertificateShareQr,
+  certificateBadgeFileName, certificateShareText, createCertificateShareBadge, createCertificateShareQr,
 } from "@/lib/certificate-share-kit";
+import { certificateShareLink } from "@/lib/verify-link";
 
 export type ShareableCertificate = Pick<Tables<"certificates">, "id" | "organization_id">;
 

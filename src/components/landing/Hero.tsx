@@ -51,7 +51,7 @@ export default function Hero() {
             </Button>
           </div>
           <p className="mt-4 flex items-center gap-2 text-sm text-brand-stone">
-            <Check className="size-4" aria-hidden="true" /> {FREE_CERTIFICATES} certificates free at sign-up
+            <Check className="size-4" aria-hidden="true" /> {FREE_CERTIFICATES} certificates free every year
           </p>
           <ol className="mt-10 grid grid-cols-3 border-t border-brand-paper/15">
             {chapters.map((chapter, index) => (

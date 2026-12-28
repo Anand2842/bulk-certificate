@@ -43,6 +43,7 @@ export function mapCertificateRecipient(
   emailColumn: string,
   fieldMapping: Record<string, string>,
   publicFields: ReturnType<typeof verificationFieldMapping>,
+  phoneColumn = "",
 ) {
   const values = Object.entries(fieldMapping).filter(([, column]) => column && row[column] != null)
     .map(([key, column]) => [key, sanitizeText(row[column])]);
@@ -52,6 +53,7 @@ export function mapCertificateRecipient(
   return {
     recipientName: sanitizeText(row[nameColumn]).trim() || "Unknown",
     recipientEmail: emailColumn ? sanitizeText(row[emailColumn]) : undefined,
+    recipientPhone: phoneColumn ? sanitizeText(row[phoneColumn]) : undefined,
     recipientData: Object.fromEntries(values),
   };
 }

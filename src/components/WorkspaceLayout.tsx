@@ -1,10 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Coins, FileBadge, FolderArchive, LayoutGrid, LogOut, Menu, PanelsTopLeft, Plus, Printer, ScanLine } from "lucide-react";
+import { Coins, FileBadge, FolderArchive, LayoutGrid, LifeBuoy, LogOut, Menu, PanelsTopLeft, Plus, Printer, ScanLine } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
 const workspaceSections = [
@@ -21,6 +23,12 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const section = new URLSearchParams(location.search).get("view") || "overview";
   const itemStyle = "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground";
   const activeStyle = "bg-secondary text-primary hover:bg-secondary hover:text-primary";
+
+  const { data: isSupport } = useQuery({
+    queryKey: ["support-access"],
+    staleTime: Infinity,
+    queryFn: async () => (await supabase.rpc("am_i_support")).data ?? false,
+  });
 
   useEffect(() => setMenuOpen(false), [location]);
 
@@ -42,6 +50,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
       </nav>
       <nav aria-label="Account" className="mt-5 space-y-1 border-t pt-4">
         <NavLink to="/billing" className={({ isActive }) => cn(itemStyle, isActive && activeStyle)}><Coins className="size-4" /> Credits</NavLink>
+        {isSupport && <NavLink to="/support" className={({ isActive }) => cn(itemStyle, isActive && activeStyle)}><LifeBuoy className="size-4" /> Support</NavLink>}
         <Link to="/verify" className={itemStyle}><ScanLine className="size-4" /> Verify certificate</Link>
       </nav>
       <div className="mt-auto border-t pt-4">

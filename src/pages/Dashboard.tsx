@@ -1,7 +1,7 @@
 ﻿import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -20,18 +20,25 @@ import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/utils";
 import { BatchZipButton } from "@/components/BatchZipButton";
 import { certificateRecordColumns, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
-import { DesignGallery, SavedDesignArtwork } from "@/components/DesignGallery";
+import { DesignGallery, DesignLibrary, SavedDesignArtwork } from "@/components/DesignGallery";
 import { ModuleField } from "@/components/ModuleField";
 import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib/certificate-designs";
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
+import { BatchActivityDialog } from "@/components/BatchActivityDialog";
+import { ExtendValidity } from "@/components/ExtendValidity";
+import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
+import { count, usagePrompt } from "@/lib/usage";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
 const VerificationFunnel = lazy(() => import("@/components/VerificationFunnel"));
 const recordsPerPage = 25;
 const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
-const certificateColumns = `id, organization_id, status, issued_at, ${certificateRecordColumns}` as const;
+const certificateColumns = `id, organization_id, status, issued_at, recipient_email, recipient_phone, valid_until, ${certificateRecordColumns}` as const;
 type CertificateSummary = ManagedCertificate & CertificateRecord & Pick<Tables<"certificates">, "status" | "issued_at">;
+/** An issued certificate whose verification year is over. The saved status stays "active" until someone changes it. */
+const shownStatus = ({ status, valid_until }: CertificateSummary) =>
+  status !== "active" ? status : Date.parse(valid_until) <= Date.now() ? "validity ended" : "active";
 const batchColumns = "id, name, status, total_count, generated_count, failed_count, last_error, created_at";
 type BatchSummary = Pick<Tables<"certificate_batches">,
   "id" | "name" | "status" | "total_count" | "generated_count" | "failed_count" | "last_error" | "created_at">;
@@ -61,16 +68,8 @@ const Dashboard = () => {
   const shareTrigger = useRef<HTMLButtonElement | null>(null);
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
-  const [credits, setCredits] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!orgId) return;
-    let active = true;
-    supabase.rpc("certificate_credit_balance", { _organization_id: orgId }).then(({ data }) => {
-      if (active) setCredits(data);
-    });
-    return () => { active = false; };
-  }, [orgId]);
+  const { data: usage, refetch: refetchUsage } = useCertificateUsage(orgId);
+  const [openBatch, setOpenBatch] = useState<{ id: string; name: string } | null>(null);
 
   // Search
   const [certSearch, setCertSearch] = useState("");
@@ -218,7 +217,7 @@ const Dashboard = () => {
   const { refetch: refetchCertificates } = certResults;
   const { data: canManageCertificates } = useQuery({
     queryKey: ["certificate-lifecycle-admin", orgId, user?.id],
-    enabled: Boolean(orgId && user && (isOverview || view === "certificates")),
+    enabled: Boolean(orgId && user && view !== "templates"),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("is_org_admin", { _org_id: orgId!, _user_id: user!.id });
       if (error) throw error;
@@ -228,10 +227,8 @@ const Dashboard = () => {
   const refreshLifecycle = useCallback(() => {
     if (view === "certificates") void refetchCertificates();
     else void loadData();
-    if (orgId) void supabase.rpc("certificate_credit_balance", { _organization_id: orgId }).then(({ data, error }) => {
-      if (!error) setCredits(data);
-    });
-  }, [view, refetchCertificates, loadData, orgId]);
+    void refetchUsage();
+  }, [view, refetchCertificates, loadData, refetchUsage]);
   const filteredBatches = batchResults.data?.records ?? [];
   const clearRecordReference = () => {
     setCertPage(0);
@@ -330,7 +327,7 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-            <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{cert.status}</span>
+            <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium first-letter:uppercase">{shownStatus(cert)}</span>
             {(cert.pdf_url || cert.batch_id) && <Button variant="outline" size="sm" onClick={async () => {
               try {
                 await saveCertificatePdf(cert);
@@ -338,7 +335,7 @@ const Dashboard = () => {
                 toast({ title: "Download failed", description: "Try again in a moment.", variant: "destructive" });
               }
             }} aria-label={`Download PDF for ${cert.recipient_name}`}><Download /> PDF</Button>}
-            {cert.status === "active" && (
+            {shownStatus(cert) === "active" && (
               <Button variant="outline" size="sm" aria-label={`Share certificate ${cert.serial_number}`} onClick={(event) => {
                 shareTrigger.current = event.currentTarget;
                 setSharedCertificate({ id: cert.id, organization_id: cert.organization_id });
@@ -359,9 +356,10 @@ const Dashboard = () => {
         onClose={() => setManagedCertificate(null)} onChanged={refreshLifecycle} />}
       {sharedCertificate && <CertificateShareKitDialog key={sharedCertificate.id} certificate={sharedCertificate}
         onClose={() => setSharedCertificate(null)} trigger={shareTrigger.current} />}
+      {openBatch && <BatchActivityDialog key={openBatch.id} batch={openBatch} canSend={Boolean(canManageCertificates)} onClose={() => setOpenBatch(null)} />}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
-        <Button variant="outline" asChild><Link to="/billing"><Coins /> {credits === null ? "Credits" : `${credits.toLocaleString("en-IN")} credits`}</Link></Button>
+        <Button variant="outline" asChild><Link to="/billing"><Coins /> {usage ? `${count(usage.available)} left` : "Credits"}</Link></Button>
       </header>
 
       {loadError && (
@@ -372,6 +370,8 @@ const Dashboard = () => {
 
       {isOverview && (
         <>
+          {usage && (usage.state !== "open" || usagePrompt(usage)) && <section aria-label="Your allowance" className="workspace-panel p-4 sm:p-5"><UsageMeter usage={usage} /></section>}
+          {orgId && canManageCertificates && <EndingSoon organizationId={orgId} />}
           <section className="relative isolate overflow-hidden rounded-[32px] bg-brand-ink px-5 py-8 text-brand-paper sm:px-9 sm:py-11">
             <div className="absolute inset-y-0 right-0 -z-10 hidden w-1/4 sm:block"><ModuleField /></div>
             <h2 className="max-w-[20ch] text-3xl font-semibold leading-[1.05] tracking-[-0.015em] sm:text-5xl">Make your next certificate</h2>
@@ -447,7 +447,7 @@ const Dashboard = () => {
           </section>
           <section aria-labelledby="built-in-designs">
             <h2 id="built-in-designs" className="mb-4 text-xl font-extrabold">Built-in designs</h2>
-            <DesignGallery />
+            <DesignLibrary />
           </section>
         </>
       )}
@@ -496,8 +496,9 @@ const Dashboard = () => {
                     )}
                   </div>
                 </div>
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                   <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{batch.status}</span>
+                  <Button variant="outline" size="sm" aria-label={`Activity for ${batch.name}`} onClick={() => setOpenBatch(batch)}><Activity /> Activity</Button>
                   <BatchZipButton batchId={batch.id} name={batch.name} total={batch.generated_count} label="ZIP" variant="outline" size="sm" />
                   <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>
                 </div>
@@ -566,6 +567,32 @@ const Dashboard = () => {
     </div>
   );
 };
+
+function EndingSoon({ organizationId }: { organizationId: string }) {
+  const { data, refetch } = useQuery({
+    queryKey: ["ending-validity", organizationId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("list_ending_validity", { _organization_id: organizationId });
+      if (error) throw error;
+      return data;
+    },
+  });
+  if (!data?.length) return null;
+  return (
+    <section aria-labelledby="ending-soon" className="workspace-panel divide-y">
+      <div className="p-4 sm:px-5">
+        <h2 id="ending-soon" className="font-extrabold">Renew soon</h2>
+        <p className="mt-1 text-sm text-muted-foreground">After the end date, scans show that validity has ended. The record is kept, and you can extend it at any time.</p>
+      </div>
+      {data.map((item) => (
+        <div key={item.id} className="space-y-1 px-4 py-3 sm:px-5">
+          <p className="break-words font-semibold">{item.name} <span className="font-normal text-muted-foreground">· {count(item.quantity)}</span></p>
+          <ExtendValidity kind={item.kind as "batch" | "print_order"} id={item.id} quantity={item.quantity} until={item.first_end} onExtended={() => void refetch()} />
+        </div>
+      ))}
+    </section>
+  );
+}
 
 function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (

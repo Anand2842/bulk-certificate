@@ -19,3 +19,9 @@ describe("verification fields for certificate designs", () => {
     expect(alternative).toEqual([{ header: "Program", key: "qualification" }]);
   });
 });
+
+it("keeps the mobile number only when its column is chosen", () => {
+  const row = { Name: "Asha", Mobile: " 98765 43210 " };
+  expect(mapCertificateRecipient(row, "Name", "", {}, [], "Mobile").recipientPhone).toBe("98765 43210");
+  expect(mapCertificateRecipient(row, "Name", "", {}, []).recipientPhone).toBeUndefined();
+});

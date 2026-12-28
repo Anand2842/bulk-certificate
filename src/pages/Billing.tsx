@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Coins, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
 import { supabase } from "@/integrations/supabase/client";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
+import { loadCreditOrders, receiptNumber } from "@/lib/credit-orders";
 import { creditPacks, ENTERPRISE_EMAIL, formatRupees, launchOfferActive, quoteCreditPack } from "@/lib/pricing";
 import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
+import { longDate } from "@/lib/usage";
 import { useAuth } from "@/contexts/AuthContext";
 
 const Billing = () => {
@@ -22,14 +26,8 @@ const Billing = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [paymentCheck, setPaymentCheck] = useState<{ message: string; error?: boolean } | null>(null);
   const { data: coupons } = usePublicCoupons();
-  const wallet = useQuery({
-    queryKey: ["certificate-wallet", user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("my_certificate_credit_balance");
-      if (error) throw error;
-      return data;
-    },
-  });
+  const wallet = useCertificateUsage();
+  const orders = useQuery({ queryKey: ["credit-orders", user?.id], enabled: Boolean(user), queryFn: loadCreditOrders });
 
   const offer = launchOfferActive();
   const subtotal = quoteCreditPack(quantity);
@@ -93,7 +91,7 @@ const Billing = () => {
               },
             });
             if (confirmationError || data?.balance == null) throw new Error("Payment confirmation pending");
-            await wallet.refetch();
+            await Promise.all([wallet.refetch(), orders.refetch()]);
             setMessage(`${quantity.toLocaleString("en-IN")} credits added.`);
           } catch {
             setMessage("Payment confirmation pending. Select Check payment before buying again.");
@@ -119,7 +117,7 @@ const Billing = () => {
         "certificate-checkout",
         { body: { action: "recover" } },
       );
-      await wallet.refetch();
+      await Promise.all([wallet.refetch(), orders.refetch()]);
       if (error || !data) throw new Error("Payment check unavailable");
       const messages = [];
       if (data.recovered) messages.push("Captured payments were added to your balance.");
@@ -137,7 +135,7 @@ const Billing = () => {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Certificate credits</h1>
-          <p className="mt-2 text-sm text-muted-foreground">One credit issues one certificate.</p>
+          <p className="mt-2 text-sm text-muted-foreground">One credit issues one certificate, or keeps one verifiable for another year.</p>
         </div>
         <Button variant="outline" disabled={busy || checkingPayment} onClick={() => { void checkPayment(); }}>
           {checkingPayment ? <Loader2 className="animate-spin" /> : <RefreshCw />} {checkingPayment ? "Checking payment…" : "Check payment"}
@@ -148,15 +146,19 @@ const Billing = () => {
           {paymentCheck.message}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-secondary p-4 sm:px-6">
-        <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-xl bg-card text-primary"><Coins className="size-5" /></span>
-          <div>
-            <p className="text-sm text-muted-foreground">Available balance</p>
-            <p className="text-xl font-extrabold" aria-live="polite">{wallet.isPending ? "Checking…" : wallet.data == null ? "Balance unavailable" : `${wallet.data.toLocaleString("en-IN")} credits`}</p>
+      <div className="space-y-5 rounded-[20px] bg-secondary p-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 place-items-center rounded-xl bg-card text-primary"><Coins className="size-5" /></span>
+            <div>
+              <p className="text-sm text-muted-foreground">You can issue</p>
+              <p className="text-xl font-extrabold" aria-live="polite">{wallet.isPending ? "Checking…" : !wallet.data ? "Balance unavailable" : `${wallet.data.available.toLocaleString("en-IN")} certificates`}</p>
+              {wallet.data && <p className="text-sm text-muted-foreground">{wallet.data.free_left.toLocaleString("en-IN")} free, {wallet.data.paid_left.toLocaleString("en-IN")} bought credits. Free ones are used first.</p>}
+            </div>
           </div>
+          <Button variant="ghost" size="sm" disabled={wallet.isFetching} onClick={() => { void wallet.refetch(); }}>Refresh balance</Button>
         </div>
-        <Button variant="ghost" size="sm" disabled={wallet.isFetching} onClick={() => { void wallet.refetch(); }}>Refresh balance</Button>
+        {wallet.data && <div className="[&_[role=progressbar]]:bg-card"><UsageMeter usage={wallet.data} buyLink={false} /></div>}
       </div>
       <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,0.86fr)]">
         <fieldset disabled={busy || applying} className="workspace-panel space-y-3 p-4 sm:p-5">
@@ -194,7 +196,7 @@ const Billing = () => {
             )}
             {applied && <p className="text-sm text-muted-foreground">{applied.percent}% discount applied</p>}
           </div>
-          <div className="flex justify-between border-t pt-4 font-semibold"><span>Total <span className="font-normal text-muted-foreground">excluding GST</span></span><span>{total === null ? "—" : formatRupees(total)}</span></div>
+          <div className="flex justify-between border-t pt-4 font-semibold"><span>Total</span><span>{total === null ? "—" : formatRupees(total)}</span></div>
           <Button variant="hero" className="w-full" disabled={total === null || needsCoupon || busy || applying || checkingPayment} onClick={startCheckout}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Pay securely
           </Button>
@@ -202,6 +204,25 @@ const Billing = () => {
           {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
         </section>
       </div>
+      {!!orders.data?.length && (
+        <section aria-labelledby="payments-heading" className="workspace-panel">
+          <h2 id="payments-heading" className="border-b px-4 py-3 text-xl font-extrabold sm:px-5">Payments</h2>
+          <ul className="divide-y text-sm">
+            {orders.data.map((order) => (
+              <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+                <div>
+                  <p className="font-semibold">{order.quantity.toLocaleString("en-IN")} credits · {formatRupees(order.amount_paise)}</p>
+                  <p className="text-muted-foreground">{longDate(order.paid_at!)} · {receiptNumber(order)}</p>
+                  {order.refunds.filter(({ status }) => status !== "failed").map((refund) => (
+                    <p key={refund.id} className="text-muted-foreground">{formatRupees(refund.amount_paise)} {refund.status === "processed" ? "refunded" : "refund on its way"}</p>
+                  ))}
+                </div>
+                <Button variant="outline" size="sm" asChild><Link to={`/receipt/${order.id}`} aria-label={`Receipt ${receiptNumber(order)}`}>Receipt</Link></Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <p className="mt-6 text-sm text-muted-foreground">Issuing 10,000 or more certificates?{" "}
         <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`} className="font-medium text-foreground underline">Contact sales</a>
       </p>

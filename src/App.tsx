@@ -7,8 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/contexts/AuthProvider";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { WorkspaceLayout } from "@/components/WorkspaceLayout";
-import Index from "./pages/Index.tsx";
 
+const Index = lazy(() => import("./pages/Index"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Billing = lazy(() => import("./pages/Billing"));
 const GenerateCertificates = lazy(() => import("./pages/GenerateCertificates"));
@@ -16,6 +16,9 @@ const TemplateBuilder = lazy(() => import("./pages/TemplateBuilder"));
 const PrintDesk = lazy(() => import("./pages/PrintDesk"));
 const PrintProof = lazy(() => import("./pages/PrintOrganizer").then((module) => ({ default: module.PrintProofPage })));
 const PrintUpload = lazy(() => import("./pages/PrintOrganizer").then((module) => ({ default: module.PrintUploadPage })));
+const Support = lazy(() => import("./pages/Support"));
+const Receipt = lazy(() => import("./pages/Receipt"));
+const RecipientCertificate = lazy(() => import("./pages/RecipientCertificate"));
 const Verify = lazy(() => import("./pages/Verify"));
 const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -38,9 +41,12 @@ const App = () => (
               <Route path="/billing" element={<Billing />} />
               <Route path="/generate" element={<GenerateCertificates />} />
               <Route path="/print-desk/:id?" element={<PrintDesk />} />
+              <Route path="/support" element={<Support />} />
             </Route>
             <Route path="/templates/new" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
             <Route path="/templates/:id/edit" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
+            <Route path="/receipt/:id" element={<ProtectedRoute><Receipt /></ProtectedRoute>} />
+            <Route path="/c/:token" element={<RecipientCertificate />} />
             <Route path="/verify" element={<Verify />} />
             <Route path="/verify/:id" element={<Verify />} />
             <Route path="/print-proof/:token" element={<PrintProof />} />

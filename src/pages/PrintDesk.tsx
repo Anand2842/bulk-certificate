@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Link2, Plus, Printer, RefreshCw, ScanLine } from "
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { EngagementNumbers } from "@/components/BatchActivityDialog";
 import { PrintOrderForm } from "@/components/PrintOrderForm";
 import { PrintPressExport } from "@/components/PrintPressExport";
 import { PrintRosterForm } from "@/components/PrintRosterForm";
@@ -323,6 +324,7 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
           ))}
         </div>}
       </Panel>
+      {!!issued.length && <Panel title="Scans"><EngagementNumbers kind="print_order" id={order.id} /></Panel>}
       {!!issued.length && <Panel title="Reprints">
         <div className="grid gap-3 sm:grid-cols-2">
           <Input type="search" aria-label="Find certificate" placeholder="Find by name, ID or serial" value={search}

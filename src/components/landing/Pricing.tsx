@@ -29,7 +29,7 @@ export function Pricing() {
           </div>
           <div className="max-w-[23rem]">
             <p className="text-lg text-muted-foreground">
-              Your first {FREE_CERTIFICATES} certificates are free. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
+              Your first {FREE_CERTIFICATES} certificates every year are free. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
             </p>
             <Button asChild className="mt-5"><Link to="/login?mode=signup">Start free <ArrowRight aria-hidden="true" /></Link></Button>
           </div>
@@ -46,7 +46,7 @@ export function Pricing() {
                 </div>
                 <p className={amount}>
                   {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-base font-medium text-muted-foreground">{formatRupees(pricePaise)}</s><span className="sr-only">Launch price </span></>}
-                  {formatRupees(paise)} <span className="font-body text-sm font-medium tracking-normal text-muted-foreground">+ GST</span>
+                  {formatRupees(paise)}
                 </p>
                 <p className={rate}>₹{(paise / quantity / 100).toFixed(2)} per certificate</p>
               </li>
@@ -60,6 +60,9 @@ export function Pricing() {
             </Button>
           </li>
         </ul>
+        <p className="mt-6 max-w-[44rem] text-muted-foreground">
+          <strong className="text-foreground">After the first year.</strong> Every certificate can be verified for a year from issue. After that, one credit keeps it verifiable for another year. If you do not extend it, the record stays and a scan says its validity has ended.
+        </p>
         {!!coupons?.length && (
           <div className="mt-8">
             <h3 className="font-semibold">Public coupons</h3>

@@ -194,28 +194,82 @@ export type Database = {
           },
         ]
       }
+      certificate_emails: {
+        Row: {
+          batch_id: string | null
+          certificate_id: string
+          created_at: string
+          detail: string | null
+          email: string
+          id: string
+          organization_id: string
+          status: string
+          updated_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: [
+          {
+            foreignKeyName: "certificate_emails_certificate_id_fkey"
+            columns: ["certificate_id"]
+            isOneToOne: false
+            referencedRelation: "certificates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      certificate_whatsapp: {
+        Row: {
+          batch_id: string | null
+          certificate_id: string
+          created_at: string
+          detail: string | null
+          id: string
+          organization_id: string
+          phone: string
+          status: string
+          updated_at: string
+        }
+        Insert: never
+        Update: never
+        Relationships: [
+          {
+            foreignKeyName: "certificate_whatsapp_certificate_id_fkey"
+            columns: ["certificate_id"]
+            isOneToOne: false
+            referencedRelation: "certificates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       certificate_verifications: {
         Row: {
-          certificate_id: string
+          certificate_id: string | null
           event_type: string
           id: string
           ip_address: string | null
+          outcome: string | null
+          print_issuance_id: string | null
           user_agent: string | null
           verified_at: string
         }
         Insert: {
-          certificate_id: string
+          certificate_id?: string | null
           event_type?: string
           id?: string
           ip_address?: string | null
+          outcome?: string | null
+          print_issuance_id?: string | null
           user_agent?: string | null
           verified_at?: string
         }
         Update: {
-          certificate_id?: string
+          certificate_id?: string | null
           event_type?: string
           id?: string
           ip_address?: string | null
+          outcome?: string | null
+          print_issuance_id?: string | null
           user_agent?: string | null
           verified_at?: string
         }
@@ -240,12 +294,15 @@ export type Database = {
           qr_code_url: string | null
           recipient_data: Json
           recipient_email: string | null
+          recipient_phone: string | null
           recipient_name: string
+          recipient_token: string
           revoked_at: string | null
           serial_number: string
           status: string
           template_id: string
           updated_at: string
+          valid_until: string
           verification_fields: string[] | null
           verification_token: string
         }
@@ -259,12 +316,15 @@ export type Database = {
           qr_code_url?: string | null
           recipient_data?: Json
           recipient_email?: string | null
+          recipient_phone?: string | null
           recipient_name: string
+          recipient_token?: string
           revoked_at?: string | null
           serial_number: string
           status?: string
           template_id: string
           updated_at?: string
+          valid_until?: string
           verification_fields?: string[] | null
           verification_token?: string
         }
@@ -278,12 +338,15 @@ export type Database = {
           qr_code_url?: string | null
           recipient_data?: Json
           recipient_email?: string | null
+          recipient_phone?: string | null
           recipient_name?: string
+          recipient_token?: string
           revoked_at?: string | null
           serial_number?: string
           status?: string
           template_id?: string
           updated_at?: string
+          valid_until?: string
           verification_fields?: string[] | null
           verification_token?: string
         }
@@ -586,6 +649,82 @@ export type Database = {
       [_ in never]: never
     }
     Functions: PrintDeskFunctions<Json> & {
+      get_certificate_usage: {
+        Args: { _organization_id?: string; _issuer?: string }
+        Returns: Json
+      }
+      get_recipient_certificate: {
+        Args: { _token: string }
+        Returns: Json
+      }
+      log_recipient_event: {
+        Args: { _token: string; _event: string }
+        Returns: undefined
+      }
+      extend_validity: {
+        Args: { _kind: string; _id: string }
+        Returns: number
+      }
+      list_ending_validity: {
+        Args: { _organization_id: string }
+        Returns: { kind: string; id: string; name: string; quantity: number; first_end: string }[]
+      }
+      get_engagement: {
+        Args: { _kind: string; _id: string }
+        Returns: Json
+      }
+      get_batch_email_status: {
+        Args: { _batch_id: string }
+        Returns: Json
+      }
+      get_batch_whatsapp_status: {
+        Args: { _batch_id: string }
+        Returns: Json
+      }
+      list_my_credit_orders: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      am_i_support: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      support_search: {
+        Args: { _query: string }
+        Returns: { organization_id: string; name: string; owner_email: string | null; matched: string; created_at: string }[]
+      }
+      support_organization: {
+        Args: { _organization_id: string }
+        Returns: Json
+      }
+      support_certificate: {
+        Args: { _code: string }
+        Returns: Json
+      }
+      support_adjust: {
+        Args: { _organization_id: string; _kind: string; _change: number; _reason: string; _request_id: string }
+        Returns: undefined
+      }
+      support_review_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: { organization_id: string; name: string; owner_email: string; status: string; review_reason: string | null; used: number; started_at: string }[]
+      }
+      support_set_review: {
+        Args: { _organization_id: string; _status: string; _reason: string }
+        Returns: undefined
+      }
+      support_manage_certificate: {
+        Args: { _certificate_id: string; _action: string; _reason: string; _request_id: string; _recipient_name?: string }
+        Returns: string
+      }
+      support_set_phone_check: {
+        Args: { _on: boolean; _reason: string }
+        Returns: undefined
+      }
+      support_scoreboard: {
+        Args: { _days: number }
+        Returns: Json
+      }
       log_certificate_verification: {
         Args: { _token: string; _user_agent: string }
         Returns: undefined
@@ -612,6 +751,7 @@ export type Database = {
           verification_cta_url: string | null
           verification_description: string | null
           verification_fields: string[]
+          valid_until: string
         }[]
       }
       certificate_credit_balance: {
@@ -755,6 +895,7 @@ export type Database = {
           recipient_name: string
           serial_number: string
           status: string
+          valid_until: string
         }[]
       }
     }

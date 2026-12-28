@@ -8,10 +8,6 @@ export type CertificateShareIssuer = Pick<Tables<"organizations">,
 
 const qrOptions = { width: 512, margin: 4, errorCorrectionLevel: "M" as const, color: { dark: "#121216", light: "#ffffff" } };
 
-export function certificateShareLink(origin: string, token: string) {
-  return new URL(`/verify/${encodeURIComponent(token)}`, origin).href;
-}
-
 export function certificateShareText(issuer: string, link: string) {
   return `Check the current status of this certificate from ${sanitizeText(issuer) || "the issuer"}.\n${link}`;
 }

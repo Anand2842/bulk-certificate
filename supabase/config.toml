@@ -2,3 +2,26 @@ project_id = "bynzdodoqpandvfjfyrr"
 
 [functions.razorpay-webhook]
 verify_jwt = false
+
+[functions.email-webhook]
+verify_jwt = false
+
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+# These match the live project, so `supabase config push` does not undo them.
+[auth]
+site_url = "https://qertiva.vercel.app"
+additional_redirect_urls = ["https://qertiva.vercel.app/**"]
+
+[auth.email]
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/public/check_new_user"

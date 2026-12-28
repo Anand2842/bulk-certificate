@@ -5,8 +5,8 @@ const lastLaunchMoment = Date.parse("2027-02-18T23:59:59+05:30");
 const offerEnded = Date.parse("2027-02-19T00:00:00+05:30");
 
 describe("certificate credits", () => {
-  it("includes twenty-five free certificates", () => {
-    expect(FREE_CERTIFICATES).toBe(25);
+  it("includes a hundred free certificates a year", () => {
+    expect(FREE_CERTIFICATES).toBe(100);
   });
 
   it.each([

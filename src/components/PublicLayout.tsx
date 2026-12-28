@@ -1,9 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Brand } from "@/components/Brand";
-import { DesignArtwork } from "@/components/DesignGallery";
-import { ModuleField } from "@/components/ModuleField";
-import { certificateDesigns } from "@/lib/certificate-designs";
+
+// Kept out of the verification page, which has to open quickly on a phone.
+const PublicArtwork = lazy(() => import("@/components/PublicArtwork"));
 
 export function PublicLayout({ children, artwork = false }: { children: ReactNode; artwork?: boolean }) {
   const { state } = useLocation();
@@ -34,9 +34,7 @@ export function PublicLayout({ children, artwork = false }: { children: ReactNod
         </div>
         {artwork && (
           <div className="relative hidden min-h-[32rem] items-center justify-center overflow-hidden rounded-[32px] bg-brand-ink p-12 lg:flex">
-            <ModuleField />
-            <DesignArtwork design={certificateDesigns[2]} className="absolute right-[12%] top-[14%] w-[61%] rotate-12" />
-            <DesignArtwork design={certificateDesigns[0]} className="relative z-10 w-[94%] -rotate-6" />
+            <Suspense fallback={null}><PublicArtwork /></Suspense>
           </div>
         )}
       </main>

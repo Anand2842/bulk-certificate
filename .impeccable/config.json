@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-28T08:00:07.056Z",
+        "reason": "Claude decided: certificate email HTML uses a system font because many email clients do not load web fonts"
+      }
+    ]
+  }
+}

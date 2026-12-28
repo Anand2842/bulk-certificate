@@ -11,6 +11,7 @@ const sectionLinks = [
   { id: "templates", label: "Templates" },
   { id: "bulk", label: "Bulk QR" },
   { id: "verification", label: "Verification" },
+  { id: "print-desk", label: "Print Desk" },
   { id: "pricing", label: "Pricing" },
   { id: "faq", label: "FAQ" },
 ];

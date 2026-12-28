@@ -2,12 +2,15 @@ import type { PreviewField } from "@/components/CertificatePreview";
 import type { Tables } from "@/integrations/supabase/types";
 import { defaultCertificatePage } from "@/lib/certificate-page";
 import type { IssuanceTemplate } from "@/lib/certificate-issuance";
+import sectorDesigns from "./sector-designs.json";
 
 type Design = {
   id: string;
   name: string;
   category: string;
   searchTerms?: string;
+  sector?: string;
+  language?: string;
   surface: string;
   artwork: string;
   sampleName: string;
@@ -88,6 +91,46 @@ const families: Design[] = [
   },
 ];
 
+/** Text colours that read on each family's paper: the name and course, then the date. */
+const familyLook: Record<string, { surface: string; ink: string; muted: string }> = {
+  signal: { surface: "bg-[#ece7df]", ink: "#121216", muted: "#55555E" },
+  heritage: { surface: "bg-[#f1e7d0]", ink: "#33291A", muted: "#66593F" },
+  midnight: { surface: "bg-[#dedbe0]", ink: "#FAF6F0", muted: "#C2BDB4" },
+  swiss: { surface: "bg-[#e6e8ee]", ink: "#121216", muted: "#55555E" },
+  verdant: { surface: "bg-[#dde8e2]", ink: "#16241E", muted: "#3B4A43" },
+  royal: { surface: "bg-[#e5e0f4]", ink: "#1D1830", muted: "#4A4460" },
+};
+
+export const designSectors: Record<string, string> = {
+  coaching: "Coaching",
+  it: "Computer & IT",
+  beauty: "Beauty",
+  healthcare: "Healthcare",
+  skills: "Skills & vocational",
+  events: "Events",
+  corporate: "Corporate awards",
+};
+const languages: Record<string, string> = { hi: "Hindi", mr: "Marathi" };
+
+/** Thirty designs for particular sectors, five in each family. Artwork: scripts/render-sector-designs.mjs. */
+const sectorTemplates = sectorDesigns.map((design): Design => {
+  const { surface, ink, muted } = familyLook[design.family];
+  const align = design.family === "swiss" ? "left" : "center";
+  const language = languages[design.lang];
+  return {
+    id: design.id, name: design.title, sector: design.sector, language, surface,
+    category: [designSectors[design.sector], language].filter(Boolean).join(" · "),
+    searchTerms: `${design.sampleDetail} ${design.family} ${design.line}`,
+    artwork: `/designs/sectors/${design.id}.png`, sampleName: design.sampleName,
+    sampleData: { [design.detailKey]: design.sampleDetail, date: design.sampleDate },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, ink, align),
+      field(design.detailKey, design.detailLabel, 67.5, 22, ink, align),
+      field("date", design.dateLabel, 73, 14, muted, align),
+    ],
+  };
+});
+
 export const certificateDesigns: Design[] = [
   ...families,
   {
@@ -162,6 +205,15 @@ export const certificateDesigns: Design[] = [
       field("place_of_birth", "Place of birth", 76, 21, "#234c40"),
     ],
   },
+  ...sectorTemplates,
+];
+
+/** The groups a gallery can show. "Classic" holds the six families; "General" the older single designs. */
+export const designGroups: { id: string; label: string; designs: Design[] }[] = [
+  { id: "classic", label: "Classic", designs: families },
+  ...Object.entries(designSectors).map(([id, label]) => ({ id, label, designs: sectorTemplates.filter(({ sector }) => sector === id) })),
+  { id: "regional", label: "Hindi & Marathi", designs: sectorTemplates.filter(({ language }) => language) },
+  { id: "general", label: "General", designs: certificateDesigns.filter((design) => !families.includes(design) && !sectorTemplates.includes(design)) },
 ];
 
 export const templateFamilies = certificateDesigns.slice(0, families.length);

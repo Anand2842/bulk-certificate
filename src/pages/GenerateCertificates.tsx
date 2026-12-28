@@ -10,13 +10,19 @@ import { Label } from "@/components/ui/label";
 import { BatchZipButton } from "@/components/BatchZipButton";
 import CSVUpload from "@/components/dashboard/CSVUpload";
 import CertificatePreview, { type PreviewField } from "@/components/CertificatePreview";
-import { DesignArtwork, SavedDesignArtwork } from "@/components/DesignGallery";
+import { DesignArtwork, DesignGroupPicker, SavedDesignArtwork } from "@/components/DesignGallery";
+import { BatchEmails } from "@/components/BatchActivityDialog";
+import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
+import { UsageMeter, UsageNotice, useCertificateUsage } from "@/components/UsageMeter";
+import { certificateEmailEnabled } from "@/lib/certificate-email";
+import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
+import { loadCertificateUsage, usagePrompt } from "@/lib/usage";
 import { useCertificateGeneration } from "@/hooks/use-certificate-generation";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { builtInIssuanceTemplate, certificateDesigns, pendingDesignPrefix, type CertificateDesign } from "@/lib/certificate-designs";
+import { builtInIssuanceTemplate, certificateDesigns, designGroups, pendingDesignPrefix, type CertificateDesign } from "@/lib/certificate-designs";
 import { builtInTemplateId, saveCertificateDesign } from "@/lib/save-certificate-design";
 import { defaultWorkspaceName, resolveWorkspace } from "@/lib/workspace";
 import { sanitizeText } from "@/lib/certificate-layout";
@@ -25,7 +31,8 @@ import {
   MAX_CERTIFICATE_BATCH_SIZE, normalizeSpreadsheetLabel as normalize, verificationFieldMapping, type IssuanceTemplate, type RecipientRow,
 } from "@/lib/certificate-issuance";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
-import { batchCertificates, saveCertificatePdf, verifyOrigin, type CertificateRecord } from "@/lib/certificate-pdf-source";
+import { batchCertificates, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
+import { verifyOrigin } from "@/lib/verify-link";
 import { cn, errorMessage } from "@/lib/utils";
 
 type Step = "choose" | "recipients" | "configure" | "preparing" | "generating" | "complete";
@@ -53,6 +60,7 @@ const GenerateCertificates = () => {
   const [columnOverrides, setColumnOverrides] = useState<Record<string, Record<string, string>>>({});
   const [mappedNameColumn, setMappedNameColumn] = useState("");
   const [mappedEmailColumn, setMappedEmailColumn] = useState("");
+  const [mappedPhoneColumn, setMappedPhoneColumn] = useState("");
   const [mappedDesignColumn, setMappedDesignColumn] = useState("");
   const [designAssignments, setDesignAssignments] = useState(new Map<string, string>());
   const [reviewDesignId, setReviewDesignId] = useState("");
@@ -62,6 +70,7 @@ const GenerateCertificates = () => {
   const [orgNameError, setOrgNameError] = useState(false);
   const [orgColor, setOrgColor] = useState<string | null>(null);
   const [orgId, setOrgId] = useState<string | null>(null);
+  const [designGroup, setDesignGroup] = useState(designGroups[0].id);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Tables<"templates">[]>([]);
   const [presetIds, setPresetIds] = useState<Record<string, string>>({});
@@ -72,8 +81,6 @@ const GenerateCertificates = () => {
   const [retryFields, setRetryFields] = useState(0);
   const [formAttempted, setFormAttempted] = useState(false);
   const [issueError, setIssueError] = useState("");
-  const [creditBalance, setCreditBalance] = useState<number | null>(null);
-  const [refreshingCredits, setRefreshingCredits] = useState(false);
   const [publicFields, setPublicFields] = useState({ single: [] as string[], spreadsheet: [] as string[] });
   const [issueDate, setIssueDate] = useState(() => new Date());
   const [issuedBatchId, setIssuedBatchId] = useState<string | null>(null);
@@ -133,14 +140,8 @@ const GenerateCertificates = () => {
     return () => { active = false; };
   }, [userId, requestedTemplate, requestedDesign, refresh]);
 
-  useEffect(() => {
-    if (!orgId) return;
-    let active = true;
-    void supabase.rpc("certificate_credit_balance", { _organization_id: orgId }).then(({ data }) => {
-      if (active) setCreditBalance(data);
-    });
-    return () => { active = false; };
-  }, [orgId]);
+  const usage = useCertificateUsage(orgId);
+  const creditBalance = usage.data?.available ?? null;
 
   const activeDesign = certificateDesigns.find((design) => design.id === templateId);
   const savedTemplate = templates.find((template) => template.id === templateId);
@@ -159,6 +160,7 @@ const GenerateCertificates = () => {
   const designColumn = isSingle ? "" : mappedDesignColumn;
   const nameColumn = isSingle ? "recipient_name" : mappedNameColumn;
   const emailColumn = isSingle ? "" : mappedEmailColumn;
+  const phoneColumn = isSingle ? "" : mappedPhoneColumn;
   const { rows: csvRows, designValues, groups, rowDesignIds, unresolvedRows } = useMemo(() => {
     const rows = isSingle ? [entry] : spreadsheet?.rows ?? [];
     const designValues = new Map<string, number>();
@@ -201,7 +203,7 @@ const GenerateCertificates = () => {
   const defaultFields = activeDesign?.fields ?? (templateId && loadedFields?.key === fieldsKey ? loadedFields.fields?.get(templateId) : undefined);
   const entryFields = certificateEntryFields(defaultFields ?? []);
   const csvHeaders = isSingle ? ["recipient_name", ...entryFields.map(({ key }) => key)] : spreadsheet?.headers ?? [];
-  const additionalPublicFields = csvHeaders.filter((header) => header !== nameColumn && header !== emailColumn
+  const additionalPublicFields = csvHeaders.filter((header) => header !== nameColumn && header !== emailColumn && header !== phoneColumn
     && header !== designColumn && !["name", "recipientname", "email", "recipientemail", "mail"].includes(normalize(header)));
   const verificationFields = publicFields[entryMode].filter((header) => additionalPublicFields.includes(header));
   const designMappings = neededIds.flatMap((id) => {
@@ -223,7 +225,7 @@ const GenerateCertificates = () => {
   const previewDesign = designMappings.find(({ id }) => id === reviewDesignId) ?? designMappings[0];
   const group = previewDesign ? groups.get(previewDesign.id) : undefined;
   const summary = group && previewDesign
-    ? mapCertificateRecipient(group.sample, nameColumn, emailColumn, previewDesign.mapping, previewDesign.publicMapping) : null;
+    ? mapCertificateRecipient(group.sample, nameColumn, emailColumn, previewDesign.mapping, previewDesign.publicMapping, phoneColumn) : null;
   const showSampleQr = previewDesign?.template.show_qr_code !== false;
   useEffect(() => {
     if (step !== "configure" || !showSampleQr || sampleQr) return;
@@ -254,6 +256,8 @@ const GenerateCertificates = () => {
       ["name", "recipientname", "fullname", "studentname", "childname", "childsfullname"].includes(normalize(header)),
     ) ?? "");
     setMappedEmailColumn(headers.find((header) => ["email", "recipientemail", "mail"].includes(normalize(header))) ?? "");
+    setMappedPhoneColumn(!certificateWhatsAppEnabled ? "" : headers.find((header) =>
+      ["whatsapp", "whatsappnumber", "phone", "phonenumber", "mobile", "mobilenumber"].includes(normalize(header))) ?? "");
     setMappedDesignColumn("");
     setDesignAssignments(new Map());
     setReviewDesignId("");
@@ -301,7 +305,7 @@ const GenerateCertificates = () => {
         const templateId = id ? templateIds.get(id) : undefined;
         if (!design || !templateId) throw new Error(`Missing design for data row ${index + 1}.`);
         return {
-          ...mapCertificateRecipient(row, nameColumn, emailColumn, design.mapping, design.publicMapping),
+          ...mapCertificateRecipient(row, nameColumn, emailColumn, design.mapping, design.publicMapping, phoneColumn),
           templateId,
         };
       });
@@ -321,11 +325,11 @@ const GenerateCertificates = () => {
         const { error } = await supabase.from("organizations").update({ name: issuerName }).eq("id", orgId);
         if (!error) setWorkspaceUnnamed(false);
       }
-      const { data: remaining } = await supabase.rpc("certificate_credit_balance", { _organization_id: orgId });
-      setCreditBalance(remaining);
+      await usage.refetch();
     } catch (error) {
-      const { data: remaining } = await supabase.rpc("certificate_credit_balance", { _organization_id: orgId });
-      if (remaining !== null) setCreditBalance(remaining);
+      // The name on the certificate can put the free allowance on hold for a check, so ask with that name.
+      await loadCertificateUsage(orgId, issuerName).catch(() => null);
+      await usage.refetch();
       const description = errorMessage(error, "Try again or choose another template.");
       setIssueError(description);
       toast({ title: "Could not issue these certificates", description, variant: "destructive" });
@@ -342,15 +346,8 @@ const GenerateCertificates = () => {
   };
 
   async function refreshCredits() {
-    if (!orgId) return;
-    setRefreshingCredits(true);
-    const { data, error } = await supabase.rpc("certificate_credit_balance", { _organization_id: orgId });
-    if (error) setIssueError("Could not refresh your balance. Try again.");
-    else {
-      setCreditBalance(data);
-      setIssueError("");
-    }
-    setRefreshingCredits(false);
+    const { isError } = await usage.refetch();
+    setIssueError(isError ? "Could not refresh your balance. Try again." : "");
   }
 
   const stage = stages[step];
@@ -368,7 +365,7 @@ const GenerateCertificates = () => {
           aria-describedby={id === "name-column" && nameError ? "recipient-name-error" : undefined}
           className="h-10 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-sm">
           <option value="">{id === "design-column" ? "Use the selected design for every row" : required ? "Choose a column" : "Skip this field"}</option>
-          {csvHeaders.filter((header) => id === "design-column" ? header !== nameColumn && header !== emailColumn : header !== designColumn)
+          {csvHeaders.filter((header) => id === "design-column" ? header !== nameColumn && header !== emailColumn && header !== phoneColumn : header !== designColumn)
             .map((header) => <option value={header} key={header}>{header}</option>)}
         </select>
         {id === "name-column" && nameError && <p id="recipient-name-error" role="alert" className="text-sm text-destructive">{nameError}</p>}
@@ -380,7 +377,7 @@ const GenerateCertificates = () => {
     <div className="mx-auto max-w-[78rem] px-4 py-7 sm:px-7 sm:py-9 lg:px-9">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Create certificate</h1>
-        {creditBalance !== null && <Button variant="outline" size="sm" asChild><Link to="/billing">{creditBalance.toLocaleString("en-IN")} credits</Link></Button>}
+        {creditBalance !== null && <Button variant="outline" size="sm" asChild><Link to="/billing">{creditBalance.toLocaleString("en-IN")} left</Link></Button>}
       </header>
 
       <ol aria-label="Certificate steps" className="mb-7 grid grid-cols-4 gap-2 sm:gap-3">
@@ -407,9 +404,10 @@ const GenerateCertificates = () => {
       {!setupLoading && !setupError && step === "choose" && (
         <section aria-labelledby="choose-design" className="space-y-5 pb-16 sm:pb-0">
           <h2 id="choose-design" ref={heading} tabIndex={-1} className="text-2xl font-extrabold tracking-tight">Choose a design</h2>
+          <DesignGroupPicker group={designGroup} onGroup={setDesignGroup} />
           <fieldset className="grid gap-4 sm:grid-cols-3">
             <legend className="sr-only">Built-in designs</legend>
-            {certificateDesigns.filter((design) => !templates.some(({ id }) => id === presetIds[design.id])).map((design) => (
+            {designGroups.find(({ id }) => id === designGroup)!.designs.filter((design) => !templates.some(({ id }) => id === presetIds[design.id])).map((design) => (
               <label key={design.id} className="workspace-panel group cursor-pointer overflow-hidden has-[:checked]:border-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary has-[:focus-visible]:ring-offset-2">
                 <div className={cn("p-4 sm:p-3 xl:p-5", design.surface)}><DesignArtwork design={design} /></div>
                 <span className="flex gap-3 p-4">
@@ -480,6 +478,7 @@ const GenerateCertificates = () => {
                         <legend className="mb-3 text-lg font-bold">Match spreadsheet columns</legend>
                         {columnSelect("name-column", "Column with recipient names", nameColumn, setMappedNameColumn, true)}
                         {columnSelect("email-column", "Email column (optional)", emailColumn, setMappedEmailColumn)}
+                        {certificateWhatsAppEnabled && columnSelect("phone-column", "Mobile number column (optional)", phoneColumn, setMappedPhoneColumn)}
                         {columnSelect("design-column", "Design column (optional)", designColumn, (column) => {
                           setMappedDesignColumn(column);
                           setDesignAssignments(new Map());
@@ -582,14 +581,15 @@ const GenerateCertificates = () => {
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between gap-2"><dt>Recipients</dt><dd className="font-bold">{count.toLocaleString("en-IN")}</dd></div>
                 {designMappings.length > 1 && <div className="flex justify-between gap-2"><dt>Designs</dt><dd className="font-bold">{designMappings.length}</dd></div>}
-                <div className="flex justify-between gap-2"><dt>Credits required</dt><dd className="font-bold">{count.toLocaleString("en-IN")}</dd></div>
-                <div className="flex justify-between gap-2 text-muted-foreground"><dt>Credits available</dt><dd>{creditBalance?.toLocaleString("en-IN") ?? "—"}</dd></div>
+                <div className="flex justify-between gap-2 text-muted-foreground"><dt>Free certificates left</dt><dd>{usage.data?.free_left.toLocaleString("en-IN") ?? "—"}</dd></div>
+                <div className="flex justify-between gap-2 text-muted-foreground"><dt>Bought credits left</dt><dd>{usage.data?.paid_left.toLocaleString("en-IN") ?? "—"}</dd></div>
               </dl>
               {lowCredits && (
                 <div className="space-y-2 border-t pt-3 text-sm">
+                  {usage.data && <UsageNotice usage={usage.data} />}
                   <p role="status">Add credits to issue these certificates.</p>
                   <Button asChild variant="outline" className="w-full"><Link to="/billing" target="_blank" rel="noopener">Get more credits</Link></Button>
-                  <Button variant="ghost" className="w-full" disabled={refreshingCredits} onClick={() => void refreshCredits()}>Refresh balance</Button>
+                  <Button variant="ghost" className="w-full" disabled={usage.isFetching} onClick={() => void refreshCredits()}>Refresh balance</Button>
                 </div>
               )}
               <div className="space-y-2 border-t pt-4">
@@ -676,6 +676,9 @@ const GenerateCertificates = () => {
             {!isSingle && issuedBatchId && <BatchZipButton batchId={issuedBatchId} name={batchName || "Certificates"} total={count} label="Download ZIP" />}
             <Button variant="outline" asChild><Link to="/dashboard">Back to workspace</Link></Button>
           </div>
+          {usage.data && usagePrompt(usage.data) && <div className="mx-auto max-w-xl text-left"><UsageMeter usage={usage.data} /></div>}
+          {certificateEmailEnabled && !isSingle && emailColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchEmails batchId={issuedBatchId} canSend /></div>}
+          {certificateWhatsAppEnabled && phoneColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchWhatsApp batchId={issuedBatchId} canSend /></div>}
           {issued.isError && <p role="alert" className="text-sm text-destructive">The certificates are issued, but the list could not load.{" "}
             <Button variant="outline" size="sm" onClick={() => void issued.refetch()}>Try again</Button></p>}
           {!isSingle && issued.data && (

@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import UseCases from "@/components/landing/UseCases";
-import { DesignGallery } from "@/components/DesignGallery";
+import { DesignLibrary } from "@/components/DesignGallery";
 import HowItWorks from "@/components/landing/HowItWorks";
 import Idea from "@/components/landing/Idea";
 import { SectionMark } from "@/components/landing/SectionMark";
+import PrintDeskSection from "@/components/landing/PrintDeskSection";
 import Traceability from "@/components/landing/Traceability";
 import Verification from "@/components/landing/Verification";
 import { Pricing } from "@/components/landing/Pricing";
@@ -68,13 +69,14 @@ export default function Index() {
               <SectionMark number="01">Certificate templates</SectionMark>
               <h2 id="templates" tabIndex={-1} className="landing-title">Beautiful first. <em>Verifiable always.</em></h2>
             </div>
-            <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing, or bring your own blank template. Your identity stays yours.</p>
+            <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing, in English, Hindi or Marathi. Or bring your own blank template. Your identity stays yours.</p>
           </div>
-          <DesignGallery publicSite />
+          <DesignLibrary publicSite />
         </section>
         <HowItWorks />
         <Verification />
         <Traceability />
+        <PrintDeskSection />
         <UseCases />
         <Pricing />
         <FAQ />
@@ -82,7 +84,7 @@ export default function Index() {
           <h2 id="get-started" className="text-[clamp(3.6rem,11vw,10rem)] font-semibold leading-[.95] tracking-[-0.015em]">
             Issue <em className="block font-serif font-medium tracking-normal text-[#FFD9E1]">proof.</em>
           </h2>
-          <p className="mx-auto mt-7 max-w-[32rem] text-xl font-medium">Your template, your sheet. Your first {FREE_CERTIFICATES} certificates are free.</p>
+          <p className="mx-auto mt-7 max-w-[32rem] text-xl font-medium">Your template, your sheet. Your first {FREE_CERTIFICATES} certificates every year are free.</p>
           <Button asChild size="xl" className="mt-9 bg-white text-brand-red-deep hover:bg-brand-paper focus-visible:ring-white focus-visible:ring-offset-brand-red">
             <Link to="/login?mode=signup">Start free</Link>
           </Button>

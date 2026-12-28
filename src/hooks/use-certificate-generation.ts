@@ -7,6 +7,7 @@ interface BatchRow {
   templateId: string;
   recipientName: string;
   recipientEmail?: string;
+  recipientPhone?: string;
   recipientData: Record<string, string>;
 }
 
@@ -43,6 +44,7 @@ export const useCertificateGeneration = () => {
           template_id: row.templateId,
           recipient_name: row.recipientName,
           recipient_email: row.recipientEmail || null,
+          recipient_phone: row.recipientPhone || null,
           recipient_data: row.recipientData,
         })),
         _designs: designs.map((design) => ({

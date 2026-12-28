@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { certificateBadgeFileName, certificateShareLink, certificateShareText } from "./certificate-share-kit";
+import { certificateBadgeFileName, certificateShareText } from "./certificate-share-kit";
+import { certificateShareLink } from "./verify-link";
 
 describe("certificate share kit", () => {
   const origin = "https://verify.example.test";

@@ -11,10 +11,14 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { certificateGenerationConfig } from "@/lib/certificate-issuance";
 import { sanitizeText } from "@/lib/certificate-layout";
+import { certificateEmailEnabled, notSentReason, sendCertificateEmails } from "@/lib/certificate-email";
+import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
+import { WhatsAppCertificate } from "@/components/WhatsAppDelivery";
+import { ExtendValidity } from "@/components/ExtendValidity";
 import { errorMessage } from "@/lib/utils";
 
 export type ManagedCertificate = Pick<Tables<"certificates">,
-  "id" | "organization_id" | "template_id" | "recipient_name" | "serial_number">;
+  "id" | "organization_id" | "template_id" | "recipient_name" | "serial_number" | "recipient_email" | "recipient_phone" | "valid_until">;
 
 type LifecycleAction = "revoke" | "expire" | "reissue";
 type LifecycleEvent = {
@@ -56,6 +60,34 @@ async function loadLegacyConfig(certificate: ManagedCertificate): Promise<Json> 
     throw new Error("Could not load this certificate’s saved template. Try again.");
   }
   return certificateGenerationConfig(template.data, fields.data, issuer.data.name, issuer.data.brand_primary_color, new Date()) as unknown as Json;
+}
+
+export function EmailCertificate({ certificate, replyTo, onSent }: { certificate: { id: string; recipient_email?: string | null }; replyTo?: string; onSent: () => void }) {
+  const [email, setEmail] = useState(certificate.recipient_email ?? "");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
+  return (
+    <form className="space-y-1.5 rounded-xl border p-3" onSubmit={async (event) => {
+      event.preventDefault();
+      setBusy(true);
+      try {
+        const reason = notSentReason(await sendCertificateEmails({ certificateId: certificate.id, email, replyTo }));
+        setMessage(reason ? { text: reason, error: true } : { text: `Sending to ${email}.` });
+        if (!reason) onSent();
+      } catch (failure) {
+        setMessage({ text: errorMessage(failure, "Could not send the email."), error: true });
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <Label htmlFor="certificate-email">Email this certificate</Label>
+      <div className="flex gap-2">
+        <Input id="certificate-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="min-w-0" />
+        <Button type="submit" variant="outline" disabled={busy}>{busy ? "Sending…" : "Send"}</Button>
+      </div>
+      {message && <p role={message.error ? "alert" : "status"} className={`text-sm ${message.error ? "text-destructive" : "text-muted-foreground"}`}>{message.text}</p>}
+    </form>
+  );
 }
 
 export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: {
@@ -152,6 +184,11 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
             {preparing && <span className="ml-2">Replacement is being prepared.</span>}
           </p>
         )}
+        {status === "active" && !action && (
+          <ExtendValidity kind="certificate" id={certificate.id} quantity={1} until={certificate.valid_until} onExtended={onChanged} />
+        )}
+        {status === "active" && !action && certificateEmailEnabled && Date.parse(certificate.valid_until) > Date.now() && <EmailCertificate certificate={certificate} replyTo={user?.email} onSent={onChanged} />}
+        {status === "active" && !action && certificateWhatsAppEnabled && Date.parse(certificate.valid_until) > Date.now() && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
         {status && !action && (
           <div className="flex flex-wrap gap-2">
             {status === "active" && (["revoke", "expire"] as const).map((next) => (

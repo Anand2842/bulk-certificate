@@ -11,7 +11,15 @@ const faqs = [
   },
   {
     question: "How long does the QR code stay valid?",
-    answer: "Every Qertiva QR code stays verifiable for at least one year from issue.",
+    answer: "Every Qertiva QR code stays verifiable for at least one year from issue. You can extend it, a year at a time.",
+  },
+  {
+    question: "What happens to my certificates after the first year?",
+    answer: "Nothing is deleted. The PDF still opens and the QR code still finds the record. If you have not extended the certificate, the scan says it was issued by you and its validity has ended. Your workspace lists batches that end within 60 days. You can extend one certificate or a whole batch by a year for one credit per certificate, before or after the end date.",
+  },
+  {
+    question: "Can Qertiva handle printed certificates?",
+    answer: "Yes. Print Desk turns your artwork and name list into files for a printing press, with a QR code on every sheet. The organiser approves sample pages through a private link first, and you can reprint a single sheet with the same code. You or your printer do the printing.",
   },
   {
     question: "How many certificates can I issue at once?",
@@ -19,7 +27,7 @@ const faqs = [
   },
   {
     question: "What comes with a free account?",
-    answer: `You start with ${FREE_CERTIFICATES} certificate credits. Use a credit to issue a personalised PDF with QR verification. You can buy more credits when you need them.`,
+    answer: `${FREE_CERTIFICATES} certificates every year for your organisation, each with its QR code and verification page. The year starts with your first certificate. Buy credits when you need more.`,
   },
   {
     question: "Can we use our own certificate design?",
@@ -44,6 +52,10 @@ const faqs = [
   {
     question: "What happens if a certificate is revoked?",
     answer: "The original QR code still opens the record. The verification page marks the certificate as revoked, so someone checking an earlier PDF can see its current status.",
+  },
+  {
+    question: "Can recipients add a certificate to LinkedIn?",
+    answer: "Yes. The verification page has buttons to share the certificate on LinkedIn, and the details to copy into the certifications section of a profile.",
   },
   {
     question: "How do I pronounce Qertiva?",

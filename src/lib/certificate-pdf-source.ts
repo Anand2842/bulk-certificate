@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { certificateFileName, getCertificatePdf, saveCertificateFile } from "./certificate-download";
 import type { CertificateRenderer, GenerationConfig } from "./certificate-generator";
+import { verifyOrigin } from "./verify-link";
 
 export type CertificateRecord = Pick<Tables<"certificates">,
   "batch_id" | "template_id" | "serial_number" | "recipient_name" | "recipient_data" | "verification_token" | "pdf_url">;
@@ -12,9 +13,6 @@ export const certificateRecordColumns =
 export const CERTIFICATES_PER_ZIP = 500;
 // Large uploaded artwork is copied into every PDF. Save early instead of filling the device's memory.
 const MAX_ZIP_BYTES = 200 * 1024 * 1024;
-
-/** QR codes point at the live site, even when a certificate is drawn from a preview or local copy. */
-export const verifyOrigin = () => import.meta.env.VITE_SITE_URL ? new URL(import.meta.env.VITE_SITE_URL).origin : window.location.origin;
 
 async function loadRenderer(batchId: string, templateId: string): Promise<CertificateRenderer> {
   const [{ prepareCertificateRenderer }, { data, error }] = await Promise.all([

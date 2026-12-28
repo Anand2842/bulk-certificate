@@ -129,26 +129,69 @@ Set `VITE_SITE_URL` to the live address. QR codes point there. On Vercel it defa
 
 ### Going live with Qertiva
 
-The three `20261227*` migrations and the matching frontend must go live together. Once the migrations are applied, the previous frontend can no longer issue certificates.
+This was done on 28 December 2026. Use the same steps for later releases. Migrations, Edge Functions and the matching frontend go live together.
 
 1. Back up the database.
 2. Finish queued work: no `certificate_batches` row should be `pending` or `processing`.
-3. Preview with `supabase db push --dry-run`. Every migration up to `20261227120000` was applied to the live database by 28 December 2026, so only newer files should be listed. If an older file is listed, stop and check the migration history first.
-4. Build the frontend with `VITE_SITE_URL` set to the live address, and have it ready to publish.
-5. Apply the migrations, then publish the frontend straight away.
-6. Issue one certificate, scan its QR code on a phone, reissue it, and check that the first one shows as replaced.
-7. Check the sender name and wording of the sign-up and password-reset emails in Supabase Auth, and the business name in Razorpay.
-8. Stop the certificate worker. Keep the Print Desk worker.
+3. Preview with `supabase db push --dry-run`. Every migration up to `20261228130000` was applied to the live database by 28 December 2026, so only newer files should be listed. If an older file is listed, stop and check the migration history first.
+4. Deploy the Edge Functions and set their secrets (see Checkout and Emailing certificates).
+5. Build the frontend with `VITE_SITE_URL` set to the live address, and have it ready to publish.
+6. Apply the migrations, then publish the frontend straight away.
+7. Check that the site address and the **Before User Created** hook (`check_new_user`) in Supabase Auth match `supabase/config.toml`. The hook blocks throwaway email addresses. When the domain changes, change the site address too.
+8. Add the first support person (see Support).
+9. Issue one certificate, scan its QR code on a phone, reissue it, and check that the first one shows as replaced.
+10. Check the sender name and wording of the sign-up and password-reset emails in Supabase Auth, and the business name in Razorpay.
+11. Stop the certificate worker. Keep the Print Desk worker.
 
 ### Checkout
 
-Deploy the `certificate-checkout` and `razorpay-webhook` Supabase Edge Functions. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` as Edge Function secrets. Configure Razorpay automatic capture and send the `payment.captured` event to `/functions/v1/razorpay-webhook` on the new project. Verify checkout in Razorpay test mode before switching to live credentials.
+Deploy the `certificate-checkout`, `certificate-refund` and `razorpay-webhook` Supabase Edge Functions. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` as Edge Function secrets. Configure Razorpay automatic capture and send the `payment.captured`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed` and `refund.failed` events to `/functions/v1/razorpay-webhook` on the new project. Verify checkout in Razorpay test mode before switching to live credentials.
 
 If checkout closes before the result appears, **Check payment** on the credits screen can recover recent captured payments. Test order creation, confirmation, webhooks, and recovery locally with `deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/checkout-recovery.test.mjs`.
 
-New accounts receive 25 free certificates. Self-serve orders offer Starter (100), Growth (500), and Institute (2,000) packs. Launch prices end at midnight IST on 19 February 2027, in both `src/lib/pricing.ts` and `quote_certificate_credits()`. Prices exclude GST, and checkout does not add it. Orders of 10,000 or more use the enterprise contact on the pricing page.
+Support staff refund unused credits from the support screen. The credits are taken back first and returned if Razorpay refuses the refund. Each payment has a receipt at `/receipt/:id`. It is not a GST invoice.
+
+Self-serve orders offer Starter (100), Growth (500), and Institute (2,000) packs. Launch prices end at midnight IST on 19 February 2027, in both `src/lib/pricing.ts` and `quote_certificate_credits()`. No GST is charged or shown. Orders of 10,000 or more use the enterprise contact on the pricing page.
 
 Publish approved coupon codes by adding rows to `public.certificate_coupons` with the code, percentage discount, optional end date, `enabled=true` and `is_public=true`. The pricing page shows active public codes. Checkout applies the discount on the server.
+
+### Free certificates
+
+Each organisation gets 100 free certificates a year. The year starts with its first certificate. The allowance belongs to the email domain, or to one mailbox on public providers such as Gmail, so a second account at the same domain shares it. Free certificates are used before bought credits, in the same transaction that issues the certificates.
+
+If two accounts use the same issuer name, the newer one can issue 25 until support clears it. Support can also switch on a phone check for free certificates. It is off by default and needs phone sign-in set up in Supabase Auth.
+
+### Validity
+
+A certificate can be verified for a year from issue. After that the record stays, and a scan says the validity has ended. The issuer can extend a certificate, a batch or a print order by a year for one credit per certificate, from 60 days before the end.
+
+### Emailing certificates
+
+Emails are off until a sender is ready. To turn them on:
+
+1. Verify a sending domain with Resend and set `RESEND_API_KEY`, `EMAIL_FROM` (such as `certificates@example.com`) and `SITE_URL` as Edge Function secrets.
+2. Deploy `certificate-email` and `email-webhook`. Add a Resend webhook for sent, delivered, delayed, bounced, complained, failed and suppressed events to `/functions/v1/email-webhook`, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
+3. Build the frontend with `VITE_CERTIFICATE_EMAIL_ENABLED=true`.
+
+Each recipient gets a private link to their certificate. An address that bounces permanently, or whose owner marks an email as spam, is not emailed again.
+
+WhatsApp delivery is built and switched off. `docs/whatsapp-delivery.md` lists what it needs. Test it locally with `DENO_NO_PACKAGE_JSON=1 deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/whatsapp.test.mjs`.
+
+### Support
+
+`/support` finds organisations, payments and certificates, changes allowances, refunds credits, revokes and reissues certificates, and shows the sign-up to payment numbers. Every change needs a reason and is recorded. Staff never sign in as a customer. `docs/support-guide.md` covers the ten most likely requests. Add someone with SQL:
+
+```sql
+INSERT INTO public.support_staff (user_id, role) SELECT id, 'admin' FROM auth.users WHERE email = 'person@example.com';
+```
+
+### Design library
+
+`src/lib/sector-designs.json` describes the 30 sector designs. `node scripts/render-sector-designs.mjs` draws artwork that is missing, using Google Chrome. Give a changed design a new id, because issued certificates keep using the old file.
+
+### Database and function tests
+
+`supabase/tests/database/run.sh` runs the migrations and SQL tests on a local Postgres. `deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/*.test.mjs` tests the Edge Functions.
 
 ## 📁 Project Structure
 

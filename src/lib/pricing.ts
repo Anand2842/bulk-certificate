@@ -1,4 +1,5 @@
-export const FREE_CERTIFICATES = 25;
+/** Free certificates per organisation per year. free_allowance_state() in the database decides what is really given. */
+export const FREE_CERTIFICATES = 100;
 export const ENTERPRISE_EMAIL = "aanand.ak15@gmail.com";
 
 /** Launch month runs from 19 January 2027. quote_certificate_credits() in the database switches at the same moment. */

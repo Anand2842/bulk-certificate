@@ -1,13 +1,15 @@
 ﻿import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LinkedInShare } from "@/components/LinkedInShare";
 import { PublicLayout } from "@/components/PublicLayout";
 import { ArrowUpRight, ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 import { brandTextOn, isBrandColor, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 
 interface CertificateResult {
@@ -17,6 +19,7 @@ interface CertificateResult {
   recipient_data: Record<string, string>;
   status: string;
   issued_at: string;
+  valid_until: string;
   organization_id: string;
 }
 
@@ -29,7 +32,11 @@ interface OrgBranding {
 type DigitalVerification = Database["public"]["Functions"]["get_certificate_verification_page"]["Returns"][number];
 
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-const lifecycleRefreshMs = 5_000;
+const lifecycleRefreshMs = 30_000;
+const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
+const logScan = (token: string) => {
+  void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
+};
 
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
@@ -61,16 +68,16 @@ const Verify = () => {
     setLiveToken(null);
 
     if (/^print-/i.test(token)) {
+      const printToken = /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase();
       try {
-        const { data, error } = await supabase.rpc("verify_print_certificate", {
-          _token: /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase(),
-        });
+        const { data, error } = await supabase.rpc("verify_print_certificate", { _token: printToken });
         if (error) throw error;
         if (request !== lookup.current) return;
         const result = data as unknown as (CertificateResult & { branding: OrgBranding }) | null;
         setCertificate(result);
         setBranding(result?.branding ?? null);
         setStatus(result ? "found" : "not-found");
+        logScan(printToken);
       } catch {
         if (request !== lookup.current) return;
         setCertificate(null);
@@ -85,9 +92,7 @@ const Verify = () => {
       if (request !== lookup.current) return;
       const result = data?.[0];
       showDigitalResult(result, token);
-      if (result?.status === "active") {
-        void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
-      }
+      logScan(token);
     } catch {
       // A cached active result could outlive a revoke, expiry, or reissue.
       if (request !== lookup.current) return;
@@ -233,6 +238,15 @@ const Verify = () => {
           {status === "found" && certificate && isActive && (
             <div className="space-y-4">
               <VerifiedCard certificate={certificate} displayName={displayName} visibleFields={visibleFields} />
+              <details className="rounded-xl border p-4">
+                <summary className="cursor-pointer text-sm font-bold">Is this your certificate? Add it to LinkedIn</summary>
+                <div className="pt-3">
+                  <LinkedInShare certificate={{
+                    title: recipientData?.certificate_title, issuer: displayName, issuedAt: certificate.issued_at,
+                    code: certificate.serial_number, link: certificateShareLink(verifyOrigin(), liveToken ?? certificate.serial_number),
+                  }} />
+                </div>
+              </details>
               {issuerProfile && (issuerProfile.verification_description || cta) && (
                 <section aria-label={displayName} className="space-y-3 rounded-xl border border-l-4 p-4"
                   style={primary ? { borderLeftColor: primary } : undefined}>
@@ -271,6 +285,9 @@ const Verify = () => {
           {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify(query.trim())} />}
 
         </div>
+        {status === "found" && (
+          <p className="text-center text-xs text-muted-foreground">Verified by <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
+        )}
       </div>
     </PublicLayout>
   );
@@ -307,12 +324,9 @@ const VerifiedCard = ({
       <Row label="Issued by" value={displayName} />
       <Row
         label="Issued on"
-        value={new Date(certificate.issued_at).toLocaleDateString("en-GB", {
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-        })}
+        value={longDate(certificate.issued_at)}
       />
+      <Row label="Verifiable until" value={longDate(certificate.valid_until)} />
       <Row label="Code number" value={certificate.serial_number} />
       {visibleFields.map(([key, val]) => (
         <Row
@@ -344,6 +358,7 @@ const RevokedCard = ({ certificate, displayName }: { certificate: CertificateRes
     <div className="space-y-0 text-sm">
       {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
+      <Row label="Issued on" value={longDate(certificate.issued_at)} />
       <Row label="Code number" value={certificate.serial_number} />
       <div className="flex justify-between py-2.5">
         <span className="text-muted-foreground">Status</span>
@@ -363,14 +378,16 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
         <Clock className="h-8 w-8 text-warning" />
       </div>
       <h3 className="font-heading text-2xl font-bold text-warning">
-        {certificate.status === "expired" ? "Validity ended" : `Certificate ${certificate.status}`}
+        {certificate.status === "expired" || certificate.status === "ended" ? "Validity ended" : `Certificate ${certificate.status}`}
       </h3>
     </div>
     <div className="space-y-0 text-sm">
       {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
+      <Row label="Issued on" value={longDate(certificate.issued_at)} />
       <Row label="Code number" value={certificate.serial_number} />
       {certificate.status === "reissued" && <p className="pt-3 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
+      {certificate.status === "ended" && <p className="pt-3 text-muted-foreground">{displayName} issued this certificate. Its verification period ended on {longDate(certificate.valid_until)}. Ask {displayName} to extend it.</p>}
       {certificate.status === "expired" && <p className="pt-3 text-muted-foreground">This certificate was genuine. Its verification period has ended. The record remains with the issuer.</p>}
     </div>
   </div>
