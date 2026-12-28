@@ -30,7 +30,7 @@ Settle the final web address first. It is part of the approved template, so chan
    - Body: `Hello {{1}}, {{2}} has issued you a certificate. Its code is {{3}}. Open it to download or share it. Reply STOP to get no more messages.`
    - Button: visit website, dynamic, `https://YOUR-ADDRESS/c/{{1}}`
 2. Set the Edge Function secrets `WHATSAPP_ACCESS_TOKEN` (a permanent system-user token), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE` (`certificate_ready`), `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` (any long random text).
-3. Apply `20261228140000_certificate_whatsapp.sql`. Deploy `certificate-whatsapp` and `whatsapp-webhook`.
+3. The database update `20261228140000_certificate_whatsapp.sql` is already live (28 December 2026). Deploy `certificate-whatsapp` and `whatsapp-webhook`.
 4. In Meta, add the webhook `/functions/v1/whatsapp-webhook` with the same verify token and subscribe it to `messages`.
 5. Send one certificate to your own phone with the function before showing it to anyone. Check that Delivered and Read appear, then reply STOP and check that a second send is refused. If Meta rejects `biz_opaque_callback_data`, check its place in the request: Meta's guide does not show it.
 6. Build the frontend with `VITE_CERTIFICATE_WHATSAPP_ENABLED=true`.

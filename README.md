@@ -133,7 +133,7 @@ This was done on 28 December 2026. Use the same steps for later releases. Migrat
 
 1. Back up the database.
 2. Finish queued work: no `certificate_batches` row should be `pending` or `processing`.
-3. Preview with `supabase db push --dry-run`. Every migration up to `20261228130000` was applied to the live database by 28 December 2026, so only newer files should be listed. If an older file is listed, stop and check the migration history first.
+3. Preview with `supabase db push --dry-run`. Every migration up to `20261228140000` was applied to the live database by 28 December 2026, so only newer files should be listed. If an older file is listed, stop and check the migration history first.
 4. Deploy the Edge Functions and set their secrets (see Checkout and Emailing certificates).
 5. Build the frontend with `VITE_SITE_URL` set to the live address, and have it ready to publish.
 6. Apply the migrations, then publish the frontend straight away.
