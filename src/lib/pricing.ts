@@ -1,8 +1,11 @@
+import { SUPPORT_EMAIL } from "./business";
+
 /** Free certificates per organisation per year. free_allowance_state() in the database decides what is really given. */
-export const FREE_CERTIFICATES = 250;
-export const ENTERPRISE_EMAIL = import.meta.env.VITE_SUPPORT_EMAIL || "aanand.ak15@gmail.com";
+export const FREE_CERTIFICATES = 100;
+export const ENTERPRISE_EMAIL = SUPPORT_EMAIL;
 /** Digits only, with the country code. Every WhatsApp link stays hidden until this is set. */
 export const SUPPORT_WHATSAPP: string = import.meta.env.VITE_SUPPORT_WHATSAPP || "";
+export const GST_NOTE = "No GST charged. The price shown is the total payable. You get a payment receipt, not a GST tax invoice.";
 
 /** Launch month runs from 19 January 2027. quote_certificate_credits() in the database switches at the same moment. */
 const launchOfferEnds = Date.parse("2027-02-19T00:00:00+05:30");

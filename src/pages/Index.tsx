@@ -26,7 +26,7 @@ const jsonLd = {
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   slogan: "Certificates that prove themselves.",
-  description: "Everything around the certificate: certificate templates, bulk QR generation from a CSV or Excel sheet, and traceability. Every certificate carries a unique QR code and code number, verifiable for at least one year.",
+  description: "Everything around the certificate: certificate templates, bulk QR generation from a CSV or Excel sheet, and traceability. Every certificate carries a unique QR code and code number, verifiable for the lifetime of the certificate.",
   offers: { "@type": "Offer", price: "0", priceCurrency: "INR" },
 };
 

@@ -24,12 +24,12 @@ BEGIN
 
   PERFORM public.support_adjust(org, 'free', 50, 'Workshop goodwill', press);
   PERFORM public.support_adjust(org, 'free', 50, 'Workshop goodwill', press);
-  PERFORM t.is(public.available_certificates(a), 295, 'one press counts once');
+  PERFORM t.is(public.available_certificates(a), 145, 'one press counts once');
   PERFORM public.support_adjust(org, 'paid', 10, 'Goodwill credits', gen_random_uuid());
   PERFORM t.fails(format('SELECT public.support_adjust(%L, ''paid'', -11, ''Too much'', gen_random_uuid())', org), 'PT409');
   PERFORM t.fails(format('SELECT public.support_adjust(%L, ''paid'', 1, '''', gen_random_uuid())', org), '23514');
   UPDATE public.free_allowances SET started_at = now() - interval '13 months' WHERE allowance_key = 'domain:client.in';
-  PERFORM t.is(public.available_certificates(a), 260, 'extra free certificates end with the year');
+  PERFORM t.is(public.available_certificates(a), 110, 'extra free certificates end with the year');
 
   PERFORM public.support_manage_certificate(cert.id, 'reissue', 'Name spelt wrong', gen_random_uuid(), 'Correct Name');
   PERFORM t.is((SELECT status FROM public.certificates WHERE id = cert.id), 'reissued', 'reissued for the customer');

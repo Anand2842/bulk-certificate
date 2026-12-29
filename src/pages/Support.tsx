@@ -28,7 +28,7 @@ type OrganisationView = {
 };
 type CertificateView = {
   kind: "certificate" | "print"; id: string; organization_id: string; serial_number: string; verification_token: string;
-  recipient_name: string; recipient_email?: string | null; status: string; issued_at: string; valid_until: string; scans: number;
+  recipient_name: string; recipient_email?: string | null; status: string; issued_at: string; scans: number;
   emails: { id: string; email: string; status: string; detail: string | null; created_at: string }[];
   history: { id: string; action: string; reason: string; occurred_at: string; replacement: string | null }[];
 };
@@ -264,11 +264,10 @@ function CertificatePanel({ code, onOrganisation }: { code: string; onOrganisati
   if (certificate.isError) return <Problem error={certificate.error} />;
   if (!certificate.data) return <Panel title="Not found"><p className="text-sm">No certificate has the code {code}.</p></Panel>;
   const view = certificate.data;
-  const ended = view.status === "active" && Date.parse(view.valid_until) <= Date.now();
   return (
     <>
       <Panel title={view.recipient_name || view.serial_number}>
-        <Facts items={[["Code", view.serial_number], ["Status", ended ? "Validity ended" : view.status], ["Issued", when(view.issued_at)], ["Verifiable until", when(view.valid_until)], ["Scans", number(view.scans)], ["Email", view.recipient_email ?? "—"]]} />
+        <Facts items={[["Code", view.serial_number], ["Status", view.status], ["Issued", when(view.issued_at)], ["Scans", number(view.scans)], ["Email", view.recipient_email ?? "—"]]} />
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => onOrganisation(view.organization_id)}>Open organisation</Button>
           <Button variant="outline" size="sm" asChild><a href={`/verify/${view.verification_token}`} target="_blank" rel="noopener noreferrer">Open verification page</a></Button>
@@ -290,8 +289,8 @@ function CertificatePanel({ code, onOrganisation }: { code: string; onOrganisati
               return "Revoked.";
             }} />
           )}
-          {view.status === "active" && !ended && certificateEmailEnabled && <EmailCertificate certificate={view} onSent={() => void certificate.refetch()} />}
-          {view.status === "active" && !ended && certificateWhatsAppEnabled && whatsApp.data && <WhatsAppCertificate certificate={{ id: view.id, recipient_phone: whatsApp.data[0]?.phone }} onSent={() => void whatsApp.refetch()} />}
+          {view.status === "active" && certificateEmailEnabled && <EmailCertificate certificate={view} onSent={() => void certificate.refetch()} />}
+          {view.status === "active" && certificateWhatsAppEnabled && whatsApp.data && <WhatsAppCertificate certificate={{ id: view.id, recipient_phone: whatsApp.data[0]?.phone }} onSent={() => void whatsApp.refetch()} />}
         </Panel>
       ) : <Panel title="Change this certificate"><p className="text-sm text-muted-foreground">Printed certificates are changed by the customer in Print Desk.</p></Panel>}
       <Panel title="Emails"><List empty="No emails sent.">{view.emails.map((email) => <li key={email.id} className="break-words py-2">{emailStatusLabel[email.status]} · {email.email} · {when(email.created_at)}{email.detail && ` · ${email.detail}`}</li>)}</List></Panel>

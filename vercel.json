@@ -2,6 +2,17 @@
   "framework": "vite",
   "installCommand": "npm ci",
   "trailingSlash": false,
+  "redirects": [
+    { "source": "/signin", "destination": "/login", "permanent": false },
+    { "source": "/signup", "destination": "/login?mode=signup", "permanent": false },
+    {
+      "source": "/templates",
+      "has": [{ "type": "query", "key": "template", "value": "(?<design>.+)" }],
+      "destination": "/login?mode=signup&design=:design",
+      "permanent": false
+    },
+    { "source": "/templates", "destination": "/certificate-templates", "permanent": false }
+  ],
   "rewrites": [
     {
       "source": "/((?!assets/|designs/|fonts/|samples/).*)",

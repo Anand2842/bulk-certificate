@@ -5,7 +5,6 @@ export interface QueuedEmail {
   recipient_name: string;
   recipient_token: string;
   code: string;
-  valid_until: string;
   org_name: string;
   org_logo_url: string | null;
   color: string | null;
@@ -22,7 +21,6 @@ export function certificateMessage(item: QueuedEmail, from: string, site: string
   // White text needs a dark enough button.
   const [red, green, blue] = [1, 3, 5].map((at) => Number.parseInt(color.slice(at, at + 2), 16));
   const button = 0.299 * red + 0.587 * green + 0.114 * blue > 150 ? "#111111" : color;
-  const date = new Date(item.valid_until).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
   const logo = /^https:\/\//.test(item.org_logo_url ?? "")
     ? `<img src="${escapeHtml(item.org_logo_url!)}" alt="${escapeHtml(issuer)}" height="48" style="display:block;max-width:200px;height:48px;width:auto;margin:0 0 24px">` : "";
   const name = escapeHtml(oneLine(item.recipient_name));
@@ -38,12 +36,12 @@ export function certificateMessage(item: QueuedEmail, from: string, site: string
 ${logo}<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">Your certificate is ready</h1>
 <p style="margin:0 0 24px;font-size:16px;line-height:1.5">Hello ${name}, ${escapeHtml(issuer)} has issued you a certificate. Open it to download the PDF or share it.</p>
 <a href="${link}" style="display:inline-block;background:${button};color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 24px;border-radius:8px">Open certificate</a>
-<p style="margin:24px 0 0;font-size:14px;line-height:1.5;color:#555555">Certificate code ${escapeHtml(item.code)}. It can be verified until ${date}.</p>
+<p style="margin:24px 0 0;font-size:14px;line-height:1.5;color:#555555">Certificate code ${escapeHtml(item.code)}. Anyone can use it to verify the certificate.</p>
 <p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:#555555">This link is private to you. To let someone check the certificate, share its verification page.</p>
 </td></tr></table>
 <p style="margin:16px 0 0;font-size:12px;color:#666666">Sent by Qertiva for ${escapeHtml(issuer)}. If this was not meant for you, ignore this email.</p>
 </td></tr></table></body></html>`,
-    text: `Hello ${oneLine(item.recipient_name)},\n\n${issuer} has issued you a certificate. Open it to download the PDF or share it:\n${link}\n\nCertificate code ${item.code}. It can be verified until ${date}.\nThis link is private to you.\n\nSent by Qertiva for ${issuer}. If this was not meant for you, ignore this email.`,
+    text: `Hello ${oneLine(item.recipient_name)},\n\n${issuer} has issued you a certificate. Open it to download the PDF or share it:\n${link}\n\nCertificate code ${item.code}. Anyone can use it to verify the certificate.\nThis link is private to you.\n\nSent by Qertiva for ${issuer}. If this was not meant for you, ignore this email.`,
     tags: [{ name: "certificate_email", value: item.id }],
   };
 }

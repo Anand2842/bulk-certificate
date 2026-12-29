@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { certificateDesigns } from "@/lib/certificate-designs";
 import { pages, renderPage } from "./entry";
 
+const legal = pages.filter(({ path }) => ["/terms", "/privacy", "/refunds", "/about", "/contact"].includes(path));
 const published = pages.filter(({ draft }) => !draft);
 const html = new Map(published.map((page) => [page.path, renderPage(page)]));
 
@@ -29,6 +30,11 @@ describe("public pages", () => {
         if (design) expect(certificateDesigns.some(({ id }) => id === design), `${path} uses ${design}`).toBe(true);
       }
     }
+  });
+
+  it("holds the policies, About and Contact back until they are approved", () => {
+    for (const page of legal) expect(page.draft, page.path).toBe(true); // None in a fresh clone: Git ignores them.
+    expect(html.get("/help")).not.toContain('href="/terms"');
   });
 
   it("ends every certificate page in the generator", () => {

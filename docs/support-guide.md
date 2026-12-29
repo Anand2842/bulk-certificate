@@ -14,9 +14,9 @@ Lines marked *later* need Razorpay or an email sender first.
 | [ ] | "The name is spelt wrong." | Find the certificate code. Correct the name beside **Reissue** and press it. It uses one of the customer's certificates. The old code then says it was replaced. |
 | [ ] | "This certificate should not exist." | Find the code and press **Revoke**. This cannot be undone. The verification page says revoked. |
 | [ ] | "Is this certificate real?" | Find the code and press **Open verification page**. If nothing is found, we did not issue it. |
-| [ ] | "The scan says the validity has ended." | Check **Verifiable until** on the certificate. The issuer can extend it for a year from their own dashboard, for one credit. |
+| [ ] | "The scan says the validity has ended." | The issuer marked it as expired. **History** shows when and why. If that was a mistake, reissue it. |
 | [ ] *later* | "I paid but got no credits." | Search the payment ID. If it says **Not paid**, ask them to press **Check payment** on their credits page. If money left their bank and it still says not paid, look the payment up in Razorpay. |
-| [ ] *later* | "I want a refund." | Search the payment ID. Enter how many unused credits to refund and press **Refund**. The credits come back out of the account first. If it stays pending, press **Check refund** later. |
+| [ ] *later* | "I want a refund." | Refunds are for unused credits, within 7 days of buying. The screen does not check the date, so check it yourself. Search the payment ID. Enter how many unused credits to refund and press **Refund**. The credits come back out of the account first. If it stays pending, press **Check refund** later. |
 | [ ] *later* | "The recipient never got the email." | Find the code. **Emails** shows what happened. If it bounced, correct the address under **Email this certificate** and send again. |
 
 To practise without touching a customer, make a second account of your own and use certificates from that. A test reissue uses one of its free certificates.

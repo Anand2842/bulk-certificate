@@ -302,7 +302,7 @@ export type Database = {
           status: string
           template_id: string
           updated_at: string
-          valid_until: string
+          valid_until: string | null
           verification_fields: string[] | null
           verification_token: string
         }
@@ -324,7 +324,7 @@ export type Database = {
           status?: string
           template_id: string
           updated_at?: string
-          valid_until?: string
+          valid_until?: string | null
           verification_fields?: string[] | null
           verification_token?: string
         }
@@ -346,7 +346,7 @@ export type Database = {
           status?: string
           template_id?: string
           updated_at?: string
-          valid_until?: string
+          valid_until?: string | null
           verification_fields?: string[] | null
           verification_token?: string
         }
@@ -661,14 +661,6 @@ export type Database = {
         Args: { _token: string; _event: string }
         Returns: undefined
       }
-      extend_validity: {
-        Args: { _kind: string; _id: string }
-        Returns: number
-      }
-      list_ending_validity: {
-        Args: { _organization_id: string }
-        Returns: { kind: string; id: string; name: string; quantity: number; first_end: string }[]
-      }
       get_engagement: {
         Args: { _kind: string; _id: string }
         Returns: Json
@@ -751,7 +743,7 @@ export type Database = {
           verification_cta_url: string | null
           verification_description: string | null
           verification_fields: string[]
-          valid_until: string
+          valid_until: string | null
         }[]
       }
       certificate_credit_balance: {
@@ -895,7 +887,7 @@ export type Database = {
           recipient_name: string
           serial_number: string
           status: string
-          valid_until: string
+          valid_until: string | null
         }[]
       }
     }

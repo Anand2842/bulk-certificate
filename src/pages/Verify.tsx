@@ -19,7 +19,6 @@ interface CertificateResult {
   recipient_data: Record<string, string>;
   status: string;
   issued_at: string;
-  valid_until: string;
   organization_id: string;
 }
 
@@ -326,7 +325,6 @@ const VerifiedCard = ({
         label="Issued on"
         value={longDate(certificate.issued_at)}
       />
-      <Row label="Verifiable until" value={longDate(certificate.valid_until)} />
       <Row label="Code number" value={certificate.serial_number} />
       {visibleFields.map(([key, val]) => (
         <Row
@@ -387,8 +385,7 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
       <Row label="Issued on" value={longDate(certificate.issued_at)} />
       <Row label="Code number" value={certificate.serial_number} />
       {certificate.status === "reissued" && <p className="pt-3 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
-      {certificate.status === "ended" && <p className="pt-3 text-muted-foreground">{displayName} issued this certificate. Its verification period ended on {longDate(certificate.valid_until)}. Ask {displayName} to extend it.</p>}
-      {certificate.status === "expired" && <p className="pt-3 text-muted-foreground">This certificate was genuine. Its verification period has ended. The record remains with the issuer.</p>}
+      {(certificate.status === "expired" || certificate.status === "ended") && <p className="pt-3 text-muted-foreground">This certificate was genuine. Its validity has ended. The record remains with the issuer.</p>}
     </div>
   </div>
 );

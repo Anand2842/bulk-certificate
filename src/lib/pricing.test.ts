@@ -6,7 +6,7 @@ const offerEnded = Date.parse("2027-02-19T00:00:00+05:30");
 
 describe("certificate credits", () => {
   it("includes a hundred free certificates a year", () => {
-    expect(FREE_CERTIFICATES).toBe(250);
+    expect(FREE_CERTIFICATES).toBe(100);
   });
 
   it.each([

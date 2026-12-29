@@ -11,6 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Separator } from "@/components/ui/separator";
 import { PublicLayout } from "@/components/PublicLayout";
 import { certificateDesigns } from "@/lib/certificate-designs";
+import { POLICIES_APPROVED } from "@/lib/business";
 
 /** The campaign index.html saved on the first visit, if there was one. */
 function firstCampaign(): Record<string, string> {
@@ -151,6 +152,12 @@ const Login = () => {
               <Label htmlFor="password">Password</Label>
               <Input id="password" type="password" autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
             </div>
+            {isSignUp && POLICIES_APPROVED && (
+              <p className="text-sm text-muted-foreground">
+                By creating an account you agree to our <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Terms of Service</a> and{" "}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Privacy Policy</a>.
+              </p>
+            )}
             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             <Button className="w-full" type="submit" disabled={loading}>
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}

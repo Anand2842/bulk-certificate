@@ -9,7 +9,7 @@ BEGIN
   -- Valid, with issuer, recipient and both dates. Only chosen fields are public.
   SELECT * INTO page FROM public.get_certificate_verification_page(code);
   PERFORM t.is(page.status, 'active', 'valid'); PERFORM t.is(page.org_name, 'Validity Institute', 'issuer');
-  PERFORM t.is(page.recipient_name, 'Person 1', 'recipient'); PERFORM t.is(page.valid_until, now() + interval '1 year', 'end date');
+  PERFORM t.is(page.recipient_name, 'Person 1', 'recipient'); PERFORM t.is(page.valid_until, NULL::timestamptz, 'verifiable for life');
   PERFORM t.is(page.recipient_data, '{"course":"Tally"}'::jsonb, 'hidden field stays hidden');
   PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page('QRT-2026-NOPE')), 0, 'unknown code');
 
@@ -19,23 +19,13 @@ BEGIN
   PERFORM t.is(private->'config' <> 'null'::jsonb, true, 'private link can draw the certificate');
   PERFORM t.is(public.get_recipient_certificate(gen_random_uuid()), NULL::jsonb, 'wrong private link');
 
-  -- A year later.
-  PERFORM t.is(public.extend_validity('batch', batch), 0, 'nothing to extend yet');
-  UPDATE public.certificates SET valid_until = now() - interval '1 day' WHERE batch_id = batch;
+  -- An end date still works for a certificate that has one. The record stays.
+  UPDATE public.certificates SET valid_until = now() - interval '1 day' WHERE id = cert.id;
   SELECT * INTO page FROM public.get_certificate_verification_page(code);
   PERFORM t.is(page.status, 'ended', 'ended'); PERFORM t.is(page.recipient_name, 'Person 1', 'the record is still shown');
   PERFORM t.is(public.get_recipient_certificate(cert.recipient_token)->>'status', 'ended', 'ended on the private link');
-  PERFORM t.is((SELECT quantity::int FROM public.list_ending_validity(org)), 3, 'listed for renewal');
-  PERFORM t.is(public.certificate_credit_balance(org), 247, 'before extending');
-  PERFORM t.is(public.extend_validity('certificate', cert.id), 1, 'one extended');
-  PERFORM t.is(public.extend_validity('batch', batch), 2, 'the other two');
-  PERFORM t.is(public.extend_validity('batch', batch), 0, 'a second click costs nothing');
-  PERFORM t.is(public.certificate_credit_balance(org), 244, 'one certificate each');
-  PERFORM t.is((SELECT status FROM public.get_certificate_verification_page(code)), 'active', 'valid again');
-  -- Extending early keeps the days that are left.
-  UPDATE public.certificates SET valid_until = now() + interval '30 days' WHERE id = cert.id;
-  PERFORM public.extend_validity('certificate', cert.id);
-  PERFORM t.is((SELECT valid_until FROM public.certificates WHERE id = cert.id), now() + interval '30 days' + interval '1 year', 'no days lost');
+  UPDATE public.certificates SET valid_until = NULL WHERE id = cert.id;
+  PERFORM t.is((SELECT status FROM public.get_certificate_verification_page(code)), 'active', 'no end date');
 
   -- Every scan result is recorded.
   PERFORM public.log_certificate_verification(code, 'phone');
@@ -54,12 +44,11 @@ BEGIN
   PERFORM public.log_recipient_event(cert.recipient_token, 'verification');
   PERFORM t.is(public.get_engagement('batch', batch) - 'scans' - 'certificates_scanned', '{"issued":3,"views":1,"downloads":1,"shares":1}'::jsonb, 'engagement');
 
-  -- Members cannot give themselves more time.
+  -- Members cannot change the end date directly.
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM t.fails(format('UPDATE public.certificates SET valid_until = now() + interval ''9 years'' WHERE id = %L', cert.id), '42501');
   EXECUTE 'RESET ROLE';
   PERFORM t.login(t.person('other@elsewhere.in'));
-  PERFORM t.fails(format('SELECT public.extend_validity(''batch'', %L)', batch), '42501');
   PERFORM t.is(public.get_engagement('batch', batch), NULL::jsonb, 'other organisations see nothing');
 END $$;
 
@@ -75,13 +64,12 @@ BEGIN
   VALUES (job, 1, row_, row_, 'x', 'x', now() + interval '1 day', 'approved') RETURNING id INTO proof;
   INSERT INTO storage.objects (bucket_id, name) VALUES ('print-desk', org || '/' || job || '/press/a.pdf');
   PERFORM public.release_print_order(job, 0, proof, org || '/' || job || '/press/a.pdf');
-  PERFORM t.is(public.certificate_credit_balance(org), 248, 'print uses the free allowance');
+  PERFORM t.is(public.certificate_credit_balance(org), 98, 'print uses the free allowance');
   PERFORM t.is(public.verify_print_certificate('PRINT-A')->>'status', 'active', 'print valid');
+  PERFORM t.is(public.verify_print_certificate('PRINT-A')->>'valid_until', NULL::text, 'print verifiable for life');
   UPDATE public.print_issuances SET valid_until = now() - interval '1 day' WHERE order_id = job;
   PERFORM t.is(public.verify_print_certificate('PRINT-A')->>'status', 'ended', 'print ended');
   PERFORM public.log_certificate_verification('print-a', 'phone');
   PERFORM t.is((public.get_engagement('print_order', job)->>'scans')::int, 1, 'print scans');
-  PERFORM t.is(public.extend_validity('print_order', job), 2, 'print extended');
-  PERFORM t.is(public.certificate_credit_balance(org), 246, 'print extension charged');
 END $$;
 ROLLBACK;

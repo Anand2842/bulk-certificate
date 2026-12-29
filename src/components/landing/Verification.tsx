@@ -8,7 +8,7 @@ import { useSampleQr } from "./use-sample-qr";
 
 const points = [
   { lead: "A QR code and code number on every certificate.", rest: "No two alike, each traceable to its issuer and recipient." },
-  { lead: "Verifiable for at least one year.", rest: "You can extend each one, a year at a time." },
+  { lead: "Verifiable for life.", rest: "For as long as Qertiva operates, with no renewal fee." },
   { lead: "Every outcome, worded exactly.", rest: "Verified, validity ended, or not recognised. Never a guess." },
 ];
 
@@ -19,7 +19,7 @@ const outcomes = [
   },
   {
     label: "Validity ended", icon: Clock, tone: "text-warning", badge: "bg-warning-soft",
-    title: "Validity ended", detail: "This certificate was genuine. Its verification period has ended. The issuer can extend it.",
+    title: "Validity ended", detail: "This certificate was genuine. The issuer has ended its validity.",
   },
   {
     label: "Not recognised", icon: X, tone: "text-destructive", badge: "bg-destructive-soft",

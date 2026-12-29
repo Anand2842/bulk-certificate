@@ -66,29 +66,21 @@ const articles: Article[] = [
     </>,
   },
   {
-    slug: "qr-validity", heading: "How long QR codes work", title: "QR Code Validity and Extension | Qertiva Help",
-    description: "Every Qertiva certificate can be verified for one year from issue. What a scan shows after that, and how to extend it for one credit per certificate.",
-    summary: "One year from issue, what happens next and how to extend.",
-    intro: <p>Every certificate can be verified for one year from the day you issue it. You can extend it a year at a time, for one credit per certificate.</p>,
+    slug: "qr-validity", heading: "How long QR codes work", title: "How Long Certificate QR Codes Work | Qertiva Help",
+    description: "Every Qertiva certificate can be verified for its lifetime, with no renewal fee. What a scan shows, and how to end a certificate’s validity yourself.",
+    summary: "Lifetime verification, what a scan shows and how to end validity.",
+    intro: <p>Every certificate, free or paid, stays verifiable for as long as Qertiva operates. There is no renewal fee.</p>,
     body: <>
       <Block title="What a scan shows">
         <Table caption="What a scan shows" head={["Status", "What it means"]} rows={[
-          ["Verified", "The certificate is genuine and within its validity."],
-          ["Validity ended", "You issued it, but the year is over and it has not been extended."],
+          ["Verified", "The certificate is genuine."],
+          ["Validity ended", "You issued it, and later marked it as expired."],
           ["Revoked", "You cancelled it."],
           ["Replaced", "You reissued it, for example to correct a name."],
           ["Not recognised", "The code does not match any certificate we hold."],
         ]} />
       </Block>
-      <Block title="Extend by a year">
-        <Steps items={[
-          "Open your dashboard. Batches that end within 60 days are listed there.",
-          "Choose one certificate or the whole batch.",
-          "Press “Extend a year”. It uses one credit for each certificate.",
-        ]} />
-        <p>You can extend before or after the end date. If you extend early, the extra year is added to the current end date, so you lose nothing.</p>
-      </Block>
-      <Block title="If you do not extend"><p>Nothing is deleted. The PDF still opens, and a scan still finds the record and says you issued it.</p></Block>
+      <Block title="If a certificate should expire"><p>Some certificates, such as safety training, have to be renewed. Open the certificate in your workspace and mark it as expired when its time is over. The record stays, and a scan says its validity has ended.</p></Block>
     </>,
   },
   {
@@ -109,12 +101,12 @@ const articles: Article[] = [
           "Free certificates are used first, then credits you bought.",
           "The free year starts with your first certificate. Unused free certificates do not carry over.",
           "Bought credits do not expire.",
-          "Reissuing a certificate, or extending it by a year, uses one credit.",
+          "Reissuing a certificate uses one credit. Keeping one verifiable costs nothing.",
           "Organisations that share an email domain share one free allowance.",
         ]} />
       </Block>
       <Block title="GST and receipts">
-        <p>The price shown is the price you pay. We do not charge GST at present, so we cannot give a GST tax invoice or a GST number for input credit. You can print a payment receipt from your credits page after every purchase.</p>
+        <p>No GST is charged. The price shown is the total payable. We give a payment receipt, not a GST tax invoice, so there is no input tax credit to claim. You can print a payment receipt from your credits page after every purchase.</p>
       </Block>
       <Block title="Paid, but no credits?">
         <p>Open your credits page and press “Check payment”. If the money has left your account and it still shows as unpaid, send us the payment ID from your bank or UPI message.</p>
@@ -125,17 +117,17 @@ const articles: Article[] = [
     slug: "refunds", heading: "Refunds", title: "Refunds for Unused Certificate Credits | Qertiva Help",
     description: "How to ask for a refund on Qertiva credits, what can be refunded, and when the money reaches you.",
     summary: "What can be refunded and how to ask.",
-    intro: <p>We can refund credits you bought and have not used. Used credits cannot be refunded, because those certificates have been issued.</p>,
+    intro: <p>You can ask for a refund of unused credits within 7 days of buying them. Used credits cannot be refunded, because those certificates have been issued. After 7 days, unused credits stay in your account.</p>,
     body: <>
       <Block title="Ask for a refund">
         <Steps items={[
           <>Email <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Refund`} className="underline underline-offset-4">{ENTERPRISE_EMAIL}</a> from the address on your account.</>,
-          "Include the payment ID from your receipt and how many credits you want refunded.",
+          "Include your organisation name, the payment ID from your receipt, the purchase date, the amount and the reason.",
           "We take those credits off your account and send the money back to the way you paid.",
         ]} />
         <p>The refund is worked out from what you paid per credit. If you bought 500 credits for {formatRupees(creditPacks[1].launchPaise)} and used 100, the refund for the other 400 is {formatRupees(Math.floor(creditPacks[1].launchPaise * 400 / 500))}.</p>
       </Block>
-      <Block title="When the money arrives"><p>Usually 5 to 7 working days after we send it, depending on your bank. Your credits page shows when a refund is on its way and when it is complete.</p></Block>
+      <Block title="When the money arrives"><p>Within 7 to 10 business days of approval. Your bank may take longer to show it. Your credits page shows when a refund is on its way and when it is complete.</p></Block>
       <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Reissue the certificate with the correct details. It uses one credit, and the old code then shows that it was replaced.</p></Block>
     </>,
   },

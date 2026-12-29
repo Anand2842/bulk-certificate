@@ -9,7 +9,8 @@ import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
 import { supabase } from "@/integrations/supabase/client";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
 import { loadCreditOrders, receiptNumber } from "@/lib/credit-orders";
-import { creditPacks, ENTERPRISE_EMAIL, formatRupees, launchOfferActive, quoteCreditPack } from "@/lib/pricing";
+import { POLICIES_APPROVED } from "@/lib/business";
+import { creditPacks, ENTERPRISE_EMAIL, formatRupees, GST_NOTE, launchOfferActive, quoteCreditPack } from "@/lib/pricing";
 import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
 import { longDate } from "@/lib/usage";
 import { useAuth } from "@/contexts/AuthContext";
@@ -135,7 +136,7 @@ const Billing = () => {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Certificate credits</h1>
-          <p className="mt-2 text-sm text-muted-foreground">One credit issues one certificate, or keeps one verifiable for another year.</p>
+          <p className="mt-2 text-sm text-muted-foreground">One credit issues one certificate, with lifetime QR verification.</p>
         </div>
         <Button variant="outline" disabled={busy || checkingPayment} onClick={() => { void checkPayment(); }}>
           {checkingPayment ? <Loader2 className="animate-spin" /> : <RefreshCw />} {checkingPayment ? "Checking payment…" : "Check payment"}
@@ -197,6 +198,7 @@ const Billing = () => {
             {applied && <p className="text-sm text-muted-foreground">{applied.percent}% discount applied</p>}
           </div>
           <div className="flex justify-between border-t pt-4 font-semibold"><span>Total</span><span>{total === null ? "—" : formatRupees(total)}</span></div>
+          <p className="text-sm text-muted-foreground">{GST_NOTE}{POLICIES_APPROVED && <> <a href="/refunds" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Refund policy</a></>}</p>
           <Button variant="hero" className="w-full" disabled={total === null || needsCoupon || busy || applying || checkingPayment} onClick={startCheckout}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Pay securely
           </Button>

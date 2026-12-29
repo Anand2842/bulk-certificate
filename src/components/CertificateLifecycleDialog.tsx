@@ -14,11 +14,10 @@ import { sanitizeText } from "@/lib/certificate-layout";
 import { certificateEmailEnabled, notSentReason, sendCertificateEmails } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
 import { WhatsAppCertificate } from "@/components/WhatsAppDelivery";
-import { ExtendValidity } from "@/components/ExtendValidity";
 import { errorMessage } from "@/lib/utils";
 
 export type ManagedCertificate = Pick<Tables<"certificates">,
-  "id" | "organization_id" | "template_id" | "recipient_name" | "serial_number" | "recipient_email" | "recipient_phone" | "valid_until">;
+  "id" | "organization_id" | "template_id" | "recipient_name" | "serial_number" | "recipient_email" | "recipient_phone">;
 
 type LifecycleAction = "revoke" | "expire" | "reissue";
 type LifecycleEvent = {
@@ -184,11 +183,8 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
             {preparing && <span className="ml-2">Replacement is being prepared.</span>}
           </p>
         )}
-        {status === "active" && !action && (
-          <ExtendValidity kind="certificate" id={certificate.id} quantity={1} until={certificate.valid_until} onExtended={onChanged} />
-        )}
-        {status === "active" && !action && certificateEmailEnabled && Date.parse(certificate.valid_until) > Date.now() && <EmailCertificate certificate={certificate} replyTo={user?.email} onSent={onChanged} />}
-        {status === "active" && !action && certificateWhatsAppEnabled && Date.parse(certificate.valid_until) > Date.now() && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
+        {status === "active" && !action && certificateEmailEnabled && <EmailCertificate certificate={certificate} replyTo={user?.email} onSent={onChanged} />}
+        {status === "active" && !action && certificateWhatsAppEnabled && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
         {status && !action && (
           <div className="flex flex-wrap gap-2">
             {status === "active" && (["revoke", "expire"] as const).map((next) => (

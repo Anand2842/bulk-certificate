@@ -11,11 +11,11 @@ const faqs = [
   },
   {
     question: "How long does the QR code stay valid?",
-    answer: "Every Qertiva QR code stays verifiable for at least one year from issue. You can extend it, a year at a time.",
+    answer: "For the lifetime of the certificate, for as long as Qertiva operates. That covers free and paid certificates, and there is no renewal fee.",
   },
   {
-    question: "What happens to my certificates after the first year?",
-    answer: "Nothing is deleted. The PDF still opens and the QR code still finds the record. If you have not extended the certificate, the scan says it was issued by you and its validity has ended. Your workspace lists batches that end within 60 days. You can extend one certificate or a whole batch by a year for one credit per certificate, before or after the end date.",
+    question: "Do certificates expire?",
+    answer: "Not unless you end them. You can mark a certificate as expired from your workspace, for example when a safety course has to be repeated. The record stays, and a scan then says its validity has ended.",
   },
   {
     question: "Can Qertiva handle printed certificates?",

@@ -31,7 +31,7 @@ Deno.test("refunds and certificate emails", async (test) => {
   const emails = (count) => Array.from({ length: count }, (_, index) => ({
     id: `22222222-2222-4222-8222-${String(index).padStart(12, "0")}`, email: `person${index}@example.test`, reply_to: null,
     recipient_name: "<b>Asha</b>", recipient_token: "33333333-3333-4333-8333-333333333333", code: "QRT-1",
-    valid_until: "2027-12-31T00:00:00Z", org_name: "Good \"Institute\"\r\nBcc: x@example.test", org_logo_url: "javascript:alert(1)", color: "#ffee00",
+    org_name: "Good \"Institute\"\r\nBcc: x@example.test", org_logo_url: "javascript:alert(1)", color: "#ffee00",
   }));
 
   try {

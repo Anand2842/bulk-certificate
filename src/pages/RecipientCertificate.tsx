@@ -19,7 +19,6 @@ interface RecipientView {
   recipient_data: Record<string, string>;
   status: string;
   issued_at: string;
-  valid_until: string;
   org_name: string;
   org_logo_url: string | null;
   title: string;
@@ -102,12 +101,10 @@ const RecipientCertificate = () => {
               <p className="mt-2 break-words text-muted-foreground">{valid ? `${view.title}, issued by ${view.org_name}` : `${view.org_name} ${statusText[view.status] ?? "has changed this certificate."}`}</p>
             </div>
             <dl className="divide-y text-sm">
-              {[["Issued on", longDate(view.issued_at)], ["Code number", view.serial_number],
-                ...(valid ? [[view.status === "ended" ? "Verification ended on" : "Can be verified until", longDate(view.valid_until)]] : [])].map(([label, value]) => (
+              {[["Issued on", longDate(view.issued_at)], ["Code number", view.serial_number]].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="break-all text-right font-medium">{value}</dd></div>
               ))}
             </dl>
-            {view.status === "ended" && <p className="text-sm text-muted-foreground">Your PDF is still yours to keep. To make scans show it as verified again, ask {view.org_name} to extend it.</p>}
             {valid && (view.config
               ? <Button size="lg" className="w-full" disabled={busy} onClick={() => void download()}>{busy ? <Loader2 className="animate-spin" /> : <Download />} {busy ? "Making your PDF…" : "Download PDF"}</Button>
               : <p className="text-sm text-muted-foreground">Ask {view.org_name} for the PDF of this certificate.</p>)}

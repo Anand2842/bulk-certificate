@@ -157,13 +157,17 @@ Publish approved coupon codes by adding rows to `public.certificate_coupons` wit
 
 ### Free certificates
 
-Each organisation gets 250 free certificates a year. The year starts with its first certificate. The allowance belongs to the email domain, or to one mailbox on public providers such as Gmail, so a second account at the same domain shares it. Free certificates are used before bought credits, in the same transaction that issues the certificates.
+Each organisation gets 100 free certificates a year. The year starts with its first certificate. The allowance belongs to the email domain, or to one mailbox on public providers such as Gmail, so a second account at the same domain shares it. Free certificates are used before bought credits, in the same transaction that issues the certificates.
 
 If two accounts use the same issuer name, the newer one can issue 25 until support clears it. Support can also switch on a phone check for free certificates. It is off by default and needs phone sign-in set up in Supabase Auth.
 
 ### Validity
 
-A certificate can be verified for a year from issue. After that the record stays, and a scan says the validity has ended. The issuer can extend a certificate, a batch or a print order by a year for one credit per certificate, from 60 days before the end.
+A certificate can be verified for as long as Qertiva operates, at no extra charge. `valid_until` is empty unless a certificate has an end date, and nothing sets one yet. The issuer can mark a certificate as expired by hand.
+
+### Policies
+
+The terms, privacy, refund, About and Contact pages are in `src/site/legal.draft.tsx`, which Git ignores because this repository is public. They build to `dist-ssr/drafts`. After legal sign-off, rename the file to `legal-pages.tsx`, import it in `src/site/entry.tsx` and set `VITE_POLICIES_APPROVED=true`.
 
 ### Emailing certificates
 

@@ -3,6 +3,7 @@ import { Brand } from "@/components/Brand";
 import { SectionMark } from "@/components/landing/SectionMark";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { certificateDesigns, designSignupPath } from "@/lib/certificate-designs";
+import { policyLinks } from "@/lib/business";
 import { ENTERPRISE_EMAIL, FREE_CERTIFICATES, SUPPORT_WHATSAPP } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +30,7 @@ export const whatsAppLink = SUPPORT_WHATSAPP && `https://wa.me/${SUPPORT_WHATSAP
 const footerLinks: [string, string][][] = [
   [["/certificate-templates", "Certificate templates"], ["/#pricing", "Pricing"], ["/verify", "Verify a certificate"]],
   [["/help", "Help centre"], [`mailto:${ENTERPRISE_EMAIL}`, "Email support"], ...(whatsAppLink ? [[whatsAppLink, "WhatsApp support"] as [string, string]] : [])],
+  ...(policyLinks.length ? [policyLinks] : []),
 ];
 
 export function SiteShell({ children }: { children: ReactNode }) {

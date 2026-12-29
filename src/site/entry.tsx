@@ -9,8 +9,8 @@ import { freePage } from "./free-page";
 import { helpPages } from "./help-pages";
 import { SiteShell, type SitePage } from "./site";
 
-// A page waiting for sign-off can sit in a *.draft.tsx file. It has to set draft: true until then.
-const drafts = Object.values(import.meta.glob<{ default: SitePage }>("./*.draft.tsx", { eager: true })).map((module) => module.default);
+// Pages waiting for sign-off sit in *.draft.tsx files, which Git ignores. They have to set draft: true until then.
+const drafts = Object.values(import.meta.glob<{ default: SitePage | SitePage[] }>("./*.draft.tsx", { eager: true })).flatMap((module) => module.default);
 
 export const pages: SitePage[] = [...certificatePages, ...helpPages, freePage, ...drafts];
 

@@ -21,7 +21,7 @@ export const freePage: SitePage = {
     <Faqs faqs={[
       { question: "What happens after the free certificates?", answer: `You can stop there, or buy credits. ${creditPacks[0].quantity} certificates cost ${formatRupees(creditPacks[0].launchPaise)} until 18 February 2027, and ${formatRupees(creditPacks[0].pricePaise)} after that.` },
       { question: "Do the free certificates have a watermark?", answer: "No. They are the same as paid ones, with the same QR code and verification page." },
-      { question: "How long does the QR code work?", answer: "One year from issue. You can extend a certificate by a year for one credit." },
+      { question: "How long does the QR code work?", answer: "For the lifetime of the certificate, for as long as Qertiva operates. There is no renewal fee." },
     ]} />
     <Generator title="Issue proof." />
   </>,

@@ -3,7 +3,7 @@ import { SectionMark } from "./SectionMark";
 const steps = [
   { title: "Issued", detail: "Generated from your sheet, each certificate with its own QR code and code number." },
   { title: "Verified", detail: "An employer, client or recipient scans. The record opens in seconds." },
-  { title: "Kept current", detail: "Extend it by a year, or revoke and reissue it. The code on the original shows its status now." },
+  { title: "Kept current", detail: "Revoke, expire or reissue it at any time. The code on the original shows its status now." },
 ];
 
 const records = [

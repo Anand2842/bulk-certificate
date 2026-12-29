@@ -7,6 +7,7 @@ import {
   ENTERPRISE_EMAIL,
   formatRupees,
   FREE_CERTIFICATES,
+  GST_NOTE,
   launchOfferActive,
 } from "@/lib/pricing";
 import { SectionMark } from "./SectionMark";
@@ -60,8 +61,9 @@ export function Pricing() {
             </Button>
           </li>
         </ul>
+        <p className="mt-6 max-w-[44rem] text-muted-foreground"><strong className="text-foreground">GST.</strong> {GST_NOTE}</p>
         <p className="mt-6 max-w-[44rem] text-muted-foreground">
-          <strong className="text-foreground">After the first year.</strong> Every certificate can be verified for a year from issue. After that, one credit keeps it verifiable for another year. If you do not extend it, the record stays and a scan says its validity has ended.
+          <strong className="text-foreground">Lifetime verification.</strong> Every certificate, free or paid, stays verifiable for as long as Qertiva operates. There is no renewal fee.
         </p>
         {!!coupons?.length && (
           <div className="mt-8">
