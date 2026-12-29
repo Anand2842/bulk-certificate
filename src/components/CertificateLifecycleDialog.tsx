@@ -19,10 +19,10 @@ import { errorMessage } from "@/lib/utils";
 export type ManagedCertificate = Pick<Tables<"certificates">,
   "id" | "organization_id" | "template_id" | "recipient_name" | "serial_number" | "recipient_email" | "recipient_phone">;
 
-type LifecycleAction = "revoke" | "expire" | "reissue";
+type LifecycleAction = "correct" | "revoke" | "expire" | "reissue";
 type LifecycleEvent = {
   id: string;
-  action: "revoked" | "expired" | "reissue_requested" | "reissued";
+  action: "revoked" | "expired" | "reissue_requested" | "reissued" | "corrected";
   reason: string;
   previous_status: string;
   actor_id: string | null;
@@ -31,11 +31,14 @@ type LifecycleEvent = {
   replacement_serial: string | null;
   replacement_token: string | null;
   original_serial: string;
+  previous_name: string | null;
+  new_name: string | null;
 };
 type LifecycleDetails = { status: string; events: LifecycleEvent[] };
 
-const actionLabel: Record<LifecycleAction, string> = { revoke: "Revoke", expire: "Expire", reissue: "Reissue" };
+const actionLabel: Record<LifecycleAction, string> = { correct: "Correct name", revoke: "Revoke", expire: "Expire", reissue: "Reissue" };
 const actionDescription: Record<LifecycleAction, string> = {
+  correct: "The code, QR code and link stay the same, and no credit is used. Copies already downloaded or printed keep the old name.",
   revoke: "The public verification page will show this certificate as revoked.",
   expire: "The public verification page will show this certificate as expired immediately.",
   reissue: "The replacement gets a new certificate ID and verification link. It uses one credit. This certificate will show as replaced straight away.",
@@ -45,6 +48,7 @@ const eventLabel: Record<LifecycleEvent["action"], string> = {
   expired: "Expired",
   reissue_requested: "Reissue requested",
   reissued: "Replacement issued",
+  corrected: "Name corrected",
 };
 const pendingReissue = (details?: LifecycleDetails) => details?.events.some(({ action, batch_status }) =>
   action === "reissue_requested" && (batch_status === "pending" || batch_status === "processing"));
@@ -100,6 +104,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   const [name, setName] = useState(certificate.recipient_name);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const request = useRef<{ key: string; id: string }>();
   const previousStatus = useRef<string>();
   const details = useQuery({
@@ -113,6 +118,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
     refetchInterval: (query) => pendingReissue(query.state.data) ? 2500 : false,
   });
   const status = details.data?.status;
+  const currentName = details.data?.events.find(({ action: done }) => done === "corrected")?.new_name ?? certificate.recipient_name;
 
   useEffect(() => {
     if (!status) return;
@@ -123,8 +129,9 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   function selectAction(next: LifecycleAction | null) {
     setAction(next);
     setReason("");
-    setName(certificate.recipient_name);
+    setName(currentName);
     setError("");
+    setNotice("");
   }
 
   async function submit(event: FormEvent) {
@@ -134,6 +141,26 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
     if (!action || !note || !recipientName || saving) return;
     const key = JSON.stringify([action, note, recipientName]);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    if (action === "correct") {
+      setSaving(true);
+      setError("");
+      try {
+        const { error: failure } = await supabase.rpc("correct_certificate_name", {
+          _certificate_id: certificate.id, _recipient_name: recipientName, _reason: note, _request_id: request.current.id,
+        });
+        if (failure) throw failure;
+        request.current = undefined;
+        await details.refetch();
+        selectAction(null);
+        setNotice(await tellRecipient());
+        onChanged();
+      } catch (failure) {
+        setError(errorMessage(failure, "Could not correct the name."));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     const args = {
       _certificate_id: certificate.id, _action: action, _reason: note, _request_id: request.current.id,
       ...(action === "reissue" && { _recipient_name: recipientName }),
@@ -161,6 +188,17 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
     }
   }
 
+  /** The name is already saved, so a failed email is reported here and not as a failed correction. */
+  async function tellRecipient() {
+    if (!certificateEmailEnabled || !certificate.recipient_email) return "Name corrected. Send the recipient the new PDF.";
+    try {
+      const problem = notSentReason(await sendCertificateEmails({ certificateId: certificate.id, email: certificate.recipient_email, replyTo: user?.email }));
+      return problem ? `Name corrected, but the recipient was not emailed. ${problem}` : `Name corrected. Sending it again to ${certificate.recipient_email}.`;
+    } catch (failure) {
+      return `Name corrected, but the recipient was not emailed. ${errorMessage(failure, "Send it again below.")}`;
+    }
+  }
+
   const preparing = pendingReissue(details.data);
   const canReissue = status === "active" || status === "revoked" || status === "expired";
 
@@ -169,7 +207,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Manage certificate</DialogTitle>
-          <DialogDescription className="break-words">{certificate.recipient_name} · {certificate.serial_number}</DialogDescription>
+          <DialogDescription className="break-words">{currentName} · {certificate.serial_number}</DialogDescription>
         </DialogHeader>
         {details.isPending && <p role="status" className="text-sm text-muted-foreground">Loading lifecycle history…</p>}
         {details.isError && (
@@ -183,11 +221,12 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
             {preparing && <span className="ml-2">Replacement is being prepared.</span>}
           </p>
         )}
+        {notice && <p role="status" className="text-sm font-semibold">{notice}</p>}
         {status === "active" && !action && certificateEmailEnabled && <EmailCertificate certificate={certificate} replyTo={user?.email} onSent={onChanged} />}
         {status === "active" && !action && certificateWhatsAppEnabled && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
         {status && !action && (
           <div className="flex flex-wrap gap-2">
-            {status === "active" && (["revoke", "expire"] as const).map((next) => (
+            {status === "active" && (["correct", "revoke", "expire"] as const).map((next) => (
               <Button key={next} variant="outline" onClick={() => selectAction(next)}>{actionLabel[next]}</Button>
             ))}
             {canReissue && <Button variant="outline" disabled={preparing} onClick={() => selectAction("reissue")}>Reissue</Button>}
@@ -196,12 +235,12 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
         {action && (
           <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border p-3">
             <p className="text-sm text-muted-foreground">{actionDescription[action]}</p>
-            {action === "reissue" && (
+            {(action === "reissue" || action === "correct") && (
               <div className="space-y-1.5">
                 <Label htmlFor="certificate-lifecycle-name">Recipient name</Label>
                 <Input id="certificate-lifecycle-name" value={name} onChange={(event) => setName(event.target.value)}
                   required disabled={saving} autoComplete="off" aria-describedby="certificate-lifecycle-name-help" />
-                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">Correct the spelling here if needed.</p>
+                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">{action === "correct" ? "For the same person only. A name can be corrected up to 3 times." : "Correct the spelling here if needed."}</p>
               </div>
             )}
             <div className="space-y-1.5">
@@ -213,8 +252,8 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={saving} onClick={() => selectAction(null)}>Back</Button>
-              <Button type="submit" variant={action === "reissue" ? "default" : "destructive"} disabled={!reason.trim() || !name.trim() || saving}>
-                {saving ? "Saving…" : `${actionLabel[action]} certificate`}
+              <Button type="submit" variant={action === "reissue" || action === "correct" ? "default" : "destructive"} disabled={!reason.trim() || !name.trim() || saving}>
+                {saving ? "Saving…" : action === "correct" ? "Save the correct name" : `${actionLabel[action]} certificate`}
               </Button>
             </div>
           </form>
@@ -230,6 +269,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
                     {eventLabel[item.action]}
                     {item.action === "reissue_requested" && item.batch_status && <span className="ml-2 font-normal capitalize">· {item.batch_status}</span>}
                   </p>
+                  {item.action === "corrected" && <p className="break-words">{item.previous_name} → {item.new_name}</p>}
                   <p className="whitespace-pre-wrap break-words">{item.reason}</p>
                   <p className="break-all text-xs text-muted-foreground">
                     {new Date(item.occurred_at).toLocaleString()} · {item.actor_id === user?.id ? "You" : item.actor_id ?? "Former member"} · Previous status {item.previous_status}

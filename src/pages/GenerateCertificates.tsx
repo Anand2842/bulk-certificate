@@ -1,7 +1,7 @@
 ﻿import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { format, parseISO } from "date-fns";
+import { endOfDay, format, parseISO } from "date-fns";
 import { ArrowLeft, ArrowRight, Check, CheckCircle, Download, FileSpreadsheet, FileText, Loader2, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,7 +16,7 @@ import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
 import { UsageMeter, UsageNotice, useCertificateUsage } from "@/components/UsageMeter";
 import { certificateEmailEnabled } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
-import { loadCertificateUsage, usagePrompt } from "@/lib/usage";
+import { loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
 import { useCertificateGeneration } from "@/hooks/use-certificate-generation";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
@@ -32,7 +32,7 @@ import {
 } from "@/lib/certificate-issuance";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import { batchCertificates, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
-import { verifyOrigin } from "@/lib/verify-link";
+import { issuingOrigin } from "@/lib/verify-link";
 import { cn, errorMessage } from "@/lib/utils";
 
 type Step = "choose" | "recipients" | "configure" | "preparing" | "generating" | "complete";
@@ -83,6 +83,7 @@ const GenerateCertificates = () => {
   const [issueError, setIssueError] = useState("");
   const [publicFields, setPublicFields] = useState({ single: [] as string[], spreadsheet: [] as string[] });
   const [issueDate, setIssueDate] = useState(() => new Date());
+  const [validUntil, setValidUntil] = useState("");
   const [issuedBatchId, setIssuedBatchId] = useState<string | null>(null);
   const issued = useQuery({
     queryKey: ["issued-certificates", issuedBatchId],
@@ -291,6 +292,7 @@ const GenerateCertificates = () => {
     setStep("preparing");
 
     try {
+      const origin = issuingOrigin();
       const designs = await Promise.all(designMappings.map(async (design) => ({
         selectionId: design.id,
         templateId: design.builtIn ? (await saveCertificateDesign(design.builtIn, orgId, user.id)).id : design.id,
@@ -311,13 +313,14 @@ const GenerateCertificates = () => {
       });
       // Check that this device can load the artwork before any credits are used.
       const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
-      for (const { config } of designs) await prepareCertificateRenderer(config, verifyOrigin());
+      for (const { config } of designs) await prepareCertificateRenderer(config, origin);
       setStep("generating");
       const batchId = await issueBatch({
         rows,
         designs: designs.map(({ templateId, config, verificationFields }) => ({ templateId, config, verificationFields })),
         organizationId: orgId,
         batchName: batchName || `Batch ${new Date().toLocaleDateString("en-GB")}`,
+        validUntil: validUntil ? endOfDay(parseISO(validUntil)).toISOString() : undefined,
       });
       setIssuedBatchId(batchId);
       setStep("complete");
@@ -581,6 +584,7 @@ const GenerateCertificates = () => {
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between gap-2"><dt>Recipients</dt><dd className="font-bold">{count.toLocaleString("en-IN")}</dd></div>
                 {designMappings.length > 1 && <div className="flex justify-between gap-2"><dt>Designs</dt><dd className="font-bold">{designMappings.length}</dd></div>}
+                {validUntil && <div className="flex justify-between gap-2"><dt>Valid until</dt><dd className="font-bold">{longDate(validUntil)}</dd></div>}
                 <div className="flex justify-between gap-2 text-muted-foreground"><dt>Free certificates left</dt><dd>{usage.data?.free_left.toLocaleString("en-IN") ?? "—"}</dd></div>
                 <div className="flex justify-between gap-2 text-muted-foreground"><dt>Bought credits left</dt><dd>{usage.data?.paid_left.toLocaleString("en-IN") ?? "—"}</dd></div>
               </dl>
@@ -608,7 +612,7 @@ const GenerateCertificates = () => {
           </div>
 
           <details className="workspace-panel p-4">
-            <summary className="cursor-pointer text-sm font-bold">{isSingle ? "Issue date" : "Issue date and batch name"}</summary>
+            <summary className="cursor-pointer text-sm font-bold">{isSingle ? "Dates" : "Dates and batch name"}</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               {!isSingle && (
                 <div className="space-y-2"><Label htmlFor="batch-name">Batch name</Label><Input id="batch-name" value={batchName}
@@ -616,6 +620,9 @@ const GenerateCertificates = () => {
               )}
               <div className="space-y-2"><Label htmlFor="issue-date">Issue date</Label><Input type="date" id="issue-date" value={format(issueDate, "yyyy-MM-dd")}
                 onChange={(event) => { if (event.target.value && !Number.isNaN(parseISO(event.target.value).getTime())) setIssueDate(parseISO(event.target.value)); }} /></div>
+              <div className="space-y-2"><Label htmlFor="valid-until">Valid until (optional)</Label><Input type="date" id="valid-until" value={validUntil}
+                min={format(new Date(), "yyyy-MM-dd")} aria-describedby="valid-until-help" onChange={(event) => setValidUntil(event.target.value)} />
+                <p id="valid-until-help" className="text-xs text-muted-foreground">Leave this empty and the certificate stays valid for life. After an end date, the QR code still opens the record and says its validity has ended.</p></div>
             </div>
           </details>
 

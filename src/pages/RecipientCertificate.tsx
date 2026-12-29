@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { Link, useParams } from "react-router-dom";
@@ -6,10 +6,13 @@ import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LinkedInShare } from "@/components/LinkedInShare";
 import { PublicLayout } from "@/components/PublicLayout";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { certificateFileName, saveCertificateFile } from "@/lib/certificate-download";
 import type { GenerationConfig } from "@/lib/certificate-generator";
 import { longDate } from "@/lib/usage";
+import { errorMessage } from "@/lib/utils";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 
 interface RecipientView {
@@ -19,6 +22,7 @@ interface RecipientView {
   recipient_data: Record<string, string>;
   status: string;
   issued_at: string;
+  valid_until: string | null;
   org_name: string;
   org_logo_url: string | null;
   title: string;
@@ -101,7 +105,7 @@ const RecipientCertificate = () => {
               <p className="mt-2 break-words text-muted-foreground">{valid ? `${view.title}, issued by ${view.org_name}` : `${view.org_name} ${statusText[view.status] ?? "has changed this certificate."}`}</p>
             </div>
             <dl className="divide-y text-sm">
-              {[["Issued on", longDate(view.issued_at)], ["Code number", view.serial_number]].map(([label, value]) => (
+              {[["Issued on", longDate(view.issued_at)], ...(view.valid_until ? [["Valid until", longDate(view.valid_until)]] : []), ["Code number", view.serial_number]].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="break-all text-right font-medium">{value}</dd></div>
               ))}
             </dl>
@@ -120,10 +124,42 @@ const RecipientCertificate = () => {
               </section>
             )}
             <Link to={`/verify/${view.verification_token}`} className="inline-block text-sm font-semibold text-primary underline-offset-2 hover:underline">Open the verification page</Link>
+            <WrongDetails token={token} issuer={view.org_name} />
           </div>
         )}
     </PublicLayout>
   );
 };
+
+function WrongDetails({ token, issuer }: { token: string; issuer: string }) {
+  const [message, setMessage] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = useState("");
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    setState("sending");
+    setError("");
+    const { error: failure } = await supabase.rpc("report_wrong_details", { _token: token, _message: message });
+    if (failure) setError(errorMessage(failure, "Could not send your message. Try again."));
+    else setMessage("");
+    setState(failure ? "idle" : "sent");
+  }
+
+  return (
+    <details className="border-t pt-5">
+      <summary className="cursor-pointer text-sm font-bold">Is something wrong on this certificate?</summary>
+      {state === "sent" ? <p role="status" className="mt-3 text-sm text-muted-foreground">Sent to {issuer}. If they correct it, this same page and QR code will show the change.</p> : (
+        <form className="mt-3 space-y-2" onSubmit={(event) => void send(event)}>
+          <Label htmlFor="wrong-details">Tell {issuer} what to correct</Label>
+          <Textarea id="wrong-details" required maxLength={500} value={message} placeholder="My name should be spelled…"
+            onChange={(event) => setMessage(event.target.value)} />
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <Button type="submit" variant="outline" disabled={state === "sending" || !message.trim()}>{state === "sending" ? "Sending…" : "Send to the issuer"}</Button>
+        </form>
+      )}
+    </details>
+  );
+}
 
 export default RecipientCertificate;

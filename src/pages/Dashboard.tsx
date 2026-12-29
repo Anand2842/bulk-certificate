@@ -30,6 +30,7 @@ import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
 import { count, usagePrompt } from "@/lib/usage";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
+import { RecipientReports } from "@/components/RecipientReports";
 const VerificationFunnel = lazy(() => import("@/components/VerificationFunnel"));
 const recordsPerPage = 25;
 const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
@@ -367,6 +368,7 @@ const Dashboard = () => {
       {isOverview && (
         <>
           {usage && (usage.state !== "open" || usagePrompt(usage)) && <section aria-label="Your allowance" className="workspace-panel p-4 sm:p-5"><UsageMeter usage={usage} /></section>}
+          {orgId && canManageCertificates && <RecipientReports organizationId={orgId} onManage={setManagedCertificate} />}
           <section className="relative isolate overflow-hidden rounded-[32px] bg-brand-ink px-5 py-8 text-brand-paper sm:px-9 sm:py-11">
             <div className="absolute inset-y-0 right-0 -z-10 hidden w-1/4 sm:block"><ModuleField /></div>
             <h2 className="max-w-[20ch] text-3xl font-semibold leading-[1.05] tracking-[-0.015em] sm:text-5xl">Make your next certificate</h2>
@@ -509,7 +511,7 @@ const Dashboard = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete batch "{deleteBatchName}"?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete this batch and all its certificates. This action cannot be undone.
+              This permanently deletes the batch and its certificates. Their QR codes stop working: anyone who scans one is told it does not match a record. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

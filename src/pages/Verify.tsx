@@ -19,6 +19,7 @@ interface CertificateResult {
   recipient_data: Record<string, string>;
   status: string;
   issued_at: string;
+  valid_until?: string | null;
   organization_id: string;
 }
 
@@ -33,6 +34,7 @@ type DigitalVerification = Database["public"]["Functions"]["get_certificate_veri
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const lifecycleRefreshMs = 30_000;
 const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
+const failure = (error: unknown) => (error as { code?: string } | null)?.code === "PT429" ? "too-many" as const : "network-error" as const;
 const logScan = (token: string) => {
   void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
 };
@@ -45,7 +47,7 @@ const Verify = () => {
   const [issuerProfile, setIssuerProfile] = useState<(IssuerProfile & { token: string }) | null>(null);
   const [liveToken, setLiveToken] = useState<string | null>(null);
   const lookup = useRef(0);
-  const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error">("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error" | "too-many">("idle");
   const invalidateLookup = useCallback(() => { lookup.current++; }, []);
 
   const showDigitalResult = useCallback((result: DigitalVerification | undefined, token: string) => {
@@ -77,10 +79,10 @@ const Verify = () => {
         setBranding(result?.branding ?? null);
         setStatus(result ? "found" : "not-found");
         logScan(printToken);
-      } catch {
+      } catch (error) {
         if (request !== lookup.current) return;
         setCertificate(null);
-        setStatus("network-error");
+        setStatus(failure(error));
       }
       return;
     }
@@ -92,10 +94,10 @@ const Verify = () => {
       const result = data?.[0];
       showDigitalResult(result, token);
       logScan(token);
-    } catch {
+    } catch (error) {
       // A cached active result could outlive a revoke, expiry, or reissue.
       if (request !== lookup.current) return;
-      setStatus("network-error");
+      setStatus(failure(error));
       setCertificate(null);
     }
   }, [showDigitalResult]);
@@ -280,10 +282,15 @@ const Verify = () => {
           {/* ❌ Not found */}
           {status === "not-found" && <NotFoundCard />}
 
+          {status === "too-many" && <TooManyCard />}
+
           {/* 📡 Network error */}
           {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify(query.trim())} />}
 
         </div>
+        {status === "found" && (
+          <p className="text-center text-xs text-muted-foreground">Is something wrong on this certificate? Only {displayName} can change it, so please ask them.</p>
+        )}
         {status === "found" && (
           <p className="text-center text-xs text-muted-foreground">Verified by <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
         )}
@@ -325,6 +332,7 @@ const VerifiedCard = ({
         label="Issued on"
         value={longDate(certificate.issued_at)}
       />
+      {certificate.valid_until && <Row label="Valid until" value={longDate(certificate.valid_until)} />}
       <Row label="Code number" value={certificate.serial_number} />
       {visibleFields.map(([key, val]) => (
         <Row
@@ -383,6 +391,7 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
       {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
       <Row label="Issued on" value={longDate(certificate.issued_at)} />
+      {certificate.status === "ended" && certificate.valid_until && <Row label="Valid until" value={longDate(certificate.valid_until)} />}
       <Row label="Code number" value={certificate.serial_number} />
       {certificate.status === "reissued" && <p className="pt-3 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
       {(certificate.status === "expired" || certificate.status === "ended") && <p className="pt-3 text-muted-foreground">This certificate was genuine. Its validity has ended. The record remains with the issuer.</p>}
@@ -399,6 +408,20 @@ const NotFoundCard = () => (
       <h2 className="font-heading text-2xl font-bold text-destructive">We cannot verify this certificate</h2>
       <p className="mt-2 text-sm text-muted-foreground text-center">
         This code does not match a Qertiva record. Check the code and scan again, or ask the issuer to confirm the certificate directly.
+      </p>
+    </div>
+  </div>
+);
+
+const TooManyCard = () => (
+  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
+    <div className="flex flex-col items-center">
+      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
+        <Clock className="h-8 w-8 text-warning" />
+      </div>
+      <h2 className="text-center font-heading text-2xl font-bold text-warning">Too many codes tried</h2>
+      <p className="mt-2 text-sm text-muted-foreground text-center">
+        Many codes from this connection did not match a record. Wait ten minutes, or scan the QR code on the certificate, which still works.
       </p>
     </div>
   </div>

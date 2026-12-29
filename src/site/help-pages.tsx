@@ -76,7 +76,7 @@ const articles: Article[] = [
           ["Verified", "The certificate is genuine."],
           ["Validity ended", "You issued it, and later marked it as expired."],
           ["Revoked", "You cancelled it."],
-          ["Replaced", "You reissued it, for example to correct a name."],
+          ["Replaced", "You issued a new certificate in its place."],
           ["Not recognised", "The code does not match any certificate we hold."],
         ]} />
       </Block>
@@ -128,7 +128,7 @@ const articles: Article[] = [
         <p>The refund is worked out from what you paid per credit. If you bought 500 credits for {formatRupees(creditPacks[1].launchPaise)} and used 100, the refund for the other 400 is {formatRupees(Math.floor(creditPacks[1].launchPaise * 400 / 500))}.</p>
       </Block>
       <Block title="When the money arrives"><p>Within 7 to 10 business days of approval. Your bank may take longer to show it. Your credits page shows when a refund is on its way and when it is complete.</p></Block>
-      <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Reissue the certificate with the correct details. It uses one credit, and the old code then shows that it was replaced.</p></Block>
+      <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Open Manage beside the certificate and choose Correct name. The QR code stays the same and no credit is used. To change anything else, reissue the certificate. That uses one credit, and the old code then shows that it was replaced.</p></Block>
     </>,
   },
 ];

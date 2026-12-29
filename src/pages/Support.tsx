@@ -275,6 +275,13 @@ function CertificatePanel({ code, onOrganisation }: { code: string; onOrganisati
       </Panel>
       {view.kind === "certificate" ? (
         <Panel title="Change this certificate">
+          {view.status === "active" && (
+            <ChangeForm label="Correct name" onSubmit={async (reason, requestId, form) => {
+              const { error } = await supabase.rpc("support_manage_certificate", { _certificate_id: view.id, _action: "correct", _reason: reason, _request_id: requestId, _recipient_name: String(form.get("name")) });
+              if (error) throw error;
+              return "Corrected. The code and QR code are the same. Email it to the recipient again.";
+            }}><Input name="name" aria-label="Correct name" required defaultValue={view.recipient_name} className="w-64" /></ChangeForm>
+          )}
           {view.status !== "reissued" && (
             <ChangeForm label="Reissue" onSubmit={async (reason, requestId, form) => {
               const { error } = await supabase.rpc("support_manage_certificate", { _certificate_id: view.id, _action: "reissue", _reason: reason, _request_id: requestId, _recipient_name: String(form.get("name")) });

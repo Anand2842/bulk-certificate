@@ -830,8 +830,35 @@ export type Database = {
           _rows: Json
           _designs: Json
           _request_id: string
+          _valid_until?: string
         }
         Returns: string
+      }
+      correct_certificate_name: {
+        Args: { _certificate_id: string; _recipient_name: string; _reason: string; _request_id: string }
+        Returns: string
+      }
+      report_wrong_details: {
+        Args: { _token: string; _message: string }
+        Returns: undefined
+      }
+      list_certificate_reports: {
+        Args: { _organization_id: string }
+        Returns: {
+          id: string
+          message: string
+          created_at: string
+          certificate_id: string
+          template_id: string
+          recipient_name: string
+          serial_number: string
+          recipient_email: string | null
+          recipient_phone: string | null
+        }[]
+      }
+      resolve_certificate_report: {
+        Args: { _report_id: string }
+        Returns: undefined
       }
       update_certificate_generation: {
         Args: { _job_id: string; _lease_token: string; _generated: number; _failed: number }
