@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { mapCertificateRecipient, verificationFieldMapping } from "./certificate-issuance";
+import { builtInIssuanceTemplate, certificateDesigns } from "./certificate-designs";
+import { certificateGenerationConfig, mapCertificateRecipient, verificationFieldMapping } from "./certificate-issuance";
 
 describe("verification fields for certificate designs", () => {
   it("keeps the selected column public when its header collides with a private template field", () => {
@@ -24,4 +25,10 @@ it("keeps the mobile number only when its column is chosen", () => {
   const row = { Name: "Asha", Mobile: " 98765 43210 " };
   expect(mapCertificateRecipient(row, "Name", "", {}, [], "Mobile").recipientPhone).toBe("98765 43210");
   expect(mapCertificateRecipient(row, "Name", "", {}, []).recipientPhone).toBeUndefined();
+});
+
+it("tells recipients what the certificate says, not the name of its style", () => {
+  const titles = certificateDesigns.slice(0, 7).map((design) =>
+    certificateGenerationConfig(builtInIssuanceTemplate(design), design.fields, "Institute", null, new Date()).templateName);
+  expect(new Set(titles)).toEqual(new Set(["Certificate of completion"]));
 });

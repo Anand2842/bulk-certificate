@@ -591,7 +591,13 @@ const GenerateCertificates = () => {
               {lowCredits && (
                 <div className="space-y-2 border-t pt-3 text-sm">
                   {usage.data && <UsageNotice usage={usage.data} />}
-                  <p role="status">Add credits to issue these certificates.</p>
+                  <p role="status">
+                    {creditBalance
+                      ? `You can issue ${creditBalance.toLocaleString("en-IN")} of these ${count.toLocaleString("en-IN")} now. Buy more credits for the rest, or upload a shorter list.`
+                      : "Buy credits to issue these certificates."}
+                    {usage.data?.state === "open" && " Everyone at your organisation shares the same free certificates."}
+                    {usage.data?.resets_at && ` They start again on ${longDate(usage.data.resets_at)}.`}
+                  </p>
                   <Button asChild variant="outline" className="w-full"><Link to="/billing" target="_blank" rel="noopener">Get more credits</Link></Button>
                   <Button variant="ghost" className="w-full" disabled={usage.isFetching} onClick={() => void refreshCredits()}>Refresh balance</Button>
                 </div>
@@ -674,7 +680,7 @@ const GenerateCertificates = () => {
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-secondary text-primary"><CheckCircle className="size-7" /></span>
           <div>
             <h2 id="download-heading" ref={heading} tabIndex={-1} className="text-3xl font-extrabold tracking-tight">
-              {isSingle ? "Certificate issued" : `${count.toLocaleString("en-IN")} certificates issued`}
+              {isSingle ? "Certificate issued" : `${count.toLocaleString("en-IN")} ${count === 1 ? "certificate" : "certificates"} issued`}
             </h2>
             <p className="mt-2 text-sm text-muted-foreground">Your device makes the PDFs when you download them. Keep this page open until the download finishes. You can download again any time from your dashboard.</p>
           </div>

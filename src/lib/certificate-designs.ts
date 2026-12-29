@@ -7,6 +7,7 @@ import sectorDesigns from "./sector-designs.json";
 type Design = {
   id: string;
   name: string;
+  title?: string;
   category: string;
   searchTerms?: string;
   sector?: string;
@@ -30,7 +31,7 @@ function field(key: string, label: string, y: number, size: number, color: strin
 /** The six Qertiva template families, from the Visual Asset Kit. */
 const families: Design[] = [
   {
-    id: "signal", name: "Signal", category: "Flagship · Qertiva red", searchTerms: "certificate of completion course",
+    id: "signal", name: "Signal", category: "Flagship · Qertiva red", title: "Certificate of completion", searchTerms: "certificate of completion course",
     surface: "bg-[#fbe3e2]", artwork: "/designs/signal.png", sampleName: "Aarav Sharma",
     sampleData: { course: "Advanced Data Analytics", date: "12 December 2026" },
     fields: [
@@ -40,7 +41,7 @@ const families: Design[] = [
     ],
   },
   {
-    id: "heritage", name: "Heritage", category: "Formal · double rule", searchTerms: "certificate of completion course",
+    id: "heritage", name: "Heritage", category: "Formal · double rule", title: "Certificate of completion", searchTerms: "certificate of completion course",
     surface: "bg-[#f1e7d0]", artwork: "/designs/heritage.png", sampleName: "Ananya Sharma",
     sampleData: { course: "Classical Studies", date: "12 December 2026" },
     fields: [
@@ -50,7 +51,7 @@ const families: Design[] = [
     ],
   },
   {
-    id: "midnight", name: "Midnight", category: "Premium · ink field", searchTerms: "certificate of completion course",
+    id: "midnight", name: "Midnight", category: "Premium · ink field", title: "Certificate of completion", searchTerms: "certificate of completion course",
     surface: "bg-[#dedbe0]", artwork: "/designs/midnight.png", sampleName: "Kabir Singh",
     sampleData: { course: "Executive Leadership", date: "12 December 2026" },
     fields: [
@@ -60,7 +61,7 @@ const families: Design[] = [
     ],
   },
   {
-    id: "swiss", name: "Swiss", category: "Minimal · left aligned", searchTerms: "certificate of completion course",
+    id: "swiss", name: "Swiss", category: "Minimal · left aligned", title: "Certificate of completion", searchTerms: "certificate of completion course",
     surface: "bg-[#dfe7fb]", artwork: "/designs/swiss.png", sampleName: "Sofia Rossi",
     sampleData: { course: "UX Design", date: "12 December 2026" },
     fields: [
@@ -70,7 +71,7 @@ const families: Design[] = [
     ],
   },
   {
-    id: "verdant", name: "Verdant", category: "Fresh · soft green", searchTerms: "certificate of completion course",
+    id: "verdant", name: "Verdant", category: "Fresh · soft green", title: "Certificate of completion", searchTerms: "certificate of completion course",
     surface: "bg-[#dcebdd]", artwork: "/designs/verdant.png", sampleName: "Priya Nair",
     sampleData: { course: "Sustainable Agriculture", date: "12 December 2026" },
     fields: [
@@ -80,7 +81,7 @@ const families: Design[] = [
     ],
   },
   {
-    id: "royal", name: "Royal", category: "Ceremonial · violet", searchTerms: "certificate of completion course",
+    id: "royal", name: "Royal", category: "Ceremonial · violet", title: "Certificate of completion", searchTerms: "certificate of completion course",
     surface: "bg-[#e5e0f4]", artwork: "/designs/royal.png", sampleName: "Rohan Mehta",
     sampleData: { course: "Honours in Mathematics", date: "12 December 2026" },
     fields: [
@@ -241,7 +242,7 @@ export const pendingDesignPrefix = "Preparing built-in design: ";
 
 export function builtInIssuanceTemplate(design: CertificateDesign): IssuanceTemplate {
   return {
-    ...designSettings, name: design.name, background_url: design.artwork,
+    ...designSettings, name: design.name, title: design.title, background_url: design.artwork,
     logo_url: null, signature_url: null, seal_url: null,
     logo_x: 0, logo_y: 0, logo_width: 0, logo_height: 0,
     signature_x: 0, signature_y: 0, signature_width: 0, signature_height: 0,
