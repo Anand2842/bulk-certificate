@@ -64,7 +64,7 @@ export default function Hero() {
         </div>
         <div className="mx-auto w-full max-w-[36rem]">
           <div className="relative">
-            <DesignArtwork design={featuredDesign} qrDataUrl={sampleQr} className="-rotate-2 rounded-lg shadow-[0_50px_110px_#0009]" />
+            <DesignArtwork design={featuredDesign} qrDataUrl={sampleQr} instant className="-rotate-2 rounded-lg shadow-[0_50px_110px_#0009]" />
             <Seal />
           </div>
           <div className="mt-7 flex flex-wrap items-center justify-end gap-x-4 text-sm">

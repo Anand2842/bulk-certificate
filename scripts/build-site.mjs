@@ -75,8 +75,12 @@ await write(new URL("app.html", dist), head(appShell, { title: "Qertiva", unlist
 await write(new URL("verify/index.html", dist), head(appShell, { path: "/verify", title: "Verify a Certificate | Qertiva",
   description: "Check a certificate issued with Qertiva. Enter the code number or scan the QR code to see who issued it, to whom and when." }));
 
+// The app gets ready out of sight behind the readable copy, in the same place, so nothing moves when it takes over.
 const home = renderHome();
-await write(new URL("index.html", dist), swap(swap(shell, /<\/title>/, `</title>\n    <link rel="canonical" href="${site}/" />\n    <meta property="og:url" content="${site}/" />`),
+await write(new URL("index.html", dist), swap(swap(shell, /<\/title>/, `</title>\n    <link rel="canonical" href="${site}/" />\n    <meta property="og:url" content="${site}/" />
+    <link rel="preload" href="/designs/signal.png" as="image" fetchpriority="high" />
+    <link rel="preload" href="/fonts/cormorant-garamond-italic-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <style>#home-static ~ #root { position: absolute; inset: 0 0 auto; visibility: hidden }</style>`),
   /<!--home-static-->/, `<div id="home-static">${home.html}${home.head}</div>
     <script>
       // Someone already signed in goes to the dashboard, so do not show them this page first.

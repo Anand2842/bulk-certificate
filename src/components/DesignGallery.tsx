@@ -6,7 +6,7 @@ import { builtInIssuanceTemplate, designGroups, designSignupPath, templateFamili
 import { certificatePage } from "@/lib/certificate-page";
 import { cn } from "@/lib/utils";
 
-export function DesignArtwork({ design, className, qrDataUrl }: { design: CertificateDesign; className?: string; qrDataUrl?: string }) {
+export function DesignArtwork({ design, className, qrDataUrl, instant }: { design: CertificateDesign; className?: string; qrDataUrl?: string; instant?: boolean }) {
   const template = builtInIssuanceTemplate(design);
   return (
     <figure aria-label={`${design.name} sample`} className={cn("overflow-hidden rounded-sm shadow-[0_10px_24px_#12121629]", className)}>
@@ -18,6 +18,7 @@ export function DesignArtwork({ design, className, qrDataUrl }: { design: Certif
         orgName="Example issuer"
         certificateId={qrDataUrl ? "QRT-2026-SAMPLE" : undefined}
         qrDataUrl={qrDataUrl}
+        instant={instant}
       />
     </figure>
   );
