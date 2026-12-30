@@ -19,6 +19,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/utils";
 import { BatchZipButton } from "@/components/BatchZipButton";
+import { ExportRecordsButton } from "@/components/ExportRecordsButton";
 import { certificateRecordColumns, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { DesignGallery, DesignLibrary, SavedDesignArtwork } from "@/components/DesignGallery";
 import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib/certificate-designs";
@@ -450,7 +451,10 @@ const Dashboard = () => {
           <div className="flex flex-wrap items-center justify-between gap-3">
             {recordReference ? <Button variant="outline" onClick={clearRecordReference}>Show all certificates</Button>
               : <SearchBox label="Search certificates" value={certSearch} onChange={(value) => { setCertSearch(value); setCertPage(0); }} />}
-            <p className="text-sm text-muted-foreground">{certResults.data?.total ?? stats.certificates} issued</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-muted-foreground">{certResults.data?.total ?? stats.certificates} issued</p>
+              {orgId && stats.certificates > 0 && <ExportRecordsButton organizationId={orgId} />}
+            </div>
           </div>
                     <div className="workspace-panel">
             {certResults.isError ? <ListError name="certificates" retry={() => void certResults.refetch()} />

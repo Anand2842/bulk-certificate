@@ -69,9 +69,9 @@ for (const page of pages) {
   else await write(new URL(`.${page.path}/index.html`, dist), html);
 }
 
-// Every address without a file of its own opens the app: sign-in, dashboard, certificates, unknown links.
+// The app's own addresses, listed in vercel.json, open app.html. Vercel answers any other address with 404.html and a 404 status.
 const appShell = shell.replace("<!--home-static-->", "");
-await write(new URL("app.html", dist), head(appShell, { title: "Qertiva", unlisted: true }));
+for (const file of ["app.html", "404.html"]) await write(new URL(file, dist), head(appShell, { title: "Qertiva", unlisted: true }));
 await write(new URL("verify/index.html", dist), head(appShell, { path: "/verify", title: "Verify a Certificate | Qertiva",
   description: "Check a certificate issued with Qertiva. Enter the code number or scan the QR code to see who issued it, to whom and when." }));
 
