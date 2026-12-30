@@ -33,7 +33,7 @@ describe("public pages", () => {
   });
 
   it("holds the policies, About and Contact back until they are approved", () => {
-    for (const page of legal) expect(page.draft, page.path).toBe(true); // None in a fresh clone: Git ignores them.
+    for (const page of legal) expect(page.draft, page.path).toBe(true); // Until VITE_POLICIES_APPROVED is "true".
     expect(html.get("/help")).not.toContain('href="/terms"');
   });
 
