@@ -167,7 +167,7 @@ const Billing = () => {
           {creditPacks.map((pack) => (
             <label key={pack.quantity} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-secondary/60">
               <input type="radio" name="pack" checked={quantity === pack.quantity} onChange={() => setQuantity(pack.quantity)} />
-              <span className="flex-1"><span className="font-semibold">{pack.name}</span> <span className="block text-muted-foreground">{pack.quantity.toLocaleString("en-IN")} credits</span></span>
+              <span className="flex-1"><span className="font-semibold">{pack.name}</span> <span className="block text-muted-foreground">{pack.quantity.toLocaleString("en-IN")} credits{pack.quantity >= 500 && ". Only your branding, full analytics"}</span></span>
               <span className="text-right">
                 {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-muted-foreground">{formatRupees(pack.pricePaise)}</s><span className="sr-only">Launch price </span></>}
                 <strong>{formatRupees(offer ? pack.launchPaise : pack.pricePaise)}</strong>

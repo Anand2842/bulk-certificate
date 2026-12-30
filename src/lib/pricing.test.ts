@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FREE_CERTIFICATES, quoteCreditPack } from "./pricing";
+import { beforeLaunch, FREE_CERTIFICATES, quoteCreditPack } from "./pricing";
 
 const lastLaunchMoment = Date.parse("2027-02-18T23:59:59+05:30");
 const offerEnded = Date.parse("2027-02-19T00:00:00+05:30");
@@ -7,6 +7,11 @@ const offerEnded = Date.parse("2027-02-19T00:00:00+05:30");
 describe("certificate credits", () => {
   it("includes a hundred free certificates a year", () => {
     expect(FREE_CERTIFICATES).toBe(100);
+  });
+
+  it("takes the launch announcement down when 19 January starts in India", () => {
+    expect(beforeLaunch(Date.parse("2027-01-18T23:59:59+05:30"))).toBe(true);
+    expect(beforeLaunch(Date.parse("2027-01-19T00:00:00+05:30"))).toBe(false);
   });
 
   it.each([

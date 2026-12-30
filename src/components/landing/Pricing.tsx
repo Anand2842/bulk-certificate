@@ -55,12 +55,15 @@ export function Pricing() {
           })}
           <li className={row}>
             <h3 className={amount}>Enterprise</h3>
-            <p className="text-muted-foreground">10,000 or more certificates at a custom price. Tell us your batch size.</p>
+            <p className="text-muted-foreground">10,000 or more certificates at a custom price, with everything in Growth. Tell us your batch size.</p>
             <Button variant="outline" asChild className="justify-self-start sm:justify-self-end">
               <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`}><Mail aria-hidden="true" /> Contact sales</a>
             </Button>
           </li>
         </ul>
+        <p className="mt-6 max-w-[44rem] text-muted-foreground">
+          <strong className="text-foreground">Branding.</strong> On Free and Starter, Qertiva’s name appears in small print under the QR code, in emails to recipients and on the verification page. From Growth upwards, only yours does.
+        </p>
         <p className="mt-6 max-w-[44rem] text-muted-foreground"><strong className="text-foreground">GST.</strong> {GST_NOTE}</p>
         <p className="mt-6 max-w-[44rem] text-muted-foreground">
           <strong className="text-foreground">Lifetime verification.</strong> Every certificate, free or paid, stays verifiable for as long as Qertiva operates. There is no renewal fee.

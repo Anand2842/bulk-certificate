@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { DesignArtwork } from "@/components/DesignGallery";
 import { ModuleField } from "@/components/ModuleField";
 import { certificateDesigns, designSignupPath } from "@/lib/certificate-designs";
-import { FREE_CERTIFICATES } from "@/lib/pricing";
+import { beforeLaunch, FREE_CERTIFICATES } from "@/lib/pricing";
 import { SectionMark } from "./SectionMark";
 import { useSampleQr } from "./use-sample-qr";
 
@@ -34,6 +34,7 @@ export default function Hero() {
       <div className="absolute inset-x-0 bottom-0 h-1/3 lg:left-1/2 lg:h-full"><ModuleField /></div>
       <div className="page-width relative grid grid-cols-1 items-center gap-12 pb-14 pt-10 sm:pb-16 sm:pt-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14">
         <div className="min-w-0">
+          {beforeLaunch() && <p className="mb-5 inline-block rounded-full border border-brand-paper/35 px-4 py-1.5 text-sm font-bold">Launching 19 January 2027 — India first</p>}
           <SectionMark className="text-brand-stone">Everything around the certificate</SectionMark>
           <h1 id="hero-title" tabIndex={-1} className="text-[clamp(2.75rem,6.6vw,5.9rem)] font-semibold leading-[1.02] tracking-[-0.015em]">
             <span className="block">Certificates</span>{" "}
