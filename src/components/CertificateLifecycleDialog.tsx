@@ -39,7 +39,7 @@ type LifecycleDetails = { status: string; events: LifecycleEvent[] };
 const actionLabel: Record<LifecycleAction, string> = { correct: "Correct name", revoke: "Revoke", expire: "Expire", reissue: "Reissue" };
 const actionDescription: Record<LifecycleAction, string> = {
   correct: "The code, QR code and link stay the same, and no credit is used. Copies already downloaded or printed keep the old name.",
-  revoke: "The public verification page will show this certificate as revoked.",
+  revoke: "The public verification page will show this certificate as revoked straight away. Copies already downloaded or printed cannot be changed or taken back, but anyone who scans one will see it was revoked.",
   expire: "The public verification page will show this certificate as expired immediately.",
   reissue: "The replacement gets a new certificate ID and verification link. It uses one credit. This certificate will show as replaced straight away.",
 };
