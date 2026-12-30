@@ -29,3 +29,7 @@ export function certificatePagePreset(width: number, height: number) {
 export function certificateFieldWidth(maxWidth: number | null | undefined, pageWidth: number) {
   return maxWidth ? Math.min(maxWidth, pageWidth) : undefined;
 }
+
+/** Pictures a design may use. The storage bucket refuses anything else. */
+export const artworkTypes = "image/png,image/jpeg,image/webp";
+export const maxArtworkBytes = 10 * 1024 * 1024;

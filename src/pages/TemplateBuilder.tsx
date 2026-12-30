@@ -36,8 +36,8 @@ import { hasGrowthPlan } from "@/lib/usage";
 import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/certificate-layout";
 import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
 import {
-  certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
-  isCertificatePageSide, maxCertificatePageSide, minCertificatePageSide,
+  artworkTypes, certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
+  isCertificatePageSide, maxArtworkBytes, maxCertificatePageSide, minCertificatePageSide,
 } from "@/lib/certificate-page";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import {
@@ -448,13 +448,15 @@ const TemplateBuilder = () => {
       setUploadError("Your workspace is unavailable. Try again before uploading.");
       return;
     }
-    if (file.type && !file.type.startsWith("image/")) {
-      setUploadError("Choose an image file, such as PNG or JPEG.");
+    if (!artworkTypes.split(",").includes(file.type) || file.size > maxArtworkBytes) {
+      setUploadError("Choose a PNG, JPEG or WebP picture up to 10 MB.");
       return;
     }
 
     setUploading(type);
     try {
+      // A renamed or damaged file is refused here, before it is stored.
+      (await createImageBitmap(file)).close();
       const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "image";
       const path = `${orgId}/${type}-${crypto.randomUUID()}.${ext}`;
       const bucket = supabase.storage.from("certificate-templates");
@@ -916,7 +918,7 @@ const TemplateBuilder = () => {
                   (!orgId || uploading) && "cursor-default opacity-60")}>
                   {uploading === type ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
                   {uploading === type ? "Uploading…" : url ? "Replace" : "Upload"}
-                  <input type="file" accept="image/*" className="sr-only" disabled={!orgId || uploading !== null}
+                  <input type="file" accept={artworkTypes} className="sr-only" disabled={!orgId || uploading !== null}
                     aria-label={`${url ? "Replace" : "Upload"} ${label.toLowerCase()}`}
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
