@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { certificateDesigns } from "@/lib/certificate-designs";
-import { pages, renderPage } from "./entry";
+import { pages, renderHome, renderPage } from "./entry";
 
 const legal = pages.filter(({ path }) => ["/terms", "/privacy", "/refunds", "/about", "/contact"].includes(path));
 const published = pages.filter(({ draft }) => !draft);
@@ -35,6 +35,13 @@ describe("public pages", () => {
   it("holds the policies, About and Contact back until they are approved", () => {
     for (const page of legal) expect(page.draft, page.path).toBe(true); // Until VITE_POLICIES_APPROVED is "true".
     expect(html.get("/help")).not.toContain('href="/terms"');
+  });
+
+  it("makes no claim that is ruled out: old free allowance, one-year codes, GST added, demos or speed", () => {
+    const text = (markup: string) => markup.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ");
+    const ruledOut = /250 (certificates )?free|250 free|one[- ]year (validity|verification)|valid for (one|1) year|extension credit|\+ ?GST|plus GST|book a demo|in seconds|instant(ly)? verif/i;
+    const surfaces = [renderHome().html, ...published.map(renderPage), ...legal.map(renderPage)];
+    for (const markup of surfaces) expect(text(markup).match(ruledOut)?.[0]).toBeUndefined();
   });
 
   it("ends every certificate page in the generator", () => {

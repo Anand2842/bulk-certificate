@@ -71,7 +71,7 @@ export default function Index() {
         <section aria-labelledby="templates" className="page-width py-20 sm:py-28">
           <div className="mb-10 flex flex-wrap items-end justify-between gap-6 sm:mb-14">
             <div>
-              <SectionMark number="01">Certificate templates</SectionMark>
+              <SectionMark>Certificate templates</SectionMark>
               <h2 id="templates" tabIndex={-1} className="landing-title">Beautiful first. <em>Verifiable always.</em></h2>
             </div>
             <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing, in English, Hindi or Marathi. Or bring your own blank template. Your identity stays yours.</p>
@@ -89,7 +89,7 @@ export default function Index() {
           <h2 id="get-started" className="text-[clamp(3.6rem,11vw,10rem)] font-semibold leading-[.95] tracking-[-0.015em]">
             Issue <em className="block font-serif font-medium tracking-normal text-[#FFD9E1]">proof.</em>
           </h2>
-          <p className="mx-auto mt-7 max-w-[32rem] text-xl font-medium">Your template, your sheet. Your first {FREE_CERTIFICATES} certificates every year are free, QR code included.</p>
+          <p className="mx-auto mt-7 max-w-[32rem] text-xl font-medium">Your template, your sheet. {FREE_CERTIFICATES} free certificates every year, QR verification included.</p>
           <Button asChild size="xl" className="mt-9 bg-white text-brand-red-deep hover:bg-brand-paper focus-visible:ring-white focus-visible:ring-offset-brand-red">
             <Link to="/login?mode=signup">Start free</Link>
           </Button>

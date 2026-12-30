@@ -30,7 +30,7 @@ export function Pricing() {
           </div>
           <div className="max-w-[23rem]">
             <p className="text-lg text-muted-foreground">
-              Your first {FREE_CERTIFICATES} certificates every year are free, QR code included. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
+              {FREE_CERTIFICATES} free certificates every year, QR verification included. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
             </p>
             <Button asChild className="mt-5"><Link to="/login?mode=signup">Start free <ArrowRight aria-hidden="true" /></Link></Button>
           </div>
@@ -49,24 +49,24 @@ export function Pricing() {
                   {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-base font-medium text-muted-foreground">{formatRupees(pricePaise)}</s><span className="sr-only">Launch price </span></>}
                   {formatRupees(paise)}
                 </p>
-                <p className={rate}>₹{(paise / quantity / 100).toFixed(2)} per certificate</p>
+                <p className={rate}>₹{(paise / quantity / 100).toFixed(2)} per certificate{offer && <span className="block tracking-normal">Launch offer until 18 Feb</span>}</p>
               </li>
             );
           })}
           <li className={row}>
             <h3 className={amount}>Enterprise</h3>
-            <p className="text-muted-foreground">10,000 or more certificates at a custom price, with everything in Growth. Tell us your batch size.</p>
+            <p className="text-muted-foreground">10,000 or more certificates at a custom ₹4–₹5 each, with everything in Growth. Tell us your batch size.</p>
             <Button variant="outline" asChild className="justify-self-start sm:justify-self-end">
               <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`}><Mail aria-hidden="true" /> Contact sales</a>
             </Button>
           </li>
         </ul>
         <p className="mt-6 max-w-[44rem] text-muted-foreground">
-          <strong className="text-foreground">Branding.</strong> On Free and Starter, Qertiva’s name appears in small print under the QR code, in emails to recipients and on the verification page. From Growth upwards, only yours does.
+          <strong className="text-foreground">Branding.</strong> On Free and Starter, Qertiva’s name appears in small print under the QR code and on the verification page. From Growth upwards, only yours does.
         </p>
         <p className="mt-6 max-w-[44rem] text-muted-foreground"><strong className="text-foreground">GST.</strong> {GST_NOTE}</p>
         <p className="mt-6 max-w-[44rem] text-muted-foreground">
-          <strong className="text-foreground">Lifetime verification.</strong> Every certificate, free or paid, stays verifiable for as long as Qertiva operates. There is no renewal fee.
+          <strong className="text-foreground">Lifetime QR verification, no renewal fees.</strong> Every certificate, free or paid, stays verifiable for as long as Qertiva operates.
         </p>
         {!!coupons?.length && (
           <div className="mt-8">

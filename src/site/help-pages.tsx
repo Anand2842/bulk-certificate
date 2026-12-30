@@ -87,12 +87,12 @@ const articles: Article[] = [
     slug: "pricing-and-gst", heading: "Prices and GST", title: "Prices, Credits, Receipts and GST | Qertiva Help",
     description: "What Qertiva costs, how free certificates and credits work, which plans are in the launch offer, and whether GST is charged.",
     summary: "Free certificates, credit packs, the launch offer and receipts.",
-    intro: <p>Your organisation gets {FREE_CERTIFICATES} certificates free every year, QR code included. After that you buy credits in packs. One credit issues one certificate.</p>,
+    intro: <p>Your organisation gets {FREE_CERTIFICATES} free certificates every year, QR verification included. After that you buy credits in packs. One credit issues one certificate.</p>,
     body: <>
       <Block title="Credit packs">
         <Table caption="Credit packs" head={["Pack", "Certificates", "Until 18 February 2027", "Full price"]} rows={[
           ...creditPacks.map(({ name, quantity, launchPaise, pricePaise }) => [name, quantity.toLocaleString("en-IN"), formatRupees(launchPaise), formatRupees(pricePaise)]),
-          ["Enterprise", "10,000 or more", "Not in the offer", "Custom"],
+          ["Enterprise", "10,000 or more", "Not in the offer", "Custom, ₹4–₹5 each"],
         ]} />
         <p>The launch offer is 50% off Starter, Growth and Institute until 18 February 2027. Enterprise is priced separately and is not part of the offer.</p>
       </Block>

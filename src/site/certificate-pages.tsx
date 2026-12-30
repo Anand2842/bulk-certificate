@@ -66,7 +66,7 @@ const pages: CertificatePage[] = [
       ["Software or skills covered", "Tally, MS Excel, Python. This is what employers search for."],
       ["Grade, if you give one", "Keep the scale printed on the certificate or in your records."],
       ["Centre name and address", "Add the centre code if you are part of a franchise."],
-      ["QR code and code number", "Lets an employer confirm the certificate in seconds."],
+      ["QR code and code number", "Lets an employer confirm the certificate with one scan."],
     ],
     wording: [
       { text: "This is to certify that [name] has successfully completed the [course] at [institute], [city], from [start date] to [end date], with grade [grade]." },

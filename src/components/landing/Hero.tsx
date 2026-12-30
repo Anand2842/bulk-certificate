@@ -2,7 +2,6 @@ import { ArrowUpRight, Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DesignArtwork } from "@/components/DesignGallery";
-import { ModuleField } from "@/components/ModuleField";
 import { certificateDesigns, designSignupPath } from "@/lib/certificate-designs";
 import { beforeLaunch, FREE_CERTIFICATES } from "@/lib/pricing";
 import { SectionMark } from "./SectionMark";
@@ -31,7 +30,6 @@ export default function Hero() {
 
   return (
     <section aria-labelledby="hero-title" className="on-ink relative overflow-hidden bg-brand-ink pt-[4.5rem] text-brand-paper">
-      <div className="absolute inset-x-0 bottom-0 h-1/3 lg:left-1/2 lg:h-full"><ModuleField /></div>
       <div className="page-width relative grid grid-cols-1 items-center gap-12 pb-14 pt-10 sm:pb-16 sm:pt-16 lg:grid-cols-[1.05fr_.95fr] lg:gap-14">
         <div className="min-w-0">
           {beforeLaunch() && <p className="mb-5 inline-block rounded-full border border-brand-paper/35 px-4 py-1.5 text-sm font-bold">Launching 19 January 2027 — India first</p>}
@@ -52,12 +50,11 @@ export default function Hero() {
             </Button>
           </div>
           <p className="mt-4 flex items-center gap-2 text-sm text-brand-stone">
-            <Check className="size-4" aria-hidden="true" /> {FREE_CERTIFICATES} certificates free every year, QR code included
+            <Check className="size-4" aria-hidden="true" /> {FREE_CERTIFICATES} free certificates every year, QR verification included
           </p>
           <ol className="mt-10 grid grid-cols-3 border-t border-brand-paper/15">
-            {chapters.map((chapter, index) => (
+            {chapters.map((chapter) => (
               <li key={chapter} className="border-brand-paper/15 pr-3 pt-4 text-sm font-bold leading-snug sm:text-base [&+li]:border-l [&+li]:pl-4">
-                <span className="mb-1 block font-mono text-xs font-medium text-brand-blush">0{index + 1}</span>
                 {chapter}
               </li>
             ))}

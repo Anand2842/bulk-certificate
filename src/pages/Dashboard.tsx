@@ -19,9 +19,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/utils";
 import { BatchZipButton } from "@/components/BatchZipButton";
+import { ExportRecordsButton } from "@/components/ExportRecordsButton";
 import { certificateRecordColumns, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { DesignGallery, DesignLibrary, SavedDesignArtwork } from "@/components/DesignGallery";
-import { ModuleField } from "@/components/ModuleField";
 import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib/certificate-designs";
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -378,7 +378,6 @@ const Dashboard = () => {
           )}
           {orgId && canManageCertificates && <RecipientReports organizationId={orgId} onManage={setManagedCertificate} />}
           <section className="relative isolate overflow-hidden rounded-[32px] bg-brand-ink px-5 py-8 text-brand-paper sm:px-9 sm:py-11">
-            <div className="absolute inset-y-0 right-0 -z-10 hidden w-1/4 sm:block"><ModuleField /></div>
             <h2 className="max-w-[20ch] text-3xl font-semibold leading-[1.05] tracking-[-0.015em] sm:text-5xl">Make your next certificate</h2>
             <p className="mt-3 max-w-[38ch] text-sm text-brand-stone sm:text-base">Choose a design and issue one certificate or a whole batch.</p>
             <Button asChild className="mt-5"><Link to="/generate">Create certificate <ArrowRight /></Link></Button>
@@ -463,7 +462,10 @@ const Dashboard = () => {
           <div className="flex flex-wrap items-center justify-between gap-3">
             {recordReference ? <Button variant="outline" onClick={clearRecordReference}>Show all certificates</Button>
               : <SearchBox label="Search certificates" value={certSearch} onChange={(value) => { setCertSearch(value); setCertPage(0); }} />}
-            <p className="text-sm text-muted-foreground">{certResults.data?.total ?? stats.certificates} issued</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-muted-foreground">{certResults.data?.total ?? stats.certificates} issued</p>
+              {orgId && stats.certificates > 0 && <ExportRecordsButton organizationId={orgId} />}
+            </div>
           </div>
                     <div className="workspace-panel">
             {certResults.isError ? <ListError name="certificates" retry={() => void certResults.refetch()} />

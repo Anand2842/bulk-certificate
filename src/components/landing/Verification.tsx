@@ -35,7 +35,7 @@ export default function Verification() {
   return (
     <section aria-labelledby="verification" className="page-width grid grid-cols-1 items-center gap-14 py-20 sm:py-28 lg:grid-cols-2 lg:gap-20">
       <div className="min-w-0">
-        <SectionMark number="03">QR verification</SectionMark>
+        <SectionMark>QR verification</SectionMark>
         <h2 id="verification" tabIndex={-1} className="landing-title">One scan. <em>Certain.</em></h2>
         <p className="mt-6 max-w-[30rem] text-lg text-muted-foreground">
           Anyone can scan a Qertiva QR code and confirm the certificate is genuine. No account, no app, no chasing the issuer.

@@ -2,7 +2,7 @@ import { SectionMark } from "./SectionMark";
 
 const steps = [
   { title: "Issued", detail: "Generated from your sheet, each certificate with its own QR code and code number." },
-  { title: "Verified", detail: "An employer, client or recipient scans. The record opens in seconds." },
+  { title: "Verified", detail: "An employer, client or recipient scans the code and sees the record." },
   { title: "Kept current", detail: "Revoke, expire or reissue it at any time. The code on the original shows its status now." },
 ];
 
@@ -16,7 +16,7 @@ export default function Traceability() {
   return (
     <section aria-labelledby="traceability" className="page-width pb-20 sm:pb-28">
       <div className="on-ink rounded-[32px] bg-brand-ink px-5 py-10 text-brand-paper sm:p-14">
-        <SectionMark number="04" className="text-brand-stone">Traceability</SectionMark>
+        <SectionMark className="text-brand-stone">Traceability</SectionMark>
         <h2 id="traceability" tabIndex={-1} className="landing-title">Every code, <em>accounted for.</em></h2>
         <ol className="mt-12 grid gap-8 md:grid-cols-3 md:gap-0">
           {steps.map(({ title, detail }, index) => (

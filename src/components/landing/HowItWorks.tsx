@@ -28,7 +28,7 @@ export default function HowItWorks() {
       <div className="page-width">
         <div className="mb-12 flex flex-wrap items-end justify-between gap-6 sm:mb-16">
           <div>
-            <SectionMark number="02" className="text-brand-stone">Bulk QR generation</SectionMark>
+            <SectionMark className="text-brand-stone">Bulk QR generation</SectionMark>
             <h2 id="bulk" tabIndex={-1} className="landing-title">Names in. <em>Proof out.</em></h2>
           </div>
           <p className="max-w-[21rem] text-lg text-brand-stone">
@@ -65,10 +65,9 @@ export default function HowItWorks() {
           </div>
         </div>
         <ol className="mt-16 grid gap-x-6 gap-y-8 border-t border-brand-paper/15 pt-8 sm:grid-cols-2 lg:grid-cols-4">
-          {steps.map(({ title, detail }, index) => (
+          {steps.map(({ title, detail }) => (
             <li key={title}>
-              <span aria-hidden="true" className="font-mono text-xs font-medium text-brand-blush">0{index + 1}</span>
-              <h3 className="mt-2 text-xl font-semibold">{title}</h3>
+              <h3 className="text-xl font-semibold">{title}</h3>
               <p className="mt-2 text-brand-stone">{detail}</p>
             </li>
           ))}

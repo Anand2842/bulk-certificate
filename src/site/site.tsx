@@ -165,7 +165,7 @@ export function Generator({ design, title = "Make yours now." }: { design?: stri
     <section className="mt-10 bg-brand-red px-5 py-16 text-center text-white sm:py-20">
       <h2 className="text-[clamp(2.2rem,6vw,4.5rem)] font-semibold leading-none tracking-[-0.015em]">{title}</h2>
       <p className="mx-auto mt-5 max-w-[34rem] text-lg font-medium">
-        {FREE_CERTIFICATES} certificates free every year, QR code included. Type one name, or upload a CSV or Excel sheet for the whole batch.
+        {FREE_CERTIFICATES} free certificates every year, QR verification included. Type one name, or upload a CSV or Excel sheet for the whole batch.
       </p>
       <a href={design ? designSignupPath(design) : signupPath} className={cn(buttonVariants({ size: "xl" }), "mt-8 bg-white text-brand-red-deep hover:bg-brand-paper")}>Open the certificate generator</a>
     </section>

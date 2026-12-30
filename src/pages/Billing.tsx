@@ -171,6 +171,7 @@ const Billing = () => {
               <span className="text-right">
                 {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-muted-foreground">{formatRupees(pack.pricePaise)}</s><span className="sr-only">Launch price </span></>}
                 <strong>{formatRupees(offer ? pack.launchPaise : pack.pricePaise)}</strong>
+                {offer && <span className="block text-muted-foreground">Launch offer until 18 Feb</span>}
               </span>
             </label>
           ))}
@@ -197,7 +198,7 @@ const Billing = () => {
             )}
             {applied && <p className="text-sm text-muted-foreground">{applied.percent}% discount applied</p>}
           </div>
-          <div className="flex justify-between border-t pt-4 font-semibold"><span>Total</span><span>{total === null ? "—" : formatRupees(total)}</span></div>
+          <div className="flex justify-between border-t pt-4 font-semibold"><span>Total payable</span><span>{total === null ? "—" : formatRupees(total)}</span></div>
           <p className="text-sm text-muted-foreground">{GST_NOTE}{POLICIES_APPROVED && <> <a href="/refunds" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Refund policy</a></>}</p>
           <Button variant="hero" className="w-full" disabled={total === null || needsCoupon || busy || applying || checkingPayment} onClick={startCheckout}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Pay securely
