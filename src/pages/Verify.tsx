@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback, useRef } from "react";
+﻿import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { IssuerBrand, PublicLayout } from "@/components/PublicLayout";
 import { ArrowUpRight, ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { certificateVerdict, longDate, lookupCode } from "@/lib/verdict";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 import { brandTextOn, isBrandColor, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 
@@ -34,7 +35,6 @@ type DigitalVerification = Database["public"]["Functions"]["get_certificate_veri
 
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const lifecycleRefreshMs = 30_000;
-const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
 const failure = (error: unknown) => (error as { code?: string } | null)?.code === "PT429" ? "too-many" as const : "network-error" as const;
 const logScan = (token: string) => {
   void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
@@ -60,8 +60,7 @@ const Verify = () => {
   }, []);
 
   const handleVerify = useCallback(async (code: string) => {
-    const trimmed = code.trim();
-    const token = /^(qrt|cert)-/i.test(trimmed) ? trimmed.toUpperCase() : trimmed;
+    const token = lookupCode(code);
     if (!token) return;
     const request = ++lookup.current;
     setStatus("loading");
@@ -89,7 +88,10 @@ const Verify = () => {
     }
 
     try {
-      const { data, error } = await supabase.rpc("get_certificate_verification_page", { _token: token });
+      // The page may already be looking this code up. See src/early-verify.ts.
+      const early = window.earlyLookup?.token === token ? window.earlyLookup.answer : undefined;
+      const { data, error } = await (early ?? supabase.rpc("get_certificate_verification_page", { _token: token }));
+      window.earlyLookup = undefined;
       if (error) throw error;
       if (request !== lookup.current) return;
       const result = data?.[0];
@@ -159,6 +161,9 @@ const Verify = () => {
     }
     return invalidateLookup;
   }, [tokenFromUrl, handleVerify, invalidateLookup]);
+
+  // The full page has its result, so the quick answer shown before it can go.
+  useLayoutEffect(() => { if (status !== "idle" && status !== "loading") document.getElementById("early-verify")?.remove(); }, [status]);
 
   const recipientData = certificate?.recipient_data as Record<string, string> | undefined;
   const isRevoked = certificate?.status === "revoked";
@@ -326,8 +331,8 @@ const VerifiedCard = ({
       <div className="h-14 w-14 rounded-full bg-success-soft flex items-center justify-center mb-3">
         <CheckCircle className="h-8 w-8 text-success" />
       </div>
-      <h3 className="font-heading text-2xl font-bold text-success">Verified genuine</h3>
-      <p className="mt-1 text-sm text-muted-foreground">This certificate is genuine.</p>
+      <h3 className="font-heading text-2xl font-bold text-success">{certificateVerdict("active").title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{certificateVerdict("active").text}</p>
     </div>
     <div className="space-y-0 text-sm">
       {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
@@ -362,8 +367,8 @@ const RevokedCard = ({ certificate, displayName }: { certificate: CertificateRes
       <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
         <AlertTriangle className="h-8 w-8 text-warning" />
       </div>
-      <h3 className="font-heading text-2xl font-bold text-warning">Certificate revoked</h3>
-      <p className="mt-1 text-sm text-muted-foreground">The issuer has withdrawn this certificate.</p>
+      <h3 className="font-heading text-2xl font-bold text-warning">{certificateVerdict("revoked").title}</h3>
+      <p className="mt-1 text-sm text-muted-foreground">{certificateVerdict("revoked").text}</p>
     </div>
     <div className="space-y-0 text-sm">
       {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
@@ -388,7 +393,7 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
         <Clock className="h-8 w-8 text-warning" />
       </div>
       <h3 className="font-heading text-2xl font-bold text-warning">
-        {certificate.status === "expired" || certificate.status === "ended" ? "Validity ended" : `Certificate ${certificate.status}`}
+        {certificateVerdict(certificate.status).title}
       </h3>
     </div>
     <div className="space-y-0 text-sm">
@@ -397,8 +402,7 @@ const OtherStatusCard = ({ certificate, displayName }: { certificate: Certificat
       <Row label="Issued on" value={longDate(certificate.issued_at)} />
       {certificate.status === "ended" && certificate.valid_until && <Row label="Valid until" value={longDate(certificate.valid_until)} />}
       <Row label="Code number" value={certificate.serial_number} />
-      {certificate.status === "reissued" && <p className="pt-3 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
-      {(certificate.status === "expired" || certificate.status === "ended") && <p className="pt-3 text-muted-foreground">This certificate was genuine. Its validity has ended. The record remains with the issuer.</p>}
+      <p className="pt-3 text-muted-foreground">{certificateVerdict(certificate.status).text}</p>
     </div>
   </div>
 );

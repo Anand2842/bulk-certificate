@@ -71,7 +71,13 @@ for (const page of pages) {
 
 // The app's own addresses, listed in vercel.json, open app.html. Vercel answers any other address with 404.html and a 404 status.
 const appShell = shell.replace("<!--home-static-->", "");
-for (const name of ["app.html", "404.html"]) await write(new URL(name, dist), head(appShell, { title: "Qertiva", unlisted: true }));
+await write(new URL("404.html", dist), head(appShell, { title: "Qertiva", unlisted: true }));
+// A scanned code is looked up while the app is still downloading. First in the head: a script after the stylesheet would wait for it.
+const [{ output: [early] }] = await build({ logLevel: "warn", build: { write: false, copyPublicDir: false,
+  lib: { entry: "src/early-verify.ts", formats: ["iife"], name: "earlyVerify" } } });
+await write(new URL("app.html", dist), swap(head(appShell, { title: "Qertiva", unlisted: true }), /<head>/, `<head>
+    <script>${early.code.trim().replace(/<\//g, "<\\/")}</script>
+    <style>#early-verify ~ #root { position: absolute; inset: 0 0 auto; visibility: hidden }</style>`));
 await write(new URL("verify/index.html", dist), head(appShell, { path: "/verify", title: "Verify a Certificate | Qertiva",
   description: "Check a certificate issued with Qertiva. Enter the code number or scan the QR code to see who issued it, to whom and when." }));
 
