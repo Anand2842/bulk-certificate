@@ -46,7 +46,7 @@ const articles: Article[] = [
     body: <>
       <Block title="Prepare the image">
         <Bullets items={[
-          <>{strong("Type:")} PNG or JPEG. If your design is a PDF, a Canva file or a Word file, export it as PNG first.</>,
+          <>{strong("Type:")} PNG, JPEG or a one-page PDF. If your design is a Canva or Word file, export it as one of these first.</>,
           <>{strong("Size for printing:")} 3508 × 2480 pixels for A4 landscape. Smaller images look soft on paper.</>,
           <>{strong("Space:")} leave a clear area for the name, and a plain corner for the QR code.</>,
         ]} />

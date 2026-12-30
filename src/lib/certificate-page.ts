@@ -32,6 +32,8 @@ export function certificateFieldWidth(maxWidth: number | null | undefined, pageW
 
 /** Pictures a design may use. The storage bucket refuses anything else. */
 export const artworkTypes = "image/png,image/jpeg,image/webp";
+/** A background may also be a one-page PDF, which is turned into a picture before it is stored. */
+export const backgroundTypes = `${artworkTypes},application/pdf`;
 export const maxArtworkBytes = 10 * 1024 * 1024;
 
 /** What an uploaded background will lose on this page. It fills the page without being stretched, so another shape is cropped. */

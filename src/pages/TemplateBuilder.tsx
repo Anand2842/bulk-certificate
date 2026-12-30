@@ -36,7 +36,7 @@ import { hasGrowthPlan } from "@/lib/usage";
 import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/certificate-layout";
 import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
 import {
-  artworkTypes, certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
+  artworkTypes, backgroundTypes, certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
   backgroundPictureNote, isCertificatePageSide, maxArtworkBytes, maxCertificatePageSide, minCertificatePageSide,
 } from "@/lib/certificate-page";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
@@ -450,13 +450,21 @@ const TemplateBuilder = () => {
       setUploadError("Your workspace is unavailable. Try again before uploading.");
       return;
     }
-    if (!artworkTypes.split(",").includes(file.type) || file.size > maxArtworkBytes) {
-      setUploadError("Choose a PNG, JPEG or WebP picture up to 10 MB.");
+    if (!(type === "background" ? backgroundTypes : artworkTypes).split(",").includes(file.type) || file.size > maxArtworkBytes) {
+      setUploadError(`Choose a ${type === "background" ? "PDF, " : ""}PNG, JPEG or WebP picture up to 10 MB.`);
       return;
     }
 
     setUploading(type);
     try {
+      if (file.type === "application/pdf") {
+        try {
+          file = await (await import("@/lib/pdf-picture")).pdfPicture(file);
+        } catch {
+          setUploadError("This PDF could not be used. It must have one page and no password. You can also save it as a PNG and upload that.");
+          return;
+        }
+      }
       // A renamed or damaged file is refused here, before it is stored.
       const picture = await createImageBitmap(file);
       const { width, height } = picture;
@@ -923,7 +931,7 @@ const TemplateBuilder = () => {
                   (!orgId || uploading) && "cursor-default opacity-60")}>
                   {uploading === type ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
                   {uploading === type ? "Uploading…" : url ? "Replace" : "Upload"}
-                  <input type="file" accept={artworkTypes} className="sr-only" disabled={!orgId || uploading !== null}
+                  <input type="file" accept={type === "background" ? backgroundTypes : artworkTypes} className="sr-only" disabled={!orgId || uploading !== null}
                     aria-label={`${url ? "Replace" : "Upload"} ${label.toLowerCase()}`}
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
