@@ -28,6 +28,9 @@ function field(key: string, label: string, y: number, size: number, color: strin
   };
 }
 
+/** For artwork with wording just above and below the name: a long name gets smaller instead of taking a second line. */
+const oneLine = (name: PreviewField): PreviewField => ({ ...name, max_lines: 1 });
+
 /** The six Qertiva template families, from the Visual Asset Kit. */
 const families: Design[] = [
   {
@@ -139,7 +142,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#fbe7db]", artwork: "/designs/completion.png", sampleName: "Ananya Rao",
     sampleData: { course: "Foundations of Design" },
     fields: [
-      field("recipient_name", "Recipient name", 52, 42, "#6c3027"),
+      oneLine(field("recipient_name", "Recipient name", 52, 42, "#6c3027")),
       field("course", "Course or programme", 70, 24, "#865c4d"),
     ],
   },
@@ -149,7 +152,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#dceeea]", artwork: "/designs/participation.png", sampleName: "Avery Patel",
     sampleData: { event: "Design Together Workshop", date: "14 May 2026" },
     fields: [
-      field("recipient_name", "Recipient name", 52, 42, "#103f41"),
+      oneLine(field("recipient_name", "Recipient name", 52, 42, "#103f41")),
       field("event", "Event or workshop", 66, 24, "#246966"),
       field("date", "Event date", 74, 16, "#246966"),
     ],
@@ -160,7 +163,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#f5e3e9]", artwork: "/designs/appreciation.png", sampleName: "Maya Sharma",
     sampleData: { contribution: "Mentoring our community design team", date: "14 May 2026" },
     fields: [
-      field("recipient_name", "Recipient name", 52, 42, "#572843"),
+      oneLine(field("recipient_name", "Recipient name", 52, 42, "#572843")),
       field("contribution", "Contribution", 66, 23, "#754860"),
       field("date", "Recognition date", 74, 16, "#754860"),
     ],
@@ -171,7 +174,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#dfebf8]", artwork: "/designs/training-completion.png", sampleName: "Riya Menon",
     sampleData: { programme: "Data Literacy Essentials", date: "14 May 2026" },
     fields: [
-      field("recipient_name", "Recipient name", 52, 42, "#1d375a"),
+      oneLine(field("recipient_name", "Recipient name", 52, 42, "#1d375a")),
       field("programme", "Training programme", 66, 24, "#355b80"),
       field("date", "Completion date", 74, 16, "#355b80"),
     ],
@@ -182,7 +185,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#f4e9cf]", artwork: "/designs/internship.png", sampleName: "Kabir Shah",
     sampleData: { role: "Product Design Intern", period: "May to July 2026" },
     fields: [
-      field("recipient_name", "Recipient name", 52, 42, "#473918"),
+      oneLine(field("recipient_name", "Recipient name", 52, 42, "#473918")),
       field("role", "Internship role", 66, 24, "#695226"),
       field("period", "Internship period", 74, 16, "#695226"),
     ],
@@ -192,7 +195,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#e2e7fd]", artwork: "/designs/achievement.png", sampleName: "Nisha Kapoor",
     sampleData: { achievement: "Excellence in visual design" },
     fields: [
-      field("recipient_name", "Recipient name", 55, 42, "#1d2d70"),
+      oneLine(field("recipient_name", "Recipient name", 55, 42, "#1d2d70")),
       field("achievement", "Achievement", 72, 24, "#394481"),
     ],
   },
@@ -201,7 +204,7 @@ export const certificateDesigns: Design[] = [
     surface: "bg-[#dcece3]", artwork: "/designs/birth.png", sampleName: "Aarav Mehta",
     sampleData: { date_of_birth: "14 May 2026", place_of_birth: "Pune, India" },
     fields: [
-      field("recipient_name", "Child’s full name", 46.5, 40, "#234c40"),
+      oneLine(field("recipient_name", "Child’s full name", 46.5, 40, "#234c40")),
       field("date_of_birth", "Date of birth", 65.5, 23, "#234c40"),
       field("place_of_birth", "Place of birth", 76, 21, "#234c40"),
     ],
