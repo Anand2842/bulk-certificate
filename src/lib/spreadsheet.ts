@@ -1,16 +1,32 @@
 import Papa from "papaparse";
 
 export type SpreadsheetRow = Record<string, string>;
-export interface Spreadsheet { headers: string[]; rows: SpreadsheetRow[]; note?: string }
+/** `numbers` holds each row's number in the file. `sheets` is set when an Excel file has more than one. */
+export interface Spreadsheet { headers: string[]; rows: SpreadsheetRow[]; numbers: number[]; blank: number; sheet?: string; sheets?: string[] }
 
 const hasValue = (cell: unknown) => String(cell ?? "").trim() !== "";
 const shown = 10;
 
-/** "Row 4 has" or "Rows 4, 9 and 3 more have", using the row numbers the person sees in their file. */
-function rowsHave(rows: number[]) {
+/** "Rows 4, 9 and 3 more", using the row numbers the person sees in their file. */
+export function listRows(rows: number[]) {
   const list = rows.slice(0, shown).join(", ");
-  return rows.length === 1 ? `Row ${list} has` : `Rows ${list}${rows.length > shown ? ` and ${rows.length - shown} more` : ""} have`;
+  return `${rows.length === 1 ? "Row" : "Rows"} ${list}${rows.length > shown ? ` and ${rows.length - shown} more` : ""}`;
 }
+
+/** The positions of rows that repeat an earlier person: the same name and email, or with no email, the same whole row. */
+export function repeatedRows(rows: SpreadsheetRow[], nameColumn: string, emailColumn: string) {
+  const seen = new Set<string>();
+  return rows.flatMap((row, index) => {
+    const email = emailColumn && row[emailColumn];
+    const key = (email ? [row[nameColumn], email] : ["", ...Object.values(row)]).join("\u0000").toLowerCase().replace(/ +/g, " ");
+    if (seen.has(key)) return [index];
+    seen.add(key);
+    return [];
+  });
+}
+
+/** "Row 4 has" or "Rows 4, 9 and 3 more have". */
+const rowsHave = (rows: number[]) => `${listRows(rows)} ${rows.length === 1 ? "has" : "have"}`;
 
 function decodeCsv(bytes: ArrayBuffer) {
   const start = new Uint8Array(bytes.slice(0, 2));
@@ -29,6 +45,7 @@ function readGrid(grid: string[][], headerIndex: number, checkShortRows: boolean
   const problems: string[] = [];
   const short: number[] = [], long: number[] = [], lost: number[] = [], broken: number[] = [];
   const rows: SpreadsheetRow[] = [];
+  const numbers: number[] = [];
   const unnamed = new Set<number>();
 
   grid.forEach((cells, index) => {
@@ -38,6 +55,7 @@ function readGrid(grid: string[][], headerIndex: number, checkShortRows: boolean
     if (cells.some((cell) => /\?{3,}/.test(String(cell)))) lost.push(index + 1);
     if (cells.some((cell) => /^#(N\/A|REF!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!)$/.test(String(cell).trim()))) broken.push(index + 1);
     headings.forEach((name, column) => { if (!name && hasValue(cells[column])) unnamed.add(column + 1); });
+    numbers.push(index + 1);
     rows.push(Object.fromEntries(headings.flatMap((name, column) => name ? [[name, String(cells[column] ?? "").trim()]] : [])));
   });
 
@@ -51,10 +69,11 @@ function readGrid(grid: string[][], headerIndex: number, checkShortRows: boolean
   const headers = headings.filter(Boolean);
   if (!headers.length || new Set(headers).size !== headers.length) throw new Error("Give each column a unique heading in the first row.");
   if (!rows.length) throw new Error("Add at least one recipient row.");
-  return { headers, rows };
+  // Empty lines after the last person are not worth mentioning.
+  return { headers, rows, numbers, blank: numbers[numbers.length - 1] - headerIndex - 1 - rows.length };
 }
 
-export async function readSpreadsheet(name: string, bytes: ArrayBuffer): Promise<Spreadsheet> {
+export async function readSpreadsheet(name: string, bytes: ArrayBuffer, chosenSheet?: string): Promise<Spreadsheet> {
   if (name.toLowerCase().endsWith(".csv")) {
     const text = decodeCsv(bytes);
     // Empty lines hide the separator of a two-column file, so find it without them. Then keep them, so row numbers match the file.
@@ -66,10 +85,16 @@ export async function readSpreadsheet(name: string, bytes: ArrayBuffer): Promise
   }
 
   const XLSX = await import("xlsx");
-  const workbook = XLSX.read(bytes, { type: "array" });
-  const sheetName = workbook.SheetNames[0];
+  let workbook: ReturnType<typeof XLSX.read>;
+  try {
+    workbook = XLSX.read(bytes, { type: "array" });
+  } catch {
+    throw new Error("This file could not be opened. It may be damaged or locked with a password. Save it again in Excel without a password, then upload it.");
+  }
+  const hasCells = (name: string) => Boolean(workbook.Sheets[name]?.["!ref"]);
+  const sheetName = chosenSheet ?? workbook.SheetNames.find(hasCells) ?? workbook.SheetNames[0];
   const sheet = workbook.Sheets[sheetName];
-  if (!sheet?.["!ref"]) throw new Error("The first sheet in this file is empty.");
+  if (!sheet?.["!ref"]) throw new Error("This file is empty.");
 
   // Read displayed dates and identifiers, including leading zeros and merged titles. Start at A1 so row numbers match the file.
   const range = XLSX.utils.decode_range(sheet["!ref"]);
@@ -78,7 +103,13 @@ export async function readSpreadsheet(name: string, bytes: ArrayBuffer): Promise
   const firstRow = grid.findIndex((row) => row.some(hasValue));
   const startsWithMergedTitle = sheet["!merges"]?.some((merge) => merge.s.r === firstRow && merge.e.c > merge.s.c);
   const headerIndex = startsWithMergedTitle ? grid.findIndex((row, index) => index > firstRow && row.some(hasValue)) : firstRow;
-  const result = readGrid(grid, headerIndex, false);
-  if (workbook.SheetNames.length > 1) result.note = `This file has ${workbook.SheetNames.length} sheets. Only the first, “${sheetName}”, is used.`;
-  return result;
+  let result: Spreadsheet;
+  try {
+    result = readGrid(grid, headerIndex, false);
+  } catch (error) {
+    // The people may be on another sheet, so let the person choose it.
+    throw Object.assign(error as Error, { sheet: sheetName, sheets: workbook.SheetNames.filter(hasCells) });
+  }
+  const sheets = workbook.SheetNames.filter(hasCells);
+  return sheets.length > 1 ? { ...result, sheet: sheetName, sheets } : result;
 }

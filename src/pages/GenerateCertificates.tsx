@@ -1,7 +1,7 @@
 ﻿import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { endOfDay, format, parseISO } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ArrowLeft, ArrowRight, Check, CheckCircle, Download, FileSpreadsheet, FileText, Loader2, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -33,6 +33,7 @@ import {
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import { batchCertificates, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { issuingOrigin } from "@/lib/verify-link";
+import { listRows, repeatedRows } from "@/lib/spreadsheet";
 import { cn, errorMessage } from "@/lib/utils";
 
 type Step = "choose" | "recipients" | "configure" | "preparing" | "generating" | "complete";
@@ -46,6 +47,9 @@ const starterFields: PreviewField[] = [
     font_size: 40, font_color: "#172e36", font_weight: "bold", text_align: "center", max_width: null },
 ];
 
+/** Where this browser remembers the columns chosen for files with these headings. */
+const columnsKey = (headers: string[]) => `qertiva-columns:${JSON.stringify(headers)}`;
+
 type AvailableDesign = { template: IssuanceTemplate; builtIn?: CertificateDesign };
 
 const GenerateCertificates = () => {
@@ -56,7 +60,9 @@ const GenerateCertificates = () => {
   const [step, setStep] = useState<Step>("choose");
   const [entryMode, setEntryMode] = useState<"single" | "spreadsheet">("single");
   const [entry, setEntry] = useState<RecipientRow>({});
-  const [spreadsheet, setSpreadsheet] = useState<{ filename: string; headers: string[]; rows: RecipientRow[] } | null>(null);
+  const [spreadsheet, setSpreadsheet] = useState<{ filename: string; headers: string[]; rows: RecipientRow[]; numbers: number[] } | null>(null);
+  const [leftOut, setLeftOut] = useState(new Set<number>());
+  const [keepRepeats, setKeepRepeats] = useState(false);
   const [columnOverrides, setColumnOverrides] = useState<Record<string, Record<string, string>>>({});
   const [mappedNameColumn, setMappedNameColumn] = useState("");
   const [mappedEmailColumn, setMappedEmailColumn] = useState("");
@@ -162,8 +168,10 @@ const GenerateCertificates = () => {
   const nameColumn = isSingle ? "recipient_name" : mappedNameColumn;
   const emailColumn = isSingle ? "" : mappedEmailColumn;
   const phoneColumn = isSingle ? "" : mappedPhoneColumn;
-  const { rows: csvRows, designValues, groups, rowDesignIds, unresolvedRows } = useMemo(() => {
-    const rows = isSingle ? [entry] : spreadsheet?.rows ?? [];
+  const { rows: csvRows, numbers, designValues, groups, rowDesignIds, unresolvedRows } = useMemo(() => {
+    const kept = (spreadsheet?.numbers ?? []).flatMap((number, index) => leftOut.has(number) ? [] : [{ number, row: spreadsheet!.rows[index] }]);
+    const rows = isSingle ? [entry] : kept.map(({ row }) => row);
+    const numbers = kept.map(({ number }) => number);
     const designValues = new Map<string, number>();
     const groups = new Map<string, { sample: RecipientRow; count: number }>();
     const unresolvedRows: number[] = [];
@@ -172,7 +180,7 @@ const GenerateCertificates = () => {
       if (designColumn && value) designValues.set(value, (designValues.get(value) ?? 0) + 1);
       const id = designColumn ? designAssignments.get(value) : templateId;
       if (!id || !availableDesigns.has(id)) {
-        if (designColumn) unresolvedRows.push(index + 1);
+        if (designColumn) unresolvedRows.push(numbers[index]);
         return null;
       }
       const group = groups.get(id);
@@ -180,8 +188,8 @@ const GenerateCertificates = () => {
       else groups.set(id, { sample: row, count: 1 });
       return id;
     });
-    return { rows, designValues, groups, rowDesignIds, unresolvedRows };
-  }, [isSingle, entry, spreadsheet, designColumn, designAssignments, templateId, availableDesigns]);
+    return { rows, numbers, designValues, groups, rowDesignIds, unresolvedRows };
+  }, [isSingle, entry, spreadsheet, leftOut, designColumn, designAssignments, templateId, availableDesigns]);
   const neededIds = Array.from(groups.keys());
   if (!designColumn && templateId && !neededIds.length) neededIds.push(templateId);
   const fieldsKey = neededIds.filter((id) => availableDesigns.has(id) && !availableDesigns.get(id)?.builtIn).sort().join(",");
@@ -237,8 +245,11 @@ const GenerateCertificates = () => {
   }, [step, showSampleQr, sampleQr]);
 
   const blankRows = !isSingle && nameColumn
-    ? csvRows.flatMap((row, index) => sanitizeText(row[nameColumn]).trim() ? [] : [index + 1])
+    ? csvRows.flatMap((row, index) => sanitizeText(row[nameColumn]).trim() ? [] : [numbers[index]])
     : [];
+  const repeats = useMemo(() => isSingle || !nameColumn ? [] : repeatedRows(csvRows, nameColumn, emailColumn).map((index) => numbers[index]),
+    [isSingle, csvRows, numbers, nameColumn, emailColumn]);
+  const undecidedRepeats = keepRepeats ? [] : repeats;
   const nameError = isSingle && formAttempted && !sanitizeText(entry.recipient_name).trim()
     ? "Enter a recipient name."
     : !isSingle && formAttempted && !nameColumn ? "Choose the column that contains recipient names." : "";
@@ -251,12 +262,15 @@ const GenerateCertificates = () => {
     setFormAttempted(false);
   }
 
-  function handleDataParsed(headers: string[], rows: RecipientRow[], filename: string) {
-    setSpreadsheet({ filename, headers, rows });
-    setMappedNameColumn(headers.find((header) =>
+  function handleDataParsed(headers: string[], rows: RecipientRow[], filename: string, numbers: number[]) {
+    setSpreadsheet({ filename, headers, rows, numbers });
+    setLeftOut(new Set());
+    setKeepRepeats(false);
+    const saved: { name?: string; email?: string } = JSON.parse(localStorage.getItem(columnsKey(headers)) ?? "{}");
+    setMappedNameColumn(saved.name ?? headers.find((header) =>
       ["name", "recipientname", "fullname", "studentname", "childname", "childsfullname"].includes(normalize(header)),
     ) ?? "");
-    setMappedEmailColumn(headers.find((header) => ["email", "recipientemail", "mail"].includes(normalize(header))) ?? "");
+    setMappedEmailColumn(saved.email ?? headers.find((header) => ["email", "recipientemail", "mail"].includes(normalize(header))) ?? "");
     setMappedPhoneColumn(!certificateWhatsAppEnabled ? "" : headers.find((header) =>
       ["whatsapp", "whatsappnumber", "phone", "phonenumber", "mobile", "mobilenumber"].includes(normalize(header))) ?? "");
     setMappedDesignColumn("");
@@ -271,17 +285,18 @@ const GenerateCertificates = () => {
     event.preventDefault();
     setFormAttempted(true);
     if (!fieldsReady || !nameColumn || !csvRows.length || csvRows.length > MAX_CERTIFICATE_BATCH_SIZE || blankRows.length
-      || unresolvedRows.length || (isSingle && !sanitizeText(entry.recipient_name).trim())) {
-      document.getElementById(isSingle ? "entry-recipient_name" : unresolvedRows.length ? "design-column" : "name-column")?.focus();
+      || undecidedRepeats.length || unresolvedRows.length || (isSingle && !sanitizeText(entry.recipient_name).trim())) {
+      document.getElementById(isSingle ? "entry-recipient_name" : blankRows.length || undecidedRepeats.length ? "leave-out-rows" : unresolvedRows.length ? "design-column" : "name-column")?.focus();
       return;
     }
+    if (!isSingle && spreadsheet) localStorage.setItem(columnsKey(spreadsheet.headers), JSON.stringify({ name: nameColumn, email: emailColumn }));
     setIssueError("");
     setStep("configure");
   }
 
   const handleGenerate = async () => {
     if (generating || step !== "configure") return;
-    if (!orgId || !user || !fieldsReady || !nameColumn || !csvRows.length || blankRows.length || unresolvedRows.length) return;
+    if (!orgId || !user || !fieldsReady || !nameColumn || !csvRows.length || blankRows.length || undecidedRepeats.length || unresolvedRows.length) return;
     const issuerName = sanitizeText(orgName).trim();
     if (!issuerName) {
       setOrgNameError(true);
@@ -324,7 +339,7 @@ const GenerateCertificates = () => {
         designs: designs.map(({ templateId, config, verificationFields }) => ({ templateId, config, verificationFields })),
         organizationId: orgId,
         batchName: batchName || `Batch ${new Date().toLocaleDateString("en-GB")}`,
-        validUntil: validUntil ? endOfDay(parseISO(validUntil)).toISOString() : undefined,
+        validUntil: validUntil ? `${validUntil}T23:59:59+05:30` : undefined,
       });
       setIssuedBatchId(batchId);
       setStep("complete");
@@ -484,8 +499,8 @@ const GenerateCertificates = () => {
                     <>
                       <fieldset className="grid gap-4 sm:grid-cols-2">
                         <legend className="mb-3 text-lg font-bold">Match spreadsheet columns</legend>
-                        {columnSelect("name-column", "Column with recipient names", nameColumn, setMappedNameColumn, true)}
-                        {columnSelect("email-column", "Email column (optional)", emailColumn, setMappedEmailColumn)}
+                        {columnSelect("name-column", "Column with recipient names", nameColumn, (column) => { setMappedNameColumn(column); setLeftOut(new Set()); setKeepRepeats(false); }, true)}
+                        {columnSelect("email-column", "Email column (optional)", emailColumn, (column) => { setMappedEmailColumn(column); setLeftOut(new Set()); setKeepRepeats(false); })}
                         {certificateWhatsAppEnabled && columnSelect("phone-column", "Mobile number column (optional)", phoneColumn, setMappedPhoneColumn)}
                         {columnSelect("design-column", "Design column (optional)", designColumn, (column) => {
                           setMappedDesignColumn(column);
@@ -527,17 +542,37 @@ const GenerateCertificates = () => {
                   )}
                   {unresolvedRows.length > 0 && (
                     <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                      Missing design assignments for {unresolvedRows.length === 1 ? "data row" : "data rows"} {unresolvedRows.slice(0, 20).join(", ")}
-                      {unresolvedRows.length > 20 ? ` and ${unresolvedRows.length - 20} more` : ""}. Assign every value and fill any blank design cells.
+                      {listRows(unresolvedRows)} {unresolvedRows.length === 1 ? "has" : "have"} no design. Assign every value and fill any blank design cells.
                     </p>
                   )}
                   {count > MAX_CERTIFICATE_BATCH_SIZE && (
                     <p role="alert" className="text-sm text-destructive">Upload up to {MAX_CERTIFICATE_BATCH_SIZE.toLocaleString("en-IN")} recipients per batch.</p>
                   )}
                   {blankRows.length > 0 && (
-                    <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                      Missing recipient names in {blankRows.length === 1 ? "data row" : "data rows"} {blankRows.slice(0, 20).join(", ")}{blankRows.length > 20 ? ` and ${blankRows.length - 20} more` : ""}.
-                      Fill in the missing names and upload the corrected file.
+                    <div role="alert" className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                      <p>{listRows(blankRows)} {blankRows.length === 1 ? "has" : "have"} no recipient name. Fill in the names and upload the file again, or leave {blankRows.length === 1 ? "it" : "them"} out.</p>
+                      {blankRows.length < csvRows.length && (
+                        <Button id="leave-out-rows" type="button" variant="outline" size="sm" onClick={() => setLeftOut(new Set([...leftOut, ...blankRows]))}>
+                          Leave out {amount(blankRows.length, "row")}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {!blankRows.length && undecidedRepeats.length > 0 && (
+                    <div role="alert" className="space-y-2 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">
+                      <p>{listRows(repeats)} {repeats.length === 1 ? "repeats" : "repeat"} someone already in this file{emailColumn ? ", with the same name and email" : ""}.</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button id="leave-out-rows" type="button" variant="outline" size="sm" onClick={() => setLeftOut(new Set([...leftOut, ...repeats]))}>
+                          Leave out {amount(repeats.length, "repeat")}
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setKeepRepeats(true)}>Issue every row</Button>
+                      </div>
+                    </div>
+                  )}
+                  {leftOut.size > 0 && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {listRows([...leftOut].sort((a, b) => a - b))} {leftOut.size === 1 ? "is" : "are"} left out. {amount(count, "certificate")} will be made.{" "}
+                      <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => setLeftOut(new Set())}>Undo</Button>
                     </p>
                   )}
                 </>
