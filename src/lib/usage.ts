@@ -27,7 +27,7 @@ export const usageKey = "certificate-usage";
 export const count = (value: number, noun = "certificate") => `${value.toLocaleString("en-IN")} ${noun}${value === 1 ? "" : "s"}`;
 
 export const longDate = (value: string) =>
-  new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
 /** What issuing this many takes, and what is left after it. Free certificates go first, as in the database. */
 export function creditUse({ free_left, paid_left }: CertificateUsage, quantity: number) {

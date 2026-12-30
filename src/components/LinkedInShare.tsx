@@ -16,7 +16,7 @@ export function linkedInFields({ title, issuer, issuedAt, code, link }: LinkedIn
   return [
     ...(title ? [["Name", title] as [string, string]] : []),
     ["Issuing organisation", issuer],
-    ["Issue date", new Date(issuedAt).toLocaleDateString("en-GB", { month: "long", year: "numeric" })],
+    ["Issue date", new Date(issuedAt).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })],
     ["Credential ID", code],
     ["Credential URL", link],
   ];

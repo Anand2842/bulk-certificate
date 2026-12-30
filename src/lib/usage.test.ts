@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { creditUse, hasGrowthPlan, usagePrompt, type CertificateUsage } from "./usage";
+import { creditUse, hasGrowthPlan, longDate, usagePrompt, type CertificateUsage } from "./usage";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -34,4 +34,9 @@ describe("what a plan opens", () => {
   it.each([["free", false], ["starter", false], ["growth", true], ["institute", true], ["enterprise", true]] as const)("%s", (plan, opens) => {
     expect(hasGrowthPlan(usage({ plan }))).toBe(opens);
   });
+});
+
+it("gives the date in India", () => {
+  expect(longDate("2027-01-31T23:59:59+05:30")).toBe("31 January 2027");
+  expect(longDate("2027-02-01T00:30:00+05:30")).toBe("1 February 2027");
 });

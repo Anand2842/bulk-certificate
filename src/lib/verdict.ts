@@ -10,7 +10,8 @@ export function certificateVerdict(status: string) {
   }
 }
 
-export const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
+/** The date in India, wherever the certificate is checked. */
+export const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Kolkata" });
 
 /** A code number is printed in capitals. A QR code's own code is used as it is. */
 export function lookupCode(code: string) {
