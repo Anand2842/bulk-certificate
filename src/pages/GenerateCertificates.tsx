@@ -335,8 +335,8 @@ const GenerateCertificates = () => {
       await usage.refetch();
     } catch (error) {
       // The name on the certificate can put the free allowance on hold for a check, so ask with that name.
-      await loadCertificateUsage(orgId, issuerName).catch(() => null);
-      await usage.refetch();
+      // Not waited for: with no connection it would hold back the message below.
+      void loadCertificateUsage(orgId, issuerName).catch(() => null).then(() => usage.refetch());
       const description = errorMessage(error, "Try again or choose another template.");
       setIssueError(description);
       toast({ title: "Could not issue these certificates", description, variant: "destructive" });

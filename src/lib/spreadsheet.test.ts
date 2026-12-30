@@ -17,6 +17,11 @@ describe("CSV files", () => {
     });
   });
   it("reads a single column", async () => expect((await csv("Name\nAsha\nRavi")).rows).toHaveLength(2));
+  it("reads two columns split by semicolons or tabs", async () => {
+    const people = { headers: ["Name", "Email"], rows: [{ Name: "Asha", Email: "a@example.com" }] };
+    expect(await csv("Name;Email\nAsha;a@example.com\n")).toEqual(people);
+    expect(await csv("Name\tEmail\n\nAsha\ta@example.com\n\n")).toEqual(people);
+  });
   it("names every row that would shift a column, using the file's own row numbers", async () => {
     await expect(csv("Name,Course,Date\nAsha,Tally,1 Jan\n\nRavi,2 Jan\nMeena,Excel")).rejects.toThrow("Rows 4, 5 have fewer values");
     await expect(csv("Name,Course\nAsha,Tally,1 Jan")).rejects.toThrow("Row 2 has more values");

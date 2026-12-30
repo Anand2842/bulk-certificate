@@ -56,7 +56,10 @@ function readGrid(grid: string[][], headerIndex: number, checkShortRows: boolean
 
 export async function readSpreadsheet(name: string, bytes: ArrayBuffer): Promise<Spreadsheet> {
   if (name.toLowerCase().endsWith(".csv")) {
-    const csv = Papa.parse<string[]>(decodeCsv(bytes), { skipEmptyLines: false });
+    const text = decodeCsv(bytes);
+    // Empty lines hide the separator of a two-column file, so find it without them. Then keep them, so row numbers match the file.
+    const { delimiter } = Papa.parse(text, { preview: 10, skipEmptyLines: "greedy" }).meta;
+    const csv = Papa.parse<string[]>(text, { delimiter, skipEmptyLines: false });
     const fatal = csv.errors.find(({ code }) => code !== "UndetectableDelimiter");
     if (fatal) throw new Error(`Row ${(fatal.row ?? 0) + 1} has a quotation mark that is not closed. Correct the file and upload it again.`);
     return readGrid(csv.data, csv.data.findIndex((row) => row.some(hasValue)), true);
