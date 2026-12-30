@@ -68,6 +68,11 @@ const Dashboard = () => {
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
   const { data: usage, refetch: refetchUsage } = useCertificateUsage(orgId);
+  // Each prompt (80% and 100%) shows until it is hidden once, then not again until the next year.
+  const prompt = usage && usagePrompt(usage);
+  const promptKey = prompt && `allowance-prompt:${orgId}:${prompt.level}:${usage.resets_at}`;
+  const [hiddenPrompt, setHiddenPrompt] = useState<string | null>(null);
+  const showPrompt = promptKey && hiddenPrompt !== promptKey && !localStorage.getItem(promptKey);
   const [openBatch, setOpenBatch] = useState<{ id: string; name: string } | null>(null);
 
   // Search
@@ -366,7 +371,11 @@ const Dashboard = () => {
 
       {isOverview && (
         <>
-          {usage && (usage.state !== "open" || usagePrompt(usage)) && <section aria-label="Your allowance" className="workspace-panel p-4 sm:p-5"><UsageMeter usage={usage} /></section>}
+          {usage && (usage.state !== "open" || showPrompt) && (
+            <section aria-label="Your allowance" className="workspace-panel p-4 sm:p-5">
+              <UsageMeter usage={usage} onDismiss={() => { if (promptKey) { localStorage.setItem(promptKey, "hidden"); setHiddenPrompt(promptKey); } }} />
+            </section>
+          )}
           {orgId && canManageCertificates && <RecipientReports organizationId={orgId} onManage={setManagedCertificate} />}
           <section className="relative isolate overflow-hidden rounded-[32px] bg-brand-ink px-5 py-8 text-brand-paper sm:px-9 sm:py-11">
             <div className="absolute inset-y-0 right-0 -z-10 hidden w-1/4 sm:block"><ModuleField /></div>

@@ -29,6 +29,12 @@ export const count = (value: number, noun = "certificate") => `${value.toLocaleS
 export const longDate = (value: string) =>
   new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
 
+/** What issuing this many takes, and what is left after it. Free certificates go first, as in the database. */
+export function creditUse({ free_left, paid_left }: CertificateUsage, quantity: number) {
+  const free = Math.min(quantity, free_left);
+  return { free, paid: quantity - free, freeAfter: free_left - free, paidAfter: paid_left - (quantity - free) };
+}
+
 /** The upgrade prompt, from 80% of the free certificates. Nothing is shown to someone who has bought enough. */
 export function usagePrompt({ state, free_limit, free_used, paid_left, resets_at }: CertificateUsage) {
   if (state !== "open" || paid_left > 0 || !free_limit) return null;

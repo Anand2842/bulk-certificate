@@ -16,7 +16,7 @@ import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
 import { UsageMeter, UsageNotice, useCertificateUsage } from "@/components/UsageMeter";
 import { certificateEmailEnabled } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
-import { hasGrowthPlan, loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
+import { count as amount, creditUse, hasGrowthPlan, loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
 import { useCertificateGeneration } from "@/hooks/use-certificate-generation";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
@@ -293,6 +293,10 @@ const GenerateCertificates = () => {
 
     try {
       const origin = issuingOrigin();
+      // The typed name, or a colleague issuing meanwhile, can lower the free allowance. Never use more bought credits than were shown.
+      if (use && creditUse(await loadCertificateUsage(orgId, issuerName), count).paid > use.paid) {
+        throw new Error("Fewer free certificates are left than this page showed. Check what this will use, then issue again.");
+      }
       const designs = await Promise.all(designMappings.map(async (design) => ({
         selectionId: design.id,
         templateId: design.builtIn ? (await saveCertificateDesign(design.builtIn, orgId, user.id)).id : design.id,
@@ -356,6 +360,7 @@ const GenerateCertificates = () => {
   const stage = stages[step];
   const count = csvRows.length;
   const lowCredits = !hasPendingSubmission && creditBalance !== null && creditBalance < count;
+  const use = usage.data && !hasPendingSubmission ? creditUse(usage.data, count) : undefined;
   const selectedArtwork = activeDesign ? <DesignArtwork design={activeDesign} />
     : savedTemplate ? <SavedDesignArtwork design={savedTemplate} /> : null;
 
@@ -588,9 +593,15 @@ const GenerateCertificates = () => {
                 <div className="flex justify-between gap-2 text-muted-foreground"><dt>Free certificates left</dt><dd>{usage.data?.free_left.toLocaleString("en-IN") ?? "—"}</dd></div>
                 <div className="flex justify-between gap-2 text-muted-foreground"><dt>Bought credits left</dt><dd>{usage.data?.paid_left.toLocaleString("en-IN") ?? "—"}</dd></div>
               </dl>
+              {use && !lowCredits && (
+                <p className="text-sm">
+                  This uses {[use.free && amount(use.free, "free certificate"), use.paid && amount(use.paid, "bought credit")].filter(Boolean).join(" and ")}.
+                  {" "}You will have {use.freeAfter.toLocaleString("en-IN")} free and {use.paidAfter.toLocaleString("en-IN")} bought left.
+                </p>
+              )}
+              {usage.data && <UsageNotice usage={usage.data} />}
               {lowCredits && (
                 <div className="space-y-2 border-t pt-3 text-sm">
-                  {usage.data && <UsageNotice usage={usage.data} />}
                   <p role="status">
                     {creditBalance
                       ? `You can issue ${creditBalance.toLocaleString("en-IN")} of these ${count.toLocaleString("en-IN")} now. Buy more credits for the rest, or upload a shorter list.`

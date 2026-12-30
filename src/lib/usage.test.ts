@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { hasGrowthPlan, usagePrompt, type CertificateUsage } from "./usage";
+import { creditUse, hasGrowthPlan, usagePrompt, type CertificateUsage } from "./usage";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 
@@ -20,6 +20,13 @@ describe("upgrade prompt", () => {
   it("stays quiet for people with bought credits and for accounts being checked", () => {
     expect(usagePrompt(usage({ free_used: 100, paid_left: 5 }))).toBeNull();
     expect(usagePrompt(usage({ free_used: 25, free_limit: 25, state: "review" }))).toBeNull();
+  });
+});
+
+describe("what issuing uses", () => {
+  it("takes free certificates before bought credits", () => {
+    expect(creditUse(usage({ free_left: 40, paid_left: 100 }), 60)).toEqual({ free: 40, paid: 20, freeAfter: 0, paidAfter: 80 });
+    expect(creditUse(usage({ free_left: 40, paid_left: 100 }), 10)).toEqual({ free: 10, paid: 0, freeAfter: 30, paidAfter: 100 });
   });
 });
 

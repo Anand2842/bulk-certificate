@@ -22,7 +22,7 @@ export function useCertificateUsage(organizationId?: string | null, issuer?: str
 }
 
 /** Free certificates used this year, bought credits, and the prompt to buy more. */
-export function UsageMeter({ usage, buyLink = true }: { usage: CertificateUsage; buyLink?: boolean }) {
+export function UsageMeter({ usage, buyLink = true, onDismiss }: { usage: CertificateUsage; buyLink?: boolean; onDismiss?: () => void }) {
   const prompt = usagePrompt(usage);
   return (
     <div className="space-y-3">
@@ -39,7 +39,10 @@ export function UsageMeter({ usage, buyLink = true }: { usage: CertificateUsage;
       {prompt && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-sm">
           <p role="status">{prompt.text}</p>
-          {buyLink && <Button size="sm" variant={prompt.level === "full" ? "default" : "outline"} asChild><Link to="/billing">Buy credits</Link></Button>}
+          <div className="flex gap-2">
+            {onDismiss && <Button size="sm" variant="ghost" onClick={onDismiss}>Hide</Button>}
+            {buyLink && <Button size="sm" variant={prompt.level === "full" ? "default" : "outline"} asChild><Link to="/billing">Buy credits</Link></Button>}
+          </div>
         </div>
       )}
       <UsageNotice usage={usage} />

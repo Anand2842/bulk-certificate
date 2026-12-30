@@ -240,7 +240,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
                 <Label htmlFor="certificate-lifecycle-name">Recipient name</Label>
                 <Input id="certificate-lifecycle-name" value={name} onChange={(event) => setName(event.target.value)}
                   required disabled={saving} autoComplete="off" aria-describedby="certificate-lifecycle-name-help" />
-                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">{action === "correct" ? "For the same person only. A name can be corrected up to 3 times." : "Correct the spelling here if needed."}</p>
+                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">{action === "correct" ? "For the same person only, up to 3 times. If it went to the wrong person, revoke it and issue a new one." : "Correct the spelling here if needed."}</p>
               </div>
             )}
             <div className="space-y-1.5">
