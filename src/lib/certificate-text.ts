@@ -8,6 +8,7 @@ const vectorFamily = "Arial, Helvetica, sans-serif";
 const shapedFamily = `"Noto Sans Devanagari", ${vectorFamily}`;
 export const certificateTextDefaults = {
   qrCaption: { text: "Scan to verify", fontSize: 7, gap: 2 },
+  brandedQrCaption: { text: "Scan to verify · Qertiva", fontSize: 7, gap: 2 },
   certificateId: { fontSize: 9 },
   issuer: { fontSize: 10, fontWeight: "bold" },
 } as const;

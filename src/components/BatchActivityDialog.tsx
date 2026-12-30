@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { GrowthNote } from "@/components/GrowthNote";
 import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,7 +16,8 @@ import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
 import { count } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
 
-type Engagement = { issued: number; scans: number; certificates_scanned: number; views: number; downloads: number; shares: number };
+/** Free and Starter get only the first two. */
+type Engagement = { issued: number; scans: number; certificates_scanned?: number; views?: number; downloads?: number; shares?: number };
 type EmailRow = { id: string; certificate_id: string; email: string; status: string; detail: string | null; certificate: { recipient_name: string } | null };
 
 export function EngagementNumbers({ kind, id }: { kind: "batch" | "print_order"; id: string }) {
@@ -31,17 +33,23 @@ export function EngagementNumbers({ kind, id }: { kind: "batch" | "print_order";
   if (!engagement.data) return <p role="alert" className="text-sm text-destructive">Could not load the activity.</p>;
   const { issued, scans, certificates_scanned, views, downloads, shares } = engagement.data;
   const numbers: [string, string][] = [
+    ["Certificates issued", issued.toLocaleString("en-IN")],
     ["Scans", scans.toLocaleString("en-IN")],
+  ];
+  if (certificates_scanned !== undefined) numbers.push(
     ["Certificates scanned", `${certificates_scanned.toLocaleString("en-IN")} of ${issued.toLocaleString("en-IN")}`],
     // Recipients of printed certificates have no online copy to open.
-    ...(kind === "batch" ? [["Opened by recipients", views.toLocaleString("en-IN")], ["Downloads", downloads.toLocaleString("en-IN")], ["Shares", shares.toLocaleString("en-IN")]] as [string, string][] : []),
-  ];
+    ...(kind === "batch" ? [["Opened by recipients", (views ?? 0).toLocaleString("en-IN")], ["Downloads", (downloads ?? 0).toLocaleString("en-IN")], ["Shares", (shares ?? 0).toLocaleString("en-IN")]] as [string, string][] : []),
+  );
   return (
-    <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-      {numbers.map(([label, value]) => (
-        <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="text-lg font-extrabold tabular-nums">{value}</dd></div>
-      ))}
-    </dl>
+    <>
+      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+        {numbers.map(([label, value]) => (
+          <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="text-lg font-extrabold tabular-nums">{value}</dd></div>
+        ))}
+      </dl>
+      {certificates_scanned === undefined && <GrowthNote />}
+    </>
   );
 }
 
@@ -55,7 +63,7 @@ export function BatchActivityDialog({ batch, canSend, onClose }: {
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader className="pr-6 text-left">
           <DialogTitle className="break-words">{batch.name}</DialogTitle>
-          <DialogDescription>Scans, downloads{certificateEmailEnabled || certificateWhatsAppEnabled ? " and delivery" : ""} for this batch.</DialogDescription>
+          <DialogDescription>Scans{certificateEmailEnabled || certificateWhatsAppEnabled ? " and delivery" : ""} for this batch.</DialogDescription>
         </DialogHeader>
         <EngagementNumbers kind="batch" id={batch.id} />
         {certificateEmailEnabled && <BatchEmails batchId={batch.id} canSend={canSend} />}

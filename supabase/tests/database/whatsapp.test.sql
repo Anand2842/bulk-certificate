@@ -7,6 +7,7 @@ BEGIN
   PERFORM t.is(public.whatsapp_number('+971 50 123 4567'), '+971501234567', 'other countries need a code');
   PERFORM t.is(public.whatsapp_number(p), NULL, coalesce(p, 'null')) FROM unnest(ARRAY['12345', '1234567890', '+91 12345 67890', '9.87654E+09', '98765432101', 'call me', '', NULL]) AS p;
 
+  INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'starter'); -- WhatsApp is paid only
   org := t.org(a, 'Message Institute'); PERFORM t.login(a);
   INSERT INTO public.certificate_credit_accounts VALUES (a, 1000);
   design := t.template(org);

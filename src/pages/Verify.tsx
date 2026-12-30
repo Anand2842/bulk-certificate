@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LinkedInShare } from "@/components/LinkedInShare";
-import { PublicLayout } from "@/components/PublicLayout";
+import { IssuerBrand, PublicLayout } from "@/components/PublicLayout";
 import { ArrowUpRight, ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -27,6 +27,7 @@ interface OrgBranding {
   org_name: string;
   org_logo_url: string | null;
   verification_fields?: string[];
+  show_qertiva?: boolean;
 }
 
 type DigitalVerification = Database["public"]["Functions"]["get_certificate_verification_page"]["Returns"][number];
@@ -74,9 +75,9 @@ const Verify = () => {
         const { data, error } = await supabase.rpc("verify_print_certificate", { _token: printToken });
         if (error) throw error;
         if (request !== lookup.current) return;
-        const result = data as unknown as (CertificateResult & { branding: OrgBranding }) | null;
+        const result = data as unknown as (CertificateResult & { branding: OrgBranding; show_qertiva: boolean }) | null;
         setCertificate(result);
-        setBranding(result?.branding ?? null);
+        setBranding(result && { ...result.branding, show_qertiva: result.show_qertiva });
         setStatus(result ? "found" : "not-found");
         logScan(printToken);
       } catch (error) {
@@ -201,12 +202,15 @@ const Verify = () => {
   const primary = isBrandColor(issuerProfile?.brand_primary_color) ? issuerProfile.brand_primary_color : null;
   const accent = isBrandColor(issuerProfile?.brand_accent_color) ? issuerProfile.brand_accent_color : primary;
   const cta = verificationCtaUrl(issuerProfile?.verification_cta_url);
+  const issuerOnly = status === "found" && branding?.show_qertiva === false;
+  // Until a scanned code has been looked up, it is not known whose name belongs in the header.
+  const opening = Boolean(tokenFromUrl) && (status === "idle" || status === "loading");
 
   return (
-    <PublicLayout>
+    <PublicLayout brand={issuerOnly ? <IssuerBrand name={displayName} logo={logoUrl} /> : opening ? <span /> : undefined}>
       <Helmet>
-        <title>{branding?.org_name ? `${branding.org_name} · Verify a certificate` : "Verify a certificate · Qertiva"}</title>
-        {logoUrl && <link rel="icon" href={logoUrl} />}
+        <title>{branding?.org_name ? `${branding.org_name} · Verify a certificate` : opening ? "Verify a certificate" : "Verify a certificate · Qertiva"}</title>
+        {(logoUrl || issuerOnly) && <link rel="icon" href={logoUrl || "data:,"} />}
       </Helmet>
       <div className="space-y-5">
         <div>
@@ -291,7 +295,7 @@ const Verify = () => {
         {status === "found" && (
           <p className="text-center text-xs text-muted-foreground">Is something wrong on this certificate? Only {displayName} can change it, so please ask them.</p>
         )}
-        {status === "found" && (
+        {status === "found" && !issuerOnly && (
           <p className="text-center text-xs text-muted-foreground">Verified by <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
         )}
       </div>

@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LinkedInShare } from "@/components/LinkedInShare";
-import { PublicLayout } from "@/components/PublicLayout";
+import { IssuerBrand, PublicLayout } from "@/components/PublicLayout";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,7 @@ interface RecipientView {
   valid_until: string | null;
   org_name: string;
   org_logo_url: string | null;
+  show_qertiva: boolean;
   title: string;
   config: GenerationConfig | null;
 }
@@ -79,9 +80,10 @@ const RecipientCertificate = () => {
 
   const valid = view?.status === "active" || view?.status === "ended";
   return (
-    <PublicLayout>
+    <PublicLayout brand={certificate.isPending ? <span /> : view?.show_qertiva === false ? <IssuerBrand name={view.org_name} /> : undefined}>
       <Helmet>
-        <title>{view ? `Your certificate from ${view.org_name}` : "Your certificate · Qertiva"}</title>
+        <title>{view ? `Your certificate from ${view.org_name}` : certificate.isPending ? "Your certificate" : "Your certificate · Qertiva"}</title>
+        {view?.show_qertiva === false && <link rel="icon" href={view.org_logo_url || "data:,"} />}
         {/* This address is private to the recipient. */}
         <meta name="robots" content="noindex" />
         <meta name="referrer" content="no-referrer" />
@@ -125,6 +127,7 @@ const RecipientCertificate = () => {
             )}
             <Link to={`/verify/${view.verification_token}`} className="inline-block text-sm font-semibold text-primary underline-offset-2 hover:underline">Open the verification page</Link>
             <WrongDetails token={token} issuer={view.org_name} />
+            {view.show_qertiva !== false && <p className="text-center text-xs text-muted-foreground">Issued with <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>}
           </div>
         )}
     </PublicLayout>

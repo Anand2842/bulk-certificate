@@ -16,7 +16,7 @@ import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
 import { UsageMeter, UsageNotice, useCertificateUsage } from "@/components/UsageMeter";
 import { certificateEmailEnabled } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
-import { loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
+import { hasGrowthPlan, loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
 import { useCertificateGeneration } from "@/hooks/use-certificate-generation";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
@@ -296,7 +296,7 @@ const GenerateCertificates = () => {
       const designs = await Promise.all(designMappings.map(async (design) => ({
         selectionId: design.id,
         templateId: design.builtIn ? (await saveCertificateDesign(design.builtIn, orgId, user.id)).id : design.id,
-        config: certificateGenerationConfig(design.template, design.visibleFields, issuerName, orgColor, issueDate),
+        config: { ...certificateGenerationConfig(design.template, design.visibleFields, issuerName, orgColor, issueDate), showQertiva: !hasGrowthPlan(usage.data) },
         verificationFields: design.publicMapping.map(({ key }) => key),
       })));
       const templateIds = new Map(designs.map((design) => [design.selectionId, design.templateId]));
@@ -575,7 +575,7 @@ const GenerateCertificates = () => {
                 <div className="overflow-hidden rounded-sm shadow-md">
                   <CertificatePreview template={previewDesign.template} fields={previewDesign.visibleFields} recipientData={summary.recipientData}
                     recipientName={summary.recipientName} orgName={orgName} orgColor={orgColor}
-                    certificateId="QRT-2026-PREVIEW" qrDataUrl={sampleQr} />
+                    certificateId="QRT-2026-PREVIEW" qrDataUrl={sampleQr} showQertiva={usage.data && !hasGrowthPlan(usage.data)} />
                 </div>
               </div>
             </figure>

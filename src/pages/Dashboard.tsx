@@ -26,12 +26,14 @@ import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
 import { BatchActivityDialog } from "@/components/BatchActivityDialog";
+import { GrowthNote } from "@/components/GrowthNote";
 import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
-import { count, usagePrompt } from "@/lib/usage";
+import { count, hasGrowthPlan, usagePrompt } from "@/lib/usage";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
 import { RecipientReports } from "@/components/RecipientReports";
 const VerificationFunnel = lazy(() => import("@/components/VerificationFunnel"));
+const MonthlyReport = lazy(() => import("@/components/MonthlyReport"));
 const recordsPerPage = 25;
 const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const certificateColumns = `id, organization_id, status, issued_at, recipient_email, recipient_phone, ${certificateRecordColumns}` as const;
@@ -236,19 +238,16 @@ const Dashboard = () => {
     ? templates.filter((t) => t.name.toLowerCase().includes(templateSearch.toLowerCase()))
     : templates;
 
-  // Delete batch
+  // Delete a batch that issued nothing. The database refuses any other.
   const handleDeleteBatch = async () => {
     if (!deleteBatchId) return;
     setDeleting(true);
     try {
-      // Delete certificates in batch first
+      // Delete its unissued drafts first
       const { error: certErr } = await supabase
         .from("certificates")
         .delete()
         .eq("batch_id", deleteBatchId);
-      if (certErr?.code === "23503" && certErr.message.includes("lifecycle_")) {
-        throw new Error("This batch contains certificates with lifecycle history and must be kept.");
-      }
       if (certErr) throw certErr;
 
       const { error: batchErr } = await supabase
@@ -257,7 +256,7 @@ const Dashboard = () => {
         .eq("id", deleteBatchId);
       if (batchErr) throw batchErr;
 
-      toast({ title: "Batch deleted", description: `"${deleteBatchName}" and its certificates have been removed.` });
+      toast({ title: "Batch deleted", description: `"${deleteBatchName}" has been removed.` });
       setBatchPage(0);
       setCertPage(0);
       await Promise.all([batchResults.refetch(), certResults.refetch()]);
@@ -396,7 +395,7 @@ const Dashboard = () => {
                 { label: "Certificates issued", value: stats.certificates },
                 { label: "Batches", value: stats.batches },
                 { label: "Verification scans", value: stats.verifications },
-                { label: "Issuer link clicks", value: stats.issuerClicks },
+                ...(hasGrowthPlan(usage) ? [{ label: "Issuer link clicks", value: stats.issuerClicks }] : []),
               ].map(({ label, value }) => (
                 <div key={label}>
                   <dt className="text-muted-foreground">{label}</dt>
@@ -405,11 +404,12 @@ const Dashboard = () => {
               ))}
             </dl>
           )}
-          {orgId && canManageCertificates && (
+          {orgId && canManageCertificates && usage && (hasGrowthPlan(usage) ? (
             <Suspense fallback={<p role="status" className="workspace-panel p-4 text-sm text-muted-foreground">Loading verification analytics…</p>}>
               <VerificationFunnel key={orgId} organizationId={orgId} />
+              <MonthlyReport organizationId={orgId} />
             </Suspense>
-          )}
+          ) : <GrowthNote />)}
         </>
       )}
 
@@ -497,7 +497,7 @@ const Dashboard = () => {
                   <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{batch.status}</span>
                   <Button variant="outline" size="sm" aria-label={`Activity for ${batch.name}`} onClick={() => setOpenBatch(batch)}><Activity /> Activity</Button>
                   <BatchZipButton batchId={batch.id} name={batch.name} total={batch.generated_count} label="ZIP" variant="outline" size="sm" />
-                  <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>
+                  {batch.generated_count === 0 && <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>}
                 </div>
               </div>
             ))}
@@ -511,7 +511,7 @@ const Dashboard = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete batch "{deleteBatchName}"?</AlertDialogTitle>
             <AlertDialogDescription>
-              This permanently deletes the batch and its certificates. Their QR codes stop working: anyone who scans one is told it does not match a record. This cannot be undone.
+              This batch issued no certificates. Deleting it cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

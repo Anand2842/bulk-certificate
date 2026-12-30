@@ -15,6 +15,8 @@ interface CertificatePreviewProps {
   orgColor?: string | null;
   certificateId?: string;
   qrDataUrl?: string;
+  /** From the issuer's plan. Leave out for a design sample. */
+  showQertiva?: boolean;
   /** Shows the artwork before the app starts. Only for artwork without transparency: it is drawn again on top. */
   instant?: boolean;
 }
@@ -29,6 +31,7 @@ const CertificatePreview = ({
   orgColor,
   certificateId,
   qrDataUrl,
+  showQertiva,
   instant,
 }: CertificatePreviewProps) => {
   const { width: canvasWidth, height: canvasHeight } = certificatePage(template.width_px, template.height_px);
@@ -60,12 +63,13 @@ const CertificatePreview = ({
         canvasHeight,
         certificateId,
         qrDataUrl,
+        showQertiva,
       });
     }).catch((error) => {
       if (current) console.error("Could not render certificate preview", error);
     });
     return () => { current = false; };
-  }, [template, fields, recipientName, recipientData, orgName, orgColor, canvasWidth, canvasHeight, certificateId, qrDataUrl]);
+  }, [template, fields, recipientName, recipientData, orgName, orgColor, canvasWidth, canvasHeight, certificateId, qrDataUrl, showQertiva]);
 
   return (
     <div ref={frame} className="relative w-full overflow-hidden bg-white bg-cover bg-center"

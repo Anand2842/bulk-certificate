@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** What an account can issue now: this year's free certificates first, then bought credits. */
 export interface CertificateUsage {
+  plan: "free" | "starter" | "growth" | "institute" | "enterprise";
   state: "open" | "review" | "held" | "confirm_email" | "disposable_email" | "confirm_phone";
   free_limit: number;
   free_used: number;
@@ -10,6 +11,9 @@ export interface CertificateUsage {
   paid_left: number;
   available: number;
 }
+
+/** Growth upwards: only the issuer's name shows, and the full analytics open. The database decides; this only picks what to show. */
+export const hasGrowthPlan = (usage?: CertificateUsage) => Boolean(usage && usage.plan !== "free" && usage.plan !== "starter");
 
 /** Leave out the workspace to ask about the signed-in account. The issuer is the name that will be printed. */
 export async function loadCertificateUsage(organizationId?: string, issuer?: string) {

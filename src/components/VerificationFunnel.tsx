@@ -93,7 +93,7 @@ export default function VerificationFunnel({ organizationId }: { organizationId:
           <h2 id="verification-funnel" className="text-xl font-extrabold sm:text-2xl">Verification analytics</h2>
           {report && !funnel.isError && (
             <p className="mt-1 text-sm text-muted-foreground">
-              {shortDay.format(dateAtUtcMidnight(report.start_day))} – {fullDay.format(dateAtUtcMidnight(report.end_day))} UTC
+              {shortDay.format(dateAtUtcMidnight(report.start_day))} – {fullDay.format(dateAtUtcMidnight(report.end_day))}, India time
             </p>
           )}
         </div>
@@ -135,7 +135,7 @@ export default function VerificationFunnel({ organizationId }: { organizationId:
           ) : (
             <>
               <figure className="workspace-panel min-w-0 space-y-3 p-4 sm:p-5" aria-labelledby="verification-trend-caption">
-                <figcaption id="verification-trend-caption" className="font-bold">Daily activity (UTC)</figcaption>
+                <figcaption id="verification-trend-caption" className="font-bold">Daily activity (India time)</figcaption>
                 <ul aria-label="Chart series" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                   <li className="flex items-center gap-2"><span aria-hidden="true" className="w-5 border-t-2 border-primary" /> Scans</li>
                   <li className="flex items-center gap-2">

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { certificateDesigns, designGroups } from "./certificate-designs";
+import { certificateArtwork } from "./certificate-brand";
+import { certificateDesigns, designGroups, templateFamilies } from "./certificate-designs";
 
 describe("built-in designs", () => {
   const sector = certificateDesigns.filter((design) => design.sector);
@@ -16,6 +17,17 @@ describe("built-in designs", () => {
       expect(existsSync(`public${design.artwork}`), design.artwork).toBe(true);
       expect(design.fields.map(({ field_key }) => field_key).filter((key) => key !== "recipient_name").sort()).toEqual(Object.keys(design.sampleData).sort());
     }
+  });
+
+  it("has a copy without the Q seal for each design that carries it", () => {
+    for (const { artwork } of templateFamilies) {
+      const plain = certificateArtwork(artwork, false);
+      expect(plain).not.toBe(artwork);
+      expect(existsSync(`public${plain}`), plain).toBe(true);
+      expect(certificateArtwork(artwork, true)).toBe(artwork);
+      expect(certificateArtwork(artwork)).toBe(artwork); // issued before plans: drawn as it was
+    }
+    expect(certificateArtwork("https://files.example/designs/signal.png", false)).toBe("https://files.example/designs/signal.png");
   });
 
   it("shows every design in a gallery group", () => {

@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFImage } from "pdf-lib";
 import { buildQrDataUrl } from "./certificate-html-renderer";
 import { certificateFieldWidth, isCertificatePageSide } from "./certificate-page";
-import { isBrandColor } from "./certificate-brand";
+import { certificateArtwork, isBrandColor } from "./certificate-brand";
 import {
   computeCoverDimensions,
   computePdfBaselineY,
@@ -70,6 +70,8 @@ export interface GenerationConfig {
   }[];
   assets?: TemplateAssets;
   displayToggles?: DisplayToggles;
+  /** The database sets this from the issuer's plan. Certificates issued before plans leave it out. */
+  showQertiva?: boolean;
 }
 
 // Helper to convert hex color to pdf-lib rgb
@@ -146,7 +148,7 @@ export const prepareCertificateRenderer = async (
     return request;
   };
   const [background, logo, signature, seal] = await Promise.all([
-    load(assets.backgroundUrl, "background"),
+    load(certificateArtwork(assets.backgroundUrl, config.showQertiva), "background"),
     load(assets.logoUrl, "logo"),
     load(assets.signatureUrl, "signature"),
     load(assets.sealUrl, "seal"),
@@ -252,7 +254,7 @@ const renderCertificate = async (
     const qy = config.height - (((t.qrCodeY ?? 90) / 100) * config.height) - qrSize / 2;
     page.drawImage(qrImg, { x: qx, y: qy, width: qrSize, height: qrSize });
     
-    const caption = certificateTextDefaults.qrCaption;
+    const caption = config.showQertiva ? certificateTextDefaults.brandedQrCaption : certificateTextDefaults.qrCaption;
     await drawText(caption.text, caption, "#808080", t.qrCodeX ?? 90,
       (config.height - qy + caption.gap) * 100 / config.height, "center", "top");
   }

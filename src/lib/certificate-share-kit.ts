@@ -69,7 +69,7 @@ function loadBadgeLogo(source: string | null, signal: AbortSignal): Promise<HTML
   });
 }
 
-export async function createCertificateShareBadge(issuer: CertificateShareIssuer, qrCanvas: HTMLCanvasElement, signal: AbortSignal) {
+export async function createCertificateShareBadge(issuer: CertificateShareIssuer, qrCanvas: HTMLCanvasElement, showQertiva: boolean, signal: AbortSignal) {
   const name = sanitizeText(issuer.name) || "Issuer";
   const logo = await loadBadgeLogo(issuer.logo_url, signal);
   const primary = isBrandColor(issuer.brand_primary_color) ? issuer.brand_primary_color : "#121216";
@@ -113,7 +113,7 @@ export async function createCertificateShareBadge(issuer: CertificateShareIssuer
   context.font = '700 46px "DM Sans", "Noto Sans Devanagari", sans-serif';
   context.fillText(name, 181, 174, 506);
   context.font = '500 23px "DM Sans", sans-serif';
-  context.fillText("Scan to check live status", 181, 218);
+  context.fillText(`Scan to check live status${showQertiva ? " · Qertiva" : ""}`, 181, 218);
   context.imageSmoothingEnabled = false;
   context.drawImage(qrCanvas, 717, 41, 208, 208);
 

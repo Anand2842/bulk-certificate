@@ -21,6 +21,11 @@ export const emptyIssuerProfile: IssuerProfile = {
   verification_cta_url: null,
 };
 
+/** The Q seal is part of these designs. Certificates without Qertiva branding use the copy without it. */
+export function certificateArtwork<T extends string | null | undefined>(url: T, showQertiva?: boolean) {
+  return showQertiva === false ? url?.replace(/^\/designs\/(signal|heritage|midnight|swiss|verdant|royal)\.png$/, "/designs/$1-plain.png") : url;
+}
+
 export function isBrandColor(value: unknown): value is string {
   return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
 }

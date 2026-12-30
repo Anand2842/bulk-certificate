@@ -17,4 +17,12 @@ describe("the recipient's email", () => {
     expect(message.html).toContain("Tally &#38; Co has corrected the name");
     expect(message.text).toContain("The code and QR code are the same.");
   });
+  it("names Qertiva, unless the issuer's plan shows only their own name", () => {
+    const free = certificateMessage({ ...item, show_qertiva: true }, "certificates@example.com", "https://example.com");
+    expect(free.from).toBe('"Tally & Co via Qertiva" <certificates@example.com>');
+    expect(free.text).toContain("Sent by Qertiva for Tally & Co.");
+    const growth = certificateMessage({ ...item, show_qertiva: false }, "certificates@example.com", "https://example.com");
+    expect(growth.from).toBe('"Tally & Co" <certificates@example.com>');
+    expect(JSON.stringify(growth)).not.toMatch(/qertiva/i);
+  });
 });

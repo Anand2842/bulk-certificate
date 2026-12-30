@@ -697,6 +697,22 @@ export type Database = {
         Args: { _organization_id: string; _kind: string; _change: number; _reason: string; _request_id: string }
         Returns: undefined
       }
+      support_set_plan: {
+        Args: { _organization_id: string; _plan: string | null; _reason: string; _request_id: string }
+        Returns: undefined
+      }
+      has_growth_plan: {
+        Args: { _organization_id: string }
+        Returns: boolean
+      }
+      get_monthly_report: {
+        Args: { _organization_id: string; _month: string }
+        Returns: Json
+      }
+      support_close_account: {
+        Args: { _organization_id: string; _reason: string; _request_id: string }
+        Returns: undefined
+      }
       support_review_queue: {
         Args: Record<PropertyKey, never>
         Returns: { organization_id: string; name: string; owner_email: string; status: string; review_reason: string | null; used: number; started_at: string }[]
@@ -741,6 +757,7 @@ export type Database = {
           status: string
           verification_cta_label: string | null
           verification_cta_url: string | null
+          show_qertiva: boolean
           verification_description: string | null
           verification_fields: string[]
           valid_until: string | null

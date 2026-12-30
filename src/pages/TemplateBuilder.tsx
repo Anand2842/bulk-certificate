@@ -29,8 +29,10 @@ import CertificatePreview, { type PreviewField } from "@/components/CertificateP
 import { TemplateGallery } from "@/components/TemplateGallery";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { useCertificateUsage } from "@/components/UsageMeter";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { hasGrowthPlan } from "@/lib/usage";
 import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/certificate-layout";
 import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
 import {
@@ -246,6 +248,7 @@ const TemplateBuilder = () => {
   const canvasBaseline = useRef<string | null>(null);
   const issuerEdited = useRef({ name: false, logo: false });
   const [orgId, setOrgId] = useState<string | null>(null);
+  const usage = useCertificateUsage(orgId);
   const [orgName, setOrgName] = useState<string>("");
   const [orgLogoUrl, setOrgLogoUrl] = useState<string | null>(null);
   const [savedIssuerProfile, setSavedIssuerProfile] = useState<IssuerProfile>(emptyIssuerProfile);
@@ -1266,7 +1269,7 @@ const TemplateBuilder = () => {
               {previewing ? (
                 <CertificatePreview template={documentSettings} fields={fields.map(toPreviewField)}
                   recipientData={sampleData} recipientName={recipientName} orgName={orgName || "Example issuer"} orgColor={issuerColor}
-                  certificateId="QRT-2026-SAMPLE" qrDataUrl={sampleQr} />
+                  certificateId="QRT-2026-SAMPLE" qrDataUrl={sampleQr} showQertiva={usage.data && !hasGrowthPlan(usage.data)} />
               ) : (
           <div
             ref={canvasRef}
