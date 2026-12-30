@@ -4,6 +4,7 @@ import { Printer } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
+import { PAID_TO } from "@/lib/business";
 import { loadCreditOrders, receiptNumber } from "@/lib/credit-orders";
 import { formatRupees } from "@/lib/pricing";
 import { longDate } from "@/lib/usage";
@@ -24,6 +25,7 @@ const Receipt = () => {
     ["Receipt number", receiptNumber(order)],
     ["Paid on", longDate(order.paid_at!)],
     ["Paid by", user?.email ?? ""],
+    ["Paid to", PAID_TO],
     ["Payment ID", order.payment_id ?? ""],
     ["Item", `${order.quantity.toLocaleString("en-IN")} certificate credits`],
     ...(order.coupon_code ? [["Coupon", order.coupon_code] as [string, string]] : []),
