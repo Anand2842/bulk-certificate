@@ -1,0 +1,51 @@
+import { supabase } from "@/integrations/supabase/client";
+import { callFunction } from "./edge-function";
+
+/** Turned on once the email provider and sending domain are set up. */
+export const certificateEmailEnabled = import.meta.env.VITE_CERTIFICATE_EMAIL_ENABLED === "true";
+
+export interface QueuedEmails {
+  queued: number;
+  already: number;
+  missing: number;
+  invalid: number;
+  suppressed: number;
+  inactive: number;
+}
+
+type SendRequest = { batchId: string; replyTo?: string } | { certificateId: string; email?: string; replyTo?: string } | { action: "continue" };
+
+export async function sendCertificateEmails(request: SendRequest) {
+  const { queued } = await callFunction<{ queued: QueuedEmails | null }>("certificate-email", { ...request }, "Could not send the emails. Try again.");
+  return queued;
+}
+
+/** What happened to a request for one certificate, in words. Null when its email was queued. */
+export function notSentReason(result: QueuedEmails | null) {
+  if (!result || result.queued) return null;
+  if (result.already) return "This certificate was emailed recently. You can send it up to three times a day.";
+  if (result.suppressed) return "This address bounced or reported an earlier email as spam. Use another address.";
+  if (result.missing) return "Add an email address first.";
+  if (result.invalid) return "Check the address and the recipient's name. A name cannot contain a web address.";
+  return "Only valid certificates can be emailed.";
+}
+
+export const emailStatusLabel: Record<string, string> = {
+  queued: "Waiting",
+  sending: "Sending",
+  sent: "Sent",
+  delayed: "Delayed",
+  delivered: "Delivered",
+  failed: "Not sent",
+  bounced: "Bounced",
+  suppressed: "Blocked",
+  complained: "Reported as spam",
+};
+export const problemStatuses = ["failed", "bounced", "suppressed", "complained"];
+
+export async function loadBatchEmails(batchId: string) {
+  const { data, error } = await supabase.rpc("get_batch_email_status", { _batch_id: batchId });
+  if (error) throw error;
+  if (!data) throw new Error("Batch unavailable.");
+  return data as unknown as { with_address: number; statuses: Record<string, number> };
+}

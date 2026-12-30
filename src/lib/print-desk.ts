@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import { errorMessage } from "./utils";
 import type { Attendee, OrganizerProof, OrganizerUpload, PrintDetails, PrintGeneration, PrintOrderView, PrintPressExport, PrintSummary } from "./print-types";
 
 export const PRINT_BUCKET = "print-desk";
@@ -8,7 +9,7 @@ export const isUuid = (value?: string) => !!value && /^[\da-f]{8}(?:-[\da-f]{4})
 const storage = supabase.storage.from(PRINT_BUCKET);
 
 export function unwrap<T>(result: { data: T; error: { message: string } | null }): T {
-  if (result.error) throw new Error(result.error.message);
+  if (result.error) throw new Error(errorMessage(result.error, "Print Desk could not finish this action."));
   return result.data;
 }
 

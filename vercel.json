@@ -1,8 +1,36 @@
 {
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "trailingSlash": false,
+  "redirects": [
+    { "source": "/signin", "destination": "/login", "permanent": false },
+    { "source": "/signup", "destination": "/login?mode=signup", "permanent": false },
+    {
+      "source": "/templates",
+      "has": [{ "type": "query", "key": "template", "value": "(?<design>.+)" }],
+      "destination": "/login?mode=signup&design=:design",
+      "permanent": false
+    },
+    { "source": "/templates", "destination": "/certificate-templates", "permanent": false }
+  ],
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/((?!assets/|designs/|fonts/|samples/).*)",
+      "destination": "/app.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(verify|c)/(.+)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(designs|fonts|samples)/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=2592000" }]
     }
   ]
 }

@@ -1,13 +1,15 @@
 ﻿import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { LinkedInShare } from "@/components/LinkedInShare";
 import { PublicLayout } from "@/components/PublicLayout";
 import { ArrowUpRight, ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
+import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 import { brandTextOn, isBrandColor, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 
 interface CertificateResult {
@@ -29,7 +31,11 @@ interface OrgBranding {
 type DigitalVerification = Database["public"]["Functions"]["get_certificate_verification_page"]["Returns"][number];
 
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-const lifecycleRefreshMs = 5_000;
+const lifecycleRefreshMs = 30_000;
+const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric" });
+const logScan = (token: string) => {
+  void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
+};
 
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
@@ -50,7 +56,9 @@ const Verify = () => {
     setLiveToken(result ? token : null);
   }, []);
 
-  const handleVerify = useCallback(async (token: string) => {
+  const handleVerify = useCallback(async (code: string) => {
+    const trimmed = code.trim();
+    const token = /^(qrt|cert)-/i.test(trimmed) ? trimmed.toUpperCase() : trimmed;
     if (!token) return;
     const request = ++lookup.current;
     setStatus("loading");
@@ -59,16 +67,16 @@ const Verify = () => {
     setLiveToken(null);
 
     if (/^print-/i.test(token)) {
+      const printToken = /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase();
       try {
-        const { data, error } = await supabase.rpc("verify_print_certificate", {
-          _token: /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase(),
-        });
+        const { data, error } = await supabase.rpc("verify_print_certificate", { _token: printToken });
         if (error) throw error;
         if (request !== lookup.current) return;
         const result = data as unknown as (CertificateResult & { branding: OrgBranding }) | null;
         setCertificate(result);
         setBranding(result?.branding ?? null);
         setStatus(result ? "found" : "not-found");
+        logScan(printToken);
       } catch {
         if (request !== lookup.current) return;
         setCertificate(null);
@@ -83,9 +91,7 @@ const Verify = () => {
       if (request !== lookup.current) return;
       const result = data?.[0];
       showDigitalResult(result, token);
-      if (result?.status === "active") {
-        void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
-      }
+      logScan(token);
     } catch {
       // A cached active result could outlive a revoke, expiry, or reissue.
       if (request !== lookup.current) return;
@@ -197,7 +203,7 @@ const Verify = () => {
   return (
     <PublicLayout>
       <Helmet>
-        <title>{branding?.org_name ? `${branding.org_name} · Verify Certificate` : "Verify Certificate · Qertiva"}</title>
+        <title>{branding?.org_name ? `${branding.org_name} · Verify a certificate` : "Verify a certificate · Qertiva"}</title>
         {logoUrl && <link rel="icon" href={logoUrl} />}
       </Helmet>
       <div className="space-y-5">
@@ -206,11 +212,11 @@ const Verify = () => {
             style={primary ? { backgroundColor: primary, color: brandTextOn(primary) } : undefined}>
             {logoUrl ? <img src={logoUrl} alt={displayName} className="size-9 rounded object-contain" /> : <ShieldCheck />}
           </span>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Verify certificate</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Enter a certificate ID or open the link from its QR code.</p>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Verify a certificate</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Enter the code number, or scan the QR code on the certificate.</p>
         </div>
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(query.trim()); }}>
-          <Label htmlFor="verify-query">Certificate ID or verification code</Label>
+          <Label htmlFor="verify-query">Code number or verification code</Label>
           <div className="flex flex-wrap items-center gap-2">
             <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
               invalidateLookup();
@@ -231,6 +237,15 @@ const Verify = () => {
           {status === "found" && certificate && isActive && (
             <div className="space-y-4">
               <VerifiedCard certificate={certificate} displayName={displayName} visibleFields={visibleFields} />
+              <details className="rounded-xl border p-4">
+                <summary className="cursor-pointer text-sm font-bold">Is this your certificate? Add it to LinkedIn</summary>
+                <div className="pt-3">
+                  <LinkedInShare certificate={{
+                    title: recipientData?.certificate_title, issuer: displayName, issuedAt: certificate.issued_at,
+                    code: certificate.serial_number, link: certificateShareLink(verifyOrigin(), liveToken ?? certificate.serial_number),
+                  }} />
+                </div>
+              </details>
               {issuerProfile && (issuerProfile.verification_description || cta) && (
                 <section aria-label={displayName} className="space-y-3 rounded-xl border border-l-4 p-4"
                   style={primary ? { borderLeftColor: primary } : undefined}>
@@ -269,6 +284,9 @@ const Verify = () => {
           {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify(query.trim())} />}
 
         </div>
+        {status === "found" && (
+          <p className="text-center text-xs text-muted-foreground">Verified by <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
+        )}
       </div>
     </PublicLayout>
   );
@@ -292,27 +310,22 @@ const VerifiedCard = ({
   displayName: string;
   visibleFields: [string, string][];
 }) => (
-  <div className="rounded-xl border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/30 p-6 animate-fade-up">
+  <div className="rounded-[20px] border border-success/25 bg-card p-6 animate-fade-up">
     <div className="flex flex-col items-center mb-5">
-      <div className="h-14 w-14 rounded-full bg-green-100 dark:bg-green-900/50 flex items-center justify-center mb-3">
-        <CheckCircle className="h-8 w-8 text-green-600 dark:text-green-400" />
+      <div className="h-14 w-14 rounded-full bg-success-soft flex items-center justify-center mb-3">
+        <CheckCircle className="h-8 w-8 text-success" />
       </div>
-      <h3 className="font-heading text-lg font-bold text-green-700 dark:text-green-400">
-        Certificate Verified
-      </h3>
+      <h3 className="font-heading text-2xl font-bold text-success">Verified genuine</h3>
+      <p className="mt-1 text-sm text-muted-foreground">This certificate is genuine.</p>
     </div>
     <div className="space-y-0 text-sm">
-      {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
+      {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
       <Row
-        label="Issue Date"
-        value={new Date(certificate.issued_at).toLocaleDateString("en-US", {
-          year: "numeric",
-          month: "long",
-          day: "numeric",
-        })}
+        label="Issued on"
+        value={longDate(certificate.issued_at)}
       />
-      <Row label="ID" value={certificate.serial_number} />
+      <Row label="Code number" value={certificate.serial_number} />
       {visibleFields.map(([key, val]) => (
         <Row
           key={key}
@@ -322,7 +335,7 @@ const VerifiedCard = ({
       ))}
       <div className="flex justify-between py-2.5">
         <span className="text-muted-foreground">Status</span>
-        <span className="inline-flex items-center gap-1 font-medium text-green-600 dark:text-green-400">
+        <span className="inline-flex items-center gap-1 font-medium text-success">
           <CheckCircle className="h-3.5 w-3.5" />
           Active
         </span>
@@ -332,22 +345,22 @@ const VerifiedCard = ({
 );
 
 const RevokedCard = ({ certificate, displayName }: { certificate: CertificateResult; displayName: string }) => (
-  <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-6 animate-fade-up">
+  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
     <div className="flex flex-col items-center mb-5">
-      <div className="h-14 w-14 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center mb-3">
-        <AlertTriangle className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
+        <AlertTriangle className="h-8 w-8 text-warning" />
       </div>
-      <h3 className="font-heading text-lg font-bold text-amber-700 dark:text-amber-400">
-        Certificate Revoked
-      </h3>
+      <h3 className="font-heading text-2xl font-bold text-warning">Certificate revoked</h3>
+      <p className="mt-1 text-sm text-muted-foreground">The issuer has withdrawn this certificate.</p>
     </div>
     <div className="space-y-0 text-sm">
-      {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
+      {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
-      <Row label="ID" value={certificate.serial_number} />
+      <Row label="Issued on" value={longDate(certificate.issued_at)} />
+      <Row label="Code number" value={certificate.serial_number} />
       <div className="flex justify-between py-2.5">
         <span className="text-muted-foreground">Status</span>
-        <span className="inline-flex items-center gap-1 font-medium text-amber-600 dark:text-amber-400">
+        <span className="inline-flex items-center gap-1 font-medium text-warning">
           <XCircle className="h-3.5 w-3.5" />
           Revoked
         </span>
@@ -357,46 +370,47 @@ const RevokedCard = ({ certificate, displayName }: { certificate: CertificateRes
 );
 
 const OtherStatusCard = ({ certificate, displayName }: { certificate: CertificateResult; displayName: string }) => (
-  <div className="rounded-xl border border-border bg-card p-6 animate-fade-up">
+  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
     <div className="flex flex-col items-center mb-5">
-      <div className="h-14 w-14 rounded-full bg-muted flex items-center justify-center mb-3">
-        <Clock className="h-8 w-8 text-muted-foreground" />
+      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
+        <Clock className="h-8 w-8 text-warning" />
       </div>
-      <h3 className="font-heading text-lg font-bold text-foreground capitalize">
-        Certificate {certificate.status}
+      <h3 className="font-heading text-2xl font-bold text-warning">
+        {certificate.status === "expired" || certificate.status === "ended" ? "Validity ended" : `Certificate ${certificate.status}`}
       </h3>
     </div>
     <div className="space-y-0 text-sm">
-      {certificate.recipient_name && <Row label="Holder" value={certificate.recipient_name} />}
+      {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
       <Row label="Issued by" value={displayName} />
-      <Row label="ID" value={certificate.serial_number} />
-      {certificate.status === "reissued" && <p className="mt-2 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
-      {certificate.status === "expired" && <p className="mt-2 text-muted-foreground">This certificate is no longer valid.</p>}
+      <Row label="Issued on" value={longDate(certificate.issued_at)} />
+      <Row label="Code number" value={certificate.serial_number} />
+      {certificate.status === "reissued" && <p className="pt-3 text-muted-foreground">This certificate was replaced. Ask the issuer for the current certificate.</p>}
+      {(certificate.status === "expired" || certificate.status === "ended") && <p className="pt-3 text-muted-foreground">This certificate was genuine. Its validity has ended. The record remains with the issuer.</p>}
     </div>
   </div>
 );
 
 const NotFoundCard = () => (
-  <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 animate-fade-up">
+  <div className="rounded-[20px] border border-destructive/25 bg-card p-6 animate-fade-up">
     <div className="flex flex-col items-center">
-      <div className="h-14 w-14 rounded-full bg-destructive/10 flex items-center justify-center mb-3">
+      <div className="h-14 w-14 rounded-full bg-destructive-soft flex items-center justify-center mb-3">
         <XCircle className="h-8 w-8 text-destructive" />
       </div>
-      <h2 className="font-heading text-lg font-bold text-foreground">Certificate not found</h2>
+      <h2 className="font-heading text-2xl font-bold text-destructive">We cannot verify this certificate</h2>
       <p className="mt-2 text-sm text-muted-foreground text-center">
-        Check the certificate ID or scan the QR code again.
+        This code does not match a Qertiva record. Check the code and scan again, or ask the issuer to confirm the certificate directly.
       </p>
     </div>
   </div>
 );
 
 const NetworkErrorCard = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30 p-6 animate-fade-up">
+  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
     <div className="flex flex-col items-center">
-      <div className="h-14 w-14 rounded-full bg-amber-100 dark:bg-amber-900/50 flex items-center justify-center mb-3">
-        <WifiOff className="h-8 w-8 text-amber-600 dark:text-amber-400" />
+      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
+        <WifiOff className="h-8 w-8 text-warning" />
       </div>
-      <h3 className="font-heading text-lg font-bold text-foreground">Connection Problem</h3>
+      <h3 className="font-heading text-lg font-bold text-foreground">Connection problem</h3>
       <p className="mt-2 text-sm text-muted-foreground text-center">
         Check your connection and try again.
       </p>

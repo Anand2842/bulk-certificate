@@ -1,22 +1,28 @@
-import { CalendarDays, GraduationCap, MicVocal } from "lucide-react";
+import { Building2, CalendarDays, GraduationCap, School } from "lucide-react";
 
 export const audiences = [
   {
-    id: "conferences", label: "Conferences", icon: MicVocal, color: "bg-[#f8ede6] text-[#89462d]",
-    description: "Thank speakers with a certificate of appreciation. Give attendees a record of the sessions they joined.",
-    templates: [
-      { id: "appreciation", label: "Appreciation template" },
-      { id: "participation", label: "Participation template" },
-    ],
+    id: "institutes", label: "Institutes", icon: GraduationCap,
+    headline: "Your institute’s name, provable on every certificate.",
+    description: "Issue course and completion certificates in bulk from your own template and student list. Any employer can verify each one with a single scan.",
+    templates: [{ id: "signal", label: "Signal template" }, { id: "heritage", label: "Heritage template" }],
   },
   {
-    id: "events", label: "Events", icon: CalendarDays, color: "bg-[#e1f0eb] text-[#265e53]",
-    description: "Turn your workshop or webinar attendance list into participation certificates that name the event and date.",
-    templates: [{ id: "participation", label: "Participation template" }],
+    id: "training-centres", label: "Training centres", icon: School,
+    headline: "Batch ends Friday. Certificates out Friday.",
+    description: "Upload the batch list, pick a template, generate. Names and details land exactly where they belong, with no retyping.",
+    templates: [{ id: "verdant", label: "Verdant template" }, { id: "internship", label: "Internship template" }],
   },
   {
-    id: "certifications", label: "Certifications", icon: GraduationCap, color: "bg-[#ebe6fa] text-[#603a97]",
-    description: "Give learners a completion certificate for the course or training program they finished.",
-    templates: [{ id: "completion", label: "Completion template" }, { id: "training-completion", label: "Training template" }],
+    id: "companies", label: "Companies", icon: Building2,
+    headline: "Training records that answer for themselves.",
+    description: "Issue training, compliance and recognition certificates with a verifiable record behind every one: who was issued what, and when.",
+    templates: [{ id: "swiss", label: "Swiss template" }, { id: "midnight", label: "Midnight template" }],
+  },
+  {
+    id: "event-organisers", label: "Event organisers", icon: CalendarDays,
+    headline: "Five hundred names. One upload.",
+    description: "Workshops, conferences, competitions. Generate every participant certificate from your registration sheet.",
+    templates: [{ id: "participation", label: "Participation template" }, { id: "appreciation", label: "Appreciation template" }],
   },
 ];

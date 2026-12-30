@@ -1,14 +1,14 @@
-# Qertiva – Certificate Generation & Verification Platform
+# Qertiva: certificates that prove themselves
 
-![Qertiva](https://img.shields.io/badge/Qertiva-v1.0-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+![Qertiva](https://img.shields.io/badge/Qertiva-v1.0-E4002B) ![License](https://img.shields.io/badge/license-MIT-green)
 
-**Qertiva** is a full-stack SaaS platform for organizations to create, issue, and verify digital certificates at scale — with QR-code verification, white-labeled branding, and bulk generation.
+**Qertiva** covers everything around the certificate: templates, bulk QR generation and traceability. Design. Generate. Verify.
 
 ## ✨ Features
 
 - **🏢 Multi-Organization Support** — Create and manage multiple organizations with role-based access (owner, admin, member)
 - **🎨 Template Builder** — Drag-and-drop certificate designer with custom backgrounds, logos, signatures, seals, and dynamic text fields
-- **📄 Bulk Certificate Generation** — Upload a CSV, map fields, and generate up to 10,000 PDF certificates in the background, even after closing the tab
+- **📄 Bulk Certificate Generation** — Upload a CSV, map fields, issue up to 10,000 certificates at once, and make the PDFs on your own device
 - **🔍 QR Verification** — Every certificate gets a unique QR code linking to a public verification page — no login required
 - **🏷️ White-Label Branding** — Verification pages display the issuing organization's name and logo
 - **📦 Batch Management** — Track generation progress, download batches as ZIP, and manage certificate lifecycle
@@ -67,8 +67,8 @@ Project `bynzdodoqpandvfjfyrr` uses the Mumbai Session pooler on port `5432`. Ge
 Preview pending migrations with the Supabase CLI before applying them.
 
 ```bash
-supabase db push --remote="$SUPABASE_DATABASE_URL" --dry-run --skip-vault
-supabase db push --remote="$SUPABASE_DATABASE_URL" --skip-vault
+supabase db push --db-url="$SUPABASE_DATABASE_URL" --dry-run
+supabase db push --db-url="$SUPABASE_DATABASE_URL"
 ```
 
 Set `SUPABASE_DATABASE_URL` to the Session pooler connection string without the password. The CLI records applied versions so repeat runs only apply pending migrations.
@@ -84,6 +84,8 @@ Use a separate Supabase project. Never point staging at `bynzdodoqpandvfjfyrr`. 
 Apply database migrations before deploying the Print Desk frontend. The Print Desk migration adds private proof and press storage and puts legacy certificate PDFs behind workspace access.
 
 Open **Print Desk** in the workspace. Create an event order with landscape PDF or PNG artwork, map attendee IDs and names, and share the organizer proof link. The link expires after three days. Release the approved proof to get the press PDF, individual PDFs, and manifest. Reprints use the released page and preserve its verification code. New certificates use workspace credits. Record the offline quote or invoice reference on the order.
+
+Print Desk keeps the artwork, names, and codes. Apply `20261227120000_clear_unneeded_print_files.sql` to clear the rest when a workspace admin opens the job board: replaced artwork and samples, samples whose link has ended, and press PDFs 30 days after the order is closed. Files under a day old and PDF/X-4 exports are never cleared. A cleared sample, press PDF, or reprint is drawn again on the device for no credits. Closed orders over 1,000 pages come back in parts of 1,000.
 
 Confirm trim, bleed, printed names, and QR scans on a paper sample before the full run.
 
@@ -106,35 +108,94 @@ Apply the print press exports migration. Install Ghostscript 10.06 or later on t
 
 Open **PDF/X-4 CMYK** in a released proof. Upload your printer's CMYK output ICC profile (`.icc` or `.icm`) and create the export. Download the result after preflight. The export uses the approved page order, trim and bleed, serials, and QR codes. It uses zero additional certificate credits. For a CMYK reprint, use the page number from the released manifest to print from the PDF/X-4 file.
 
-### Certificate Background Generation
+### Certificate Issuing
 
-In staging, apply all migrations through `20261208120000_verification_funnel_analytics.sql` in order before deploying the frontend or worker. Bulk issuance queues a batch and returns control immediately. The worker renders drafts, uploads PDFs, and activates each certificate. The Batches dashboard refreshes while a visible batch is active. Issued PDFs remain available from the dashboard and ZIP download.
+`issue_certificates()` charges the credits, creates the codes, and saves every record in one transaction. The issuer's browser then draws the PDFs from those records (`src/lib/certificate-pdf-source.ts`), so new certificates have no stored PDF and need no worker. Any workspace member can draw them again from the dashboard at no charge. Batches over 500 download in parts. ZIPs leave out revoked and replaced certificates.
 
-Install Node.js 22 on the worker host. Run `npm ci --include=dev --legacy-peer-deps` and `npx playwright install chromium`. Start `npm run certificate:worker` in addition to `npm run print:worker` or as a separate service. Set these variables in the worker service environment.
+A reissue uses one credit and can correct the recipient's name.
 
-- `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` for the project. Keep the service-role key on the worker.
-- `CERTIFICATE_VERIFY_ORIGIN` for the public app origin encoded in certificate QR codes. This falls back to `PRINT_VERIFY_ORIGIN` when both run in one environment.
-- Optional `CERTIFICATE_CHROMIUM_CHANNEL=chrome` to use installed Google Chrome. This falls back to `PRINT_CHROMIUM_CHANNEL`.
+The issuer name is saved with each batch. The PDF and the verification page both show that name, so renaming the workspace only affects later certificates.
 
-For a private Railway worker service, run `node scripts/prepare-certificate-worker.mjs` from the repository root. Deploy the printed directory as the source root. Its Dockerfile installs Node 22 and Chromium, then starts `npm run certificate:worker`. Set the three staging environment variables in Railway and set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30` so the worker can record an interrupted lease on shutdown. The service needs no public domain. `CERTIFICATE_VERIFY_ORIGIN` points to the staging frontend.
+Redrawing depends on two things staying in place:
 
-Bundled design artwork is served by the worker, and uploaded template artwork is read from Supabase Storage. Public HTTPS logo URLs are also supported.
+- The design saved with each batch in `certificate_batch_designs`, and its uploaded artwork in the `certificate-templates` bucket.
+- The bundled artwork in `public/designs/`. Add a new file instead of replacing one that has been used.
 
-A worker can reclaim a batch after its lease expires. The current lease authorizes PDF publication. The queue stops retrying after three interrupted attempts. Credits are charged only when a draft becomes active, so failed drafts are not billed.
+Set `VITE_SITE_URL` to the live address. QR codes point there. On Vercel it defaults to the production domain.
 
-Worker logs emit `certificate_queue_health` every minute. A warning means the oldest waiting batch is at least five minutes old or a batch reports repeated failures, a storage error, or credit exhaustion. Counts include active batches and batches finished within the last hour. Alert on a warning, `certificate_queue_health_unavailable`, or three missed samples. A healthy idle worker still emits samples.
+#### Retiring the certificate worker
 
-Before promoting to production, run staging batches of 1, 25, and 1,000 certificates with Latin and Devanagari names. Cover bundled and uploaded artwork. Close the generation tab, then reopen Batches to check progress, download the ZIP, and verify a QR code. Compare the balance before queueing and after issuance. Interrupt a staging worker mid-batch and confirm that lease recovery resumes without duplicate PDFs or debits. Check the dashboard and worker logs for a failed batch, a storage error, and exhausted credits.
+`npm run certificate:worker` is only needed to finish batches queued before `20261227100000_issue_certificates_on_device.sql`. Apply that migration together with the matching frontend. Stop the worker once no `certificate_batches` row is `pending` or `processing`. PDFs it already stored stay in the `certificate-pdfs` bucket and keep downloading from there. Print Desk still uses its own worker.
+
+### Going live with Qertiva
+
+This was done on 28 December 2026. Use the same steps for later releases. Migrations, Edge Functions and the matching frontend go live together.
+
+1. Back up the database.
+2. Finish queued work: no `certificate_batches` row should be `pending` or `processing`.
+3. Preview with `supabase db push --dry-run`. Every migration up to `20261228140000` was applied to the live database by 28 December 2026, so only newer files should be listed. If an older file is listed, stop and check the migration history first.
+4. Deploy the Edge Functions and set their secrets (see Checkout and Emailing certificates).
+5. Build the frontend with `VITE_SITE_URL` set to the live address, and have it ready to publish.
+6. Apply the migrations, then publish the frontend straight away.
+7. Check that the site address and the **Before User Created** hook (`check_new_user`) in Supabase Auth match `supabase/config.toml`. The hook blocks throwaway email addresses. When the domain changes, change the site address too.
+8. Add the first support person (see Support).
+9. Issue one certificate, scan its QR code on a phone, reissue it, and check that the first one shows as replaced.
+10. Check the sender name and wording of the sign-up and password-reset emails in Supabase Auth, and the business name in Razorpay.
+11. Stop the certificate worker. Keep the Print Desk worker.
 
 ### Checkout
 
-Deploy the `certificate-checkout` and `razorpay-webhook` Supabase Edge Functions. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` as Edge Function secrets. Configure Razorpay automatic capture and send the `payment.captured` event to `/functions/v1/razorpay-webhook` on the new project. Verify checkout in Razorpay test mode before switching to live credentials.
+Deploy the `certificate-checkout`, `certificate-refund` and `razorpay-webhook` Supabase Edge Functions. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` as Edge Function secrets. Configure Razorpay automatic capture and send the `payment.captured`, `payment.failed`, `order.paid`, `refund.created`, `refund.processed` and `refund.failed` events to `/functions/v1/razorpay-webhook` on the new project. Verify checkout in Razorpay test mode before switching to live credentials.
 
 If checkout closes before the result appears, **Check payment** on the credits screen can recover recent captured payments. Test order creation, confirmation, webhooks, and recovery locally with `deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/checkout-recovery.test.mjs`.
 
-New accounts receive 50 free certificates. Self-serve orders offer packs of 100, 500, and 1,000, plus any whole quantity from 1,001 to 5,000. Larger single orders use the enterprise contact on the pricing page.
+Support staff refund unused credits from the support screen. The credits are taken back first and returned if Razorpay refuses the refund. Each payment has a receipt at `/receipt/:id`. It is not a GST invoice.
+
+Self-serve orders offer Starter (100), Growth (500), and Institute (2,000) packs. Launch prices end at midnight IST on 19 February 2027, in both `src/lib/pricing.ts` and `quote_certificate_credits()`. No GST is charged or shown. Orders of 10,000 or more use the enterprise contact on the pricing page.
 
 Publish approved coupon codes by adding rows to `public.certificate_coupons` with the code, percentage discount, optional end date, `enabled=true` and `is_public=true`. The pricing page shows active public codes. Checkout applies the discount on the server.
+
+### Free certificates
+
+Each organisation gets 100 free certificates a year. The year starts with its first certificate. The allowance belongs to the email domain, or to one mailbox on public providers such as Gmail, so a second account at the same domain shares it. Free certificates are used before bought credits, in the same transaction that issues the certificates.
+
+If two accounts use the same issuer name, the newer one can issue 25 until support clears it. Support can also switch on a phone check for free certificates. It is off by default and needs phone sign-in set up in Supabase Auth.
+
+### Validity
+
+A certificate can be verified for as long as Qertiva operates, at no extra charge. `valid_until` is empty unless a certificate has an end date, and nothing sets one yet. The issuer can mark a certificate as expired by hand.
+
+### Policies
+
+The terms, privacy, refund, About and Contact pages are in `src/site/legal.draft.tsx`, which Git ignores because this repository is public. They build to `dist-ssr/drafts`. After legal sign-off, rename the file to `legal-pages.tsx`, import it in `src/site/entry.tsx` and set `VITE_POLICIES_APPROVED=true`.
+
+### Emailing certificates
+
+Emails are off until a sender is ready. To turn them on:
+
+1. Verify a sending domain with Resend and set `RESEND_API_KEY`, `EMAIL_FROM` (such as `certificates@example.com`) and `SITE_URL` as Edge Function secrets.
+2. Deploy `certificate-email` and `email-webhook`. Add a Resend webhook for sent, delivered, delayed, bounced, complained, failed and suppressed events to `/functions/v1/email-webhook`, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
+3. Build the frontend with `VITE_CERTIFICATE_EMAIL_ENABLED=true`.
+
+Each recipient gets a private link to their certificate. An address that bounces permanently, or whose owner marks an email as spam, is not emailed again.
+
+WhatsApp delivery is built and switched off. `docs/whatsapp-delivery.md` lists what it needs. Test it locally with `DENO_NO_PACKAGE_JSON=1 deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/whatsapp.test.mjs`.
+
+### Support
+
+`/support` finds organisations, payments and certificates, changes allowances, refunds credits, revokes and reissues certificates, and shows the sign-up to payment numbers. Every change needs a reason and is recorded. Staff never sign in as a customer. `docs/support-guide.md` covers the ten most likely requests. Add someone with SQL:
+
+```sql
+INSERT INTO public.support_staff (user_id, role) SELECT id, 'admin' FROM auth.users WHERE email = 'person@example.com';
+```
+
+### Design library
+
+`src/lib/sector-designs.json` describes the 30 sector designs. `node scripts/render-sector-designs.mjs` draws artwork that is missing, using Google Chrome. Give a changed design a new id, because issued certificates keep using the old file.
+
+### Database and function tests
+
+`supabase/tests/database/run.sh` runs the migrations and SQL tests on a local Postgres. `deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/*.test.mjs` tests the Edge Functions.
 
 ## 📁 Project Structure
 
@@ -179,3 +240,13 @@ Contributions are welcome! Please open an issue or submit a pull request.
 ---
 
 Built with ❤️ using [Lovable](https://lovable.dev)
+
+## Public pages
+
+`npm run build` runs `vite build`, then `scripts/build-site.mjs`. The script writes the pages in `src/site` (certificate templates, help centre, the `/free-certificates` advert page) as plain HTML, adds a readable copy of the home page to `index.html`, and writes `sitemap.xml`. Addresses without a file of their own open `app.html`. `npm run dev` does not serve these pages, so check them in a build.
+
+Addresses in the sitemap come from `VITE_SITE_URL`, or from the production domain on Vercel. `public/samples` holds pictures of finished certificates. After changing a design, run `node scripts/render-sample-certificates.mjs`.
+
+A page named `*.draft.tsx` is ignored by Git and is written to `dist-ssr/drafts` only.
+
+A visitor's first `utm_*` values are saved with their account at sign-up, in `raw_user_meta_data`.

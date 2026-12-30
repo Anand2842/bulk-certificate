@@ -1,7 +1,7 @@
 ﻿import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Coins, Download, Eye, FileBadge, FolderArchive, Loader2, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -17,19 +17,23 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import JSZip from "jszip";
-import { certificateFileName, getCertificatePdf, saveCertificateFile } from "@/lib/certificate-download";
-import { DesignGallery, SavedDesignArtwork } from "@/components/DesignGallery";
+import { errorMessage } from "@/lib/utils";
+import { BatchZipButton } from "@/components/BatchZipButton";
+import { certificateRecordColumns, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
+import { DesignGallery, DesignLibrary, SavedDesignArtwork } from "@/components/DesignGallery";
 import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib/certificate-designs";
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
+import { BatchActivityDialog } from "@/components/BatchActivityDialog";
+import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
+import { count, usagePrompt } from "@/lib/usage";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
 const VerificationFunnel = lazy(() => import("@/components/VerificationFunnel"));
 const recordsPerPage = 25;
 const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
-const certificateColumns = "id, organization_id, template_id, serial_number, recipient_name, status, issued_at, pdf_url, verification_token";
-type CertificateSummary = ManagedCertificate & Pick<Tables<"certificates">, "status" | "issued_at" | "pdf_url" | "verification_token">;
+const certificateColumns = `id, organization_id, status, issued_at, recipient_email, recipient_phone, ${certificateRecordColumns}` as const;
+type CertificateSummary = ManagedCertificate & CertificateRecord & Pick<Tables<"certificates">, "status" | "issued_at">;
 const batchColumns = "id, name, status, total_count, generated_count, failed_count, last_error, created_at";
 type BatchSummary = Pick<Tables<"certificate_batches">,
   "id" | "name" | "status" | "total_count" | "generated_count" | "failed_count" | "last_error" | "created_at">;
@@ -59,16 +63,8 @@ const Dashboard = () => {
   const shareTrigger = useRef<HTMLButtonElement | null>(null);
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
-  const [credits, setCredits] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!orgId) return;
-    let active = true;
-    supabase.rpc("certificate_credit_balance", { _organization_id: orgId }).then(({ data }) => {
-      if (active) setCredits(data);
-    });
-    return () => { active = false; };
-  }, [orgId]);
+  const { data: usage, refetch: refetchUsage } = useCertificateUsage(orgId);
+  const [openBatch, setOpenBatch] = useState<{ id: string; name: string } | null>(null);
 
   // Search
   const [certSearch, setCertSearch] = useState("");
@@ -91,9 +87,6 @@ const Dashboard = () => {
   const [renameTemplateId, setRenameTemplateId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renaming, setRenaming] = useState(false);
-
-  // Re-download
-  const [downloadingBatchId, setDownloadingBatchId] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) return;
@@ -219,7 +212,7 @@ const Dashboard = () => {
   const { refetch: refetchCertificates } = certResults;
   const { data: canManageCertificates } = useQuery({
     queryKey: ["certificate-lifecycle-admin", orgId, user?.id],
-    enabled: Boolean(orgId && user && (isOverview || view === "certificates")),
+    enabled: Boolean(orgId && user && view !== "templates"),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("is_org_admin", { _org_id: orgId!, _user_id: user!.id });
       if (error) throw error;
@@ -229,10 +222,8 @@ const Dashboard = () => {
   const refreshLifecycle = useCallback(() => {
     if (view === "certificates") void refetchCertificates();
     else void loadData();
-    if (orgId) void supabase.rpc("certificate_credit_balance", { _organization_id: orgId }).then(({ data, error }) => {
-      if (!error) setCredits(data);
-    });
-  }, [view, refetchCertificates, loadData, orgId]);
+    void refetchUsage();
+  }, [view, refetchCertificates, loadData, refetchUsage]);
   const filteredBatches = batchResults.data?.records ?? [];
   const clearRecordReference = () => {
     setCertPage(0);
@@ -270,43 +261,10 @@ const Dashboard = () => {
       await Promise.all([batchResults.refetch(), certResults.refetch()]);
       await loadData();
     } catch (err: unknown) {
-      toast({ title: "Delete failed", description: (err as Error).message, variant: "destructive" });
+      toast({ title: "Delete failed", description: errorMessage(err, "Try again in a moment."), variant: "destructive" });
     } finally {
       setDeleting(false);
       setDeleteBatchId(null);
-    }
-  };
-
-  // Re-download batch as ZIP
-  const handleRedownloadBatch = async (batchId: string, batchName: string) => {
-    setDownloadingBatchId(batchId);
-    try {
-      const zip = new JSZip();
-      const pageSize = 500;
-      for (let offset = 0; ; offset += pageSize) {
-        const { data: certs, error } = await supabase.from("certificates")
-          .select("recipient_name, serial_number, pdf_url")
-          .eq("batch_id", batchId)
-          .not("pdf_url", "is", null)
-          .order("id")
-          .range(offset, offset + pageSize - 1);
-        if (error) throw error;
-        for (const cert of certs) {
-          if (!cert.pdf_url) continue;
-          const filename = certificateFileName(cert.recipient_name, cert.serial_number);
-          zip.file(filename, await getCertificatePdf(cert.pdf_url));
-        }
-        if (certs.length < pageSize) break;
-      }
-      if (!Object.keys(zip.files).length) {
-        toast({ title: "No certificates to download", variant: "destructive" });
-        return;
-      }
-      saveCertificateFile(await zip.generateAsync({ type: "blob" }), `${batchName.replace(/\s+/g, "_")}.zip`);
-    } catch (err: unknown) {
-      toast({ title: "Download failed", description: (err as Error).message, variant: "destructive" });
-    } finally {
-      setDownloadingBatchId(null);
     }
   };
 
@@ -316,11 +274,14 @@ const Dashboard = () => {
     setDeletingTemplate(true);
     try {
       const { error } = await supabase.from("templates").delete().eq("id", deleteTemplateId);
+      if (error?.code === "23503") {
+        throw new Error("Certificates have been issued with this template, so it must be kept.");
+      }
       if (error) throw error;
       toast({ title: "Template deleted", description: `"${deleteTemplateName}" has been removed.` });
       await loadData();
     } catch (err: unknown) {
-      toast({ title: "Delete failed", description: (err as Error).message, variant: "destructive" });
+      toast({ title: "Delete failed", description: errorMessage(err, "Try again in a moment."), variant: "destructive" });
     } finally {
       setDeletingTemplate(false);
       setDeleteTemplateId(null);
@@ -337,7 +298,7 @@ const Dashboard = () => {
       toast({ title: "Template renamed" });
       await loadData();
     } catch (err: unknown) {
-      toast({ title: "Rename failed", description: (err as Error).message, variant: "destructive" });
+      toast({ title: "Rename failed", description: errorMessage(err, "Try again in a moment."), variant: "destructive" });
     } finally {
       setRenaming(false);
       setRenameTemplateId(null);
@@ -357,14 +318,14 @@ const Dashboard = () => {
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary"><FileBadge className="size-5" /></span>
             <div className="min-w-0">
               <p className="break-words font-semibold">{cert.recipient_name}</p>
-              <p className="break-all text-xs text-muted-foreground">{cert.serial_number} · {new Date(cert.issued_at).toLocaleDateString()}</p>
+              <p className="break-all text-xs text-muted-foreground">{cert.serial_number} · {new Date(cert.issued_at).toLocaleDateString("en-GB")}</p>
             </div>
           </div>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-            <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{cert.status}</span>
-            {cert.pdf_url && <Button variant="outline" size="sm" onClick={async () => {
+            <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium first-letter:uppercase">{cert.status}</span>
+            {(cert.pdf_url || cert.batch_id) && <Button variant="outline" size="sm" onClick={async () => {
               try {
-                saveCertificateFile(await getCertificatePdf(cert.pdf_url), certificateFileName(cert.recipient_name, cert.serial_number));
+                await saveCertificatePdf(cert);
               } catch {
                 toast({ title: "Download failed", description: "Try again in a moment.", variant: "destructive" });
               }
@@ -390,9 +351,10 @@ const Dashboard = () => {
         onClose={() => setManagedCertificate(null)} onChanged={refreshLifecycle} />}
       {sharedCertificate && <CertificateShareKitDialog key={sharedCertificate.id} certificate={sharedCertificate}
         onClose={() => setSharedCertificate(null)} trigger={shareTrigger.current} />}
+      {openBatch && <BatchActivityDialog key={openBatch.id} batch={openBatch} canSend={Boolean(canManageCertificates)} onClose={() => setOpenBatch(null)} />}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
-        <Button variant="outline" asChild><Link to="/billing"><Coins /> {credits === null ? "Credits" : `${credits.toLocaleString("en-IN")} credits`}</Link></Button>
+        <Button variant="outline" asChild><Link to="/billing"><Coins /> {usage ? `${count(usage.available)} left` : "Credits"}</Link></Button>
       </header>
 
       {loadError && (
@@ -403,11 +365,10 @@ const Dashboard = () => {
 
       {isOverview && (
         <>
-          <section className="relative isolate overflow-hidden rounded-3xl bg-[#dfd0ff] px-5 py-8 sm:px-9 sm:py-11">
-            <div aria-hidden="true" className="studio-grid absolute inset-y-0 right-0 -z-10 hidden w-2/5 sm:block" />
-            <div aria-hidden="true" className="absolute -right-8 -top-20 -z-10 size-72 rounded-full border-[2.5rem] border-[#cdb6fa] sm:size-96" />
-            <h2 className="max-w-[20ch] text-3xl font-black leading-[1.02] tracking-[-0.045em] sm:text-5xl">Make your next certificate</h2>
-            <p className="mt-3 max-w-[38ch] text-sm text-[#504163] sm:text-base">Choose a design and issue one certificate or a whole batch.</p>
+          {usage && (usage.state !== "open" || usagePrompt(usage)) && <section aria-label="Your allowance" className="workspace-panel p-4 sm:p-5"><UsageMeter usage={usage} /></section>}
+          <section className="relative isolate overflow-hidden rounded-[32px] bg-brand-ink px-5 py-8 text-brand-paper sm:px-9 sm:py-11">
+            <h2 className="max-w-[20ch] text-3xl font-semibold leading-[1.05] tracking-[-0.015em] sm:text-5xl">Make your next certificate</h2>
+            <p className="mt-3 max-w-[38ch] text-sm text-brand-stone sm:text-base">Choose a design and issue one certificate or a whole batch.</p>
             <Button asChild className="mt-5"><Link to="/generate">Create certificate <ArrowRight /></Link></Button>
           </section>
           <section aria-labelledby="workspace-designs">
@@ -479,7 +440,7 @@ const Dashboard = () => {
           </section>
           <section aria-labelledby="built-in-designs">
             <h2 id="built-in-designs" className="mb-4 text-xl font-extrabold">Built-in designs</h2>
-            <DesignGallery />
+            <DesignLibrary />
           </section>
         </>
       )}
@@ -520,7 +481,7 @@ const Dashboard = () => {
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary"><FolderArchive className="size-5" /></span>
                   <div className="min-w-0">
                     <p className="break-words font-semibold">{batch.name}</p>
-                    <p className="text-xs text-muted-foreground">{batch.generated_count} of {batch.total_count} issued · {new Date(batch.created_at).toLocaleDateString()}</p>
+                    <p className="text-xs text-muted-foreground">{batch.generated_count} of {batch.total_count} issued · {new Date(batch.created_at).toLocaleDateString("en-GB")}</p>
                     {batch.failed_count > 0 && (batch.status === "failed" || batch.status === "completed") && (
                       <p className="text-xs text-destructive">
                         {batch.failed_count} failed{batch.last_error && batchErrors[batch.last_error] ? ` · ${batchErrors[batch.last_error]}` : ""}
@@ -528,11 +489,10 @@ const Dashboard = () => {
                     )}
                   </div>
                 </div>
-                <div className="ml-auto flex items-center gap-1">
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                   <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{batch.status}</span>
-                  <Button variant="outline" size="sm" disabled={downloadingBatchId !== null} aria-label={`Download ZIP for ${batch.name}`} onClick={() => void handleRedownloadBatch(batch.id, batch.name)}>
-                    {downloadingBatchId === batch.id ? <Loader2 className="animate-spin" /> : <Download />} ZIP
-                  </Button>
+                  <Button variant="outline" size="sm" aria-label={`Activity for ${batch.name}`} onClick={() => setOpenBatch(batch)}><Activity /> Activity</Button>
+                  <BatchZipButton batchId={batch.id} name={batch.name} total={batch.generated_count} label="ZIP" variant="outline" size="sm" />
                   <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>
                 </div>
               </div>

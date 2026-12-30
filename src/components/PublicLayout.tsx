@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Brand } from "@/components/Brand";
-import { DesignArtwork } from "@/components/DesignGallery";
-import { certificateDesigns } from "@/lib/certificate-designs";
+
+// Kept out of the verification page, which has to open quickly on a phone.
+const PublicArtwork = lazy(() => import("@/components/PublicArtwork"));
 
 export function PublicLayout({ children, artwork = false }: { children: ReactNode; artwork?: boolean }) {
   const { state } = useLocation();
@@ -22,7 +23,7 @@ export function PublicLayout({ children, artwork = false }: { children: ReactNod
       <header className="border-b bg-card">
         <div className="page-width flex min-h-16 items-center justify-between gap-3">
           <Brand />
-          <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">Verify certificate</Link>
+          <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">Verify a certificate</Link>
         </div>
       </header>
       <main ref={main} className={`page-width py-8 sm:py-14 ${artwork ? "lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-stretch lg:gap-6" : ""}`}>
@@ -32,11 +33,8 @@ export function PublicLayout({ children, artwork = false }: { children: ReactNod
           </div>
         </div>
         {artwork && (
-          <div className="studio-grid relative hidden min-h-[32rem] items-center justify-center overflow-hidden rounded-3xl bg-[#e8dfff] p-12 lg:flex">
-            <div className="absolute -right-12 -top-16 size-64 rounded-full bg-[#d9cafb]" aria-hidden="true" />
-            <div className="absolute -bottom-24 -left-16 size-72 rounded-full bg-[#d9cafb]" aria-hidden="true" />
-            <DesignArtwork design={certificateDesigns[2]} className="absolute right-[12%] top-[14%] w-[61%] rotate-12" />
-            <DesignArtwork design={certificateDesigns[0]} className="relative z-10 w-[94%] -rotate-6" />
+          <div className="relative hidden min-h-[32rem] items-center justify-center overflow-hidden rounded-[32px] bg-brand-ink p-12 lg:flex">
+            <Suspense fallback={null}><PublicArtwork /></Suspense>
           </div>
         )}
       </main>

@@ -6,10 +6,21 @@ import { Label } from "@/components/ui/label";
 import { Loader2, MailCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { errorMessage } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { Separator } from "@/components/ui/separator";
 import { PublicLayout } from "@/components/PublicLayout";
 import { certificateDesigns } from "@/lib/certificate-designs";
+import { POLICIES_APPROVED } from "@/lib/business";
+
+/** The campaign index.html saved on the first visit, if there was one. */
+function firstCampaign(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem("qertiva_utm") ?? "{}");
+  } catch {
+    return {};
+  }
+}
 
 const googleSignInEnabled = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === "true";
 
@@ -52,7 +63,7 @@ const Login = () => {
           email: normalizedEmail,
           password,
           options: {
-            data: { full_name: name },
+            data: { ...firstCampaign(), full_name: name },
             emailRedirectTo: window.location.origin + destination,
           },
         });
@@ -68,7 +79,7 @@ const Login = () => {
         navigate(destination);
       }
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : "Could not continue. Try again.");
+      setFormError(errorMessage(error, "Could not continue. Try again."));
     } finally {
       setLoading(false);
     }
@@ -141,6 +152,12 @@ const Login = () => {
               <Label htmlFor="password">Password</Label>
               <Input id="password" type="password" autoComplete={isSignUp ? "new-password" : "current-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} />
             </div>
+            {isSignUp && POLICIES_APPROVED && (
+              <p className="text-sm text-muted-foreground">
+                By creating an account you agree to our <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Terms of Service</a> and{" "}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Privacy Policy</a>.
+              </p>
+            )}
             {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
             <Button className="w-full" type="submit" disabled={loading}>
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}

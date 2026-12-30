@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { downloadPrintFile, printAssetPath, savePrintOrder, uploadPrintFile } from "@/lib/print-desk";
 import { preflightPrintArtwork } from "@/lib/print-renderer";
+import { defaultWorkspaceName } from "@/lib/workspace";
 import type { Paper, PrintDetails, PrintOrder } from "@/lib/print-types";
 
 const defaults: PrintDetails = {
@@ -23,7 +24,7 @@ export function PrintOrderForm({ order, organizationId, vendorName, onSaved, onC
 }) {
   const [id] = useState(() => order?.id ?? crypto.randomUUID());
   const [details, setDetails] = useState<PrintDetails>(() => {
-    if (!order) return { ...defaults, vendor_name: vendorName === "My Organization" ? "" : vendorName };
+    if (!order) return { ...defaults, vendor_name: vendorName === defaultWorkspaceName ? "" : vendorName };
     return Object.fromEntries(Object.keys(defaults).map((key) => [key, order[key as keyof PrintDetails]])) as unknown as PrintDetails;
   });
   const [file, setFile] = useState<File | null>(null);
@@ -78,7 +79,7 @@ export function PrintOrderForm({ order, organizationId, vendorName, onSaved, onC
           <h2 className="text-xl font-bold">Event details</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {text("event_name", "Event name")}
-            {text("organizer", "Organizer")}
+            {text("organizer", "Organiser")}
             {text("vendor_name", "Print vendor name")}
             {text("title", "Certificate title")}
             {text("stock", "Paper stock and finish", false)}
@@ -119,12 +120,12 @@ export function PrintOrderForm({ order, organizationId, vendorName, onSaved, onC
               </Label>
             ))}
             <Label className="block space-y-2">
-              <span>Name and serial color</span>
+              <span>Name and serial colour</span>
               <Input type="color" value={details.name_color} onChange={(event) => set("name_color", event.target.value)} />
             </Label>
           </div>
           {requiresConfirmation && (
-            <div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+            <div className="mt-4 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-foreground">
               {preflight.dpi !== null && preflight.dpi < 300 && <p>Artwork resolves to {preflight.dpi} dpi at print size. Supply 300 dpi artwork for sharper prints.</p>}
               {!preflight.bleed && <p>Artwork stops at the trim edge. Bleed will be white.</p>}
               <label className="mt-2 flex items-center gap-2"><input type="checkbox" checked={confirmed}

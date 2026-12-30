@@ -98,6 +98,9 @@ const requiredMigrations = [
   "20261208100000_certificate_batch_designs.sql",
   "20261208110000_certificate_lifecycle.sql",
   "20261208120000_verification_funnel_analytics.sql",
+  "20261227090000_qertiva_pricing_and_codes.sql",
+  "20261227100000_issue_certificates_on_device.sql",
+  "20261227110000_issuer_name_on_certificate.sql",
 ];
 for (const name of requiredMigrations) {
   if (!migrations.includes(name)) fail(`Missing required migration ${name}.`);

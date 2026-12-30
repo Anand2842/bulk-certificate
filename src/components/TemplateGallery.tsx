@@ -30,11 +30,11 @@ export function TemplateGallery({ query, onSearch, selectedDesign, onChoose, onU
           <Input type="search" aria-label="Search templates" placeholder="Search templates" className="pl-9"
             value={query} onChange={(event) => onSearch(event.target.value)} />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-[2fr_3fr] gap-2">
           <Button type="button" size="sm" variant="outline" className="min-h-10 gap-1 px-1.5 text-xs" onClick={() => onChoose()}>
             <FilePlus2 /> Blank page
           </Button>
-          <label className={cn("relative flex min-h-10 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-input px-1.5 text-xs font-semibold hover:bg-muted focus-within:ring-2 focus-within:ring-ring lg:text-[11px]",
+          <label className={cn("relative flex min-h-10 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-full border-[1.5px] border-foreground/25 px-1.5 text-xs font-semibold hover:bg-muted focus-within:ring-2 focus-within:ring-ring lg:text-[11px]",
             (!canUpload || uploading) && "cursor-default opacity-50")}>
             {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImageUp className="size-4 shrink-0 lg:hidden xl:block" />}
             {uploading ? "Uploading…" : "Upload background"}

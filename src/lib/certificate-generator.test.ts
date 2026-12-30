@@ -36,7 +36,8 @@ describe("batch certificate artwork", () => {
   });
 
   it("fetches shared artwork once and keeps it on every recipient's PDF", async () => {
-    const fetchImage = vi.fn().mockResolvedValue(new Response(png, { headers: { "Content-Type": "image/png" } }));
+    // jsdom's Blob has no arrayBuffer(), unlike browsers.
+    const fetchImage = vi.fn().mockResolvedValue({ ok: true, blob: async () => ({ arrayBuffer: async () => png.buffer }) });
     vi.stubGlobal("fetch", fetchImage);
     const render = await prepareCertificateRenderer(config, "https://certificates.example.test");
 

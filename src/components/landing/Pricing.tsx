@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Mail } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
@@ -7,49 +7,63 @@ import {
   ENTERPRISE_EMAIL,
   formatRupees,
   FREE_CERTIFICATES,
-  MAX_SELF_SERVE_CERTIFICATES,
+  GST_NOTE,
+  launchOfferActive,
 } from "@/lib/pricing";
+import { SectionMark } from "./SectionMark";
+
+const row = "grid items-center gap-x-6 gap-y-1.5 border-b py-6 sm:grid-cols-[1.2fr_1fr_12rem]";
+const amount = "font-heading text-[clamp(1.6rem,3vw,2.4rem)] font-semibold leading-tight tracking-[-0.015em]";
+const rate = "font-mono text-xs font-semibold uppercase tracking-[0.08em] text-primary sm:text-right";
 
 export function Pricing() {
   const { data: coupons } = usePublicCoupons();
+  const offer = launchOfferActive();
 
   return (
-    <section aria-labelledby="pricing" className="border-y bg-[#eee7fc] py-12 sm:py-16">
+    <section aria-labelledby="pricing" className="py-20 sm:py-28">
       <div className="page-width">
-        <div className="max-w-2xl">
-          <h2 id="pricing" tabIndex={-1} className="landing-title">Certificate pricing</h2>
-          <p className="mt-4 text-muted-foreground">
-            Your first {FREE_CERTIFICATES} certificates are free. One credit issues one certificate. Buy a pack when you need more.
-          </p>
-          <Button asChild className="mt-5 rounded-xl">
-            <Link to="/login?mode=signup">Start free <ArrowRight aria-hidden="true" /></Link>
-          </Button>
-        </div>
-        <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {creditPacks.map(({ quantity, ratePaise }) => (
-            <div key={quantity} className="rounded-2xl border bg-card p-5">
-              <p className="text-sm font-medium">{quantity.toLocaleString("en-IN")} certificates</p>
-              <p className="mt-3 text-3xl font-semibold tracking-tight">{formatRupees(quantity * ratePaise)}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{formatRupees(ratePaise)} per certificate</p>
-            </div>
-          ))}
-          <div className="rounded-xl border bg-card p-5">
-            <p className="text-sm font-medium">1,001–{MAX_SELF_SERVE_CERTIFICATES.toLocaleString("en-IN")} certificates</p>
-            <p className="mt-3 text-3xl font-semibold tracking-tight">{formatRupees(100)}</p>
-            <p className="mt-1 text-sm text-muted-foreground">per certificate</p>
-          </div>
-        </div>
-        <div className="mt-5 flex flex-col items-start justify-between gap-4 rounded-xl border bg-card p-5 sm:flex-row sm:items-center">
+        <div className="mb-12 flex flex-wrap items-end justify-between gap-6">
           <div>
-            <p className="font-semibold">Need more than {MAX_SELF_SERVE_CERTIFICATES.toLocaleString("en-IN")} certificates?</p>
-            <p className="mt-1 text-sm text-muted-foreground">Talk to us about enterprise pricing.</p>
+            <SectionMark>Pricing</SectionMark>
+            <h2 id="pricing" tabIndex={-1} className="landing-title">Priced per certificate. <em>Proof included.</em></h2>
           </div>
-          <Button variant="outline" asChild>
-            <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`}><Mail className="h-4 w-4" /> Contact sales</a>
-          </Button>
+          <div className="max-w-[23rem]">
+            <p className="text-lg text-muted-foreground">
+              {FREE_CERTIFICATES} free certificates every year, QR verification included. Every plan includes templates, bulk generation, and a QR code and code number on every certificate.
+            </p>
+            <Button asChild className="mt-5"><Link to="/login?mode=signup">Start free <ArrowRight aria-hidden="true" /></Link></Button>
+          </div>
         </div>
-        <p className="mt-5 flex items-center gap-2 text-sm text-muted-foreground">
-          <Check className="h-4 w-4 shrink-0 text-primary" /> Credits include QR verification.
+        {offer && <p className="mb-4 font-bold">Launch offer: 50% off Starter, Growth and Institute until 18 February 2027. Enterprise is priced separately and is not part of the offer.</p>}
+        <ul className="border-t-2 border-foreground">
+          {creditPacks.map(({ name, quantity, pricePaise, launchPaise, detail }) => {
+            const paise = offer ? launchPaise : pricePaise;
+            return (
+              <li key={name} className={row}>
+                <div>
+                  <h3 className={amount}>{name}</h3>
+                  <p className="text-muted-foreground">{quantity.toLocaleString("en-IN")} certificates. {detail}</p>
+                </div>
+                <p className={amount}>
+                  {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-base font-medium text-muted-foreground">{formatRupees(pricePaise)}</s><span className="sr-only">Launch price </span></>}
+                  {formatRupees(paise)}
+                </p>
+                <p className={rate}>₹{(paise / quantity / 100).toFixed(2)} per certificate{offer && <span className="block tracking-normal">Launch offer until 18 Feb</span>}</p>
+              </li>
+            );
+          })}
+          <li className={row}>
+            <h3 className={amount}>Enterprise</h3>
+            <p className="text-muted-foreground">10,000 or more certificates at a custom ₹4–₹5 each. Tell us your batch size.</p>
+            <Button variant="outline" asChild className="justify-self-start sm:justify-self-end">
+              <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`}><Mail aria-hidden="true" /> Contact sales</a>
+            </Button>
+          </li>
+        </ul>
+        <p className="mt-6 max-w-[44rem] text-muted-foreground"><strong className="text-foreground">GST.</strong> {GST_NOTE}</p>
+        <p className="mt-6 max-w-[44rem] text-muted-foreground">
+          <strong className="text-foreground">Lifetime QR verification, no renewal fees.</strong> Every certificate, free or paid, stays verifiable for as long as Qertiva operates.
         </p>
         {!!coupons?.length && (
           <div className="mt-8">

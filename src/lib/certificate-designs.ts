@@ -2,12 +2,15 @@ import type { PreviewField } from "@/components/CertificatePreview";
 import type { Tables } from "@/integrations/supabase/types";
 import { defaultCertificatePage } from "@/lib/certificate-page";
 import type { IssuanceTemplate } from "@/lib/certificate-issuance";
+import sectorDesigns from "./sector-designs.json";
 
 type Design = {
   id: string;
   name: string;
   category: string;
   searchTerms?: string;
+  sector?: string;
+  language?: string;
   surface: string;
   artwork: string;
   sampleName: string;
@@ -15,16 +18,121 @@ type Design = {
   fields: PreviewField[];
 };
 
-function field(key: string, label: string, y: number, size: number, color: string): PreviewField {
+function field(key: string, label: string, y: number, size: number, color: string, align: "center" | "left" = "center"): PreviewField {
   return {
-    id: key, field_key: key, label, x_position: 50, y_position: y,
+    id: key, field_key: key, label, x_position: align === "left" ? 8.55 : 50, y_position: y,
     font_size: size, font_color: color, font_weight: key === "recipient_name" ? "bold" : "normal",
-    text_align: "center", vertical_align: "middle", max_width: 606,
+    text_align: align, vertical_align: "middle", max_width: 606,
     fit_mode: "shrink_wrap", min_font_size: 8, max_lines: key === "recipient_name" ? 2 : 1,
   };
 }
 
+/** The six Qertiva template families, from the Visual Asset Kit. */
+const families: Design[] = [
+  {
+    id: "signal", name: "Signal", category: "Flagship · Qertiva red", searchTerms: "certificate of completion course",
+    surface: "bg-[#fbe3e2]", artwork: "/designs/signal.png", sampleName: "Aarav Sharma",
+    sampleData: { course: "Advanced Data Analytics", date: "12 December 2026" },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, "#121216"),
+      field("course", "Course or programme", 67.5, 22, "#121216"),
+      field("date", "Completion date", 73, 14, "#5A5A63"),
+    ],
+  },
+  {
+    id: "heritage", name: "Heritage", category: "Formal · double rule", searchTerms: "certificate of completion course",
+    surface: "bg-[#f1e7d0]", artwork: "/designs/heritage.png", sampleName: "Ananya Sharma",
+    sampleData: { course: "Classical Studies", date: "12 December 2026" },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, "#3E3524"),
+      field("course", "Course or programme", 67.5, 22, "#3E3524"),
+      field("date", "Completion date", 73, 14, "#6E6146"),
+    ],
+  },
+  {
+    id: "midnight", name: "Midnight", category: "Premium · ink field", searchTerms: "certificate of completion course",
+    surface: "bg-[#dedbe0]", artwork: "/designs/midnight.png", sampleName: "Kabir Singh",
+    sampleData: { course: "Executive Leadership", date: "12 December 2026" },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, "#FAF6F0"),
+      field("course", "Course or programme", 67.5, 22, "#FAF6F0"),
+      field("date", "Completion date", 73, 14, "#B9B4AB"),
+    ],
+  },
+  {
+    id: "swiss", name: "Swiss", category: "Minimal · left aligned", searchTerms: "certificate of completion course",
+    surface: "bg-[#dfe7fb]", artwork: "/designs/swiss.png", sampleName: "Sofia Rossi",
+    sampleData: { course: "UX Design", date: "12 December 2026" },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, "#121216", "left"),
+      field("course", "Course or programme", 67.5, 22, "#121216", "left"),
+      field("date", "Completion date", 73, 14, "#5A5A63", "left"),
+    ],
+  },
+  {
+    id: "verdant", name: "Verdant", category: "Fresh · soft green", searchTerms: "certificate of completion course",
+    surface: "bg-[#dcebdd]", artwork: "/designs/verdant.png", sampleName: "Priya Nair",
+    sampleData: { course: "Sustainable Agriculture", date: "12 December 2026" },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, "#1E3A28"),
+      field("course", "Course or programme", 67.5, 22, "#1E3A28"),
+      field("date", "Completion date", 73, 14, "#46604F"),
+    ],
+  },
+  {
+    id: "royal", name: "Royal", category: "Ceremonial · violet", searchTerms: "certificate of completion course",
+    surface: "bg-[#e5e0f4]", artwork: "/designs/royal.png", sampleName: "Rohan Mehta",
+    sampleData: { course: "Honours in Mathematics", date: "12 December 2026" },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, "#2E2452"),
+      field("course", "Course or programme", 67.5, 22, "#2E2452"),
+      field("date", "Completion date", 73, 14, "#5F5585"),
+    ],
+  },
+];
+
+/** Text colours that read on each family's paper: the name and course, then the date. */
+const familyLook: Record<string, { surface: string; ink: string; muted: string }> = {
+  signal: { surface: "bg-[#ece7df]", ink: "#121216", muted: "#55555E" },
+  heritage: { surface: "bg-[#f1e7d0]", ink: "#33291A", muted: "#66593F" },
+  midnight: { surface: "bg-[#dedbe0]", ink: "#FAF6F0", muted: "#C2BDB4" },
+  swiss: { surface: "bg-[#e6e8ee]", ink: "#121216", muted: "#55555E" },
+  verdant: { surface: "bg-[#dde8e2]", ink: "#16241E", muted: "#3B4A43" },
+  royal: { surface: "bg-[#e5e0f4]", ink: "#1D1830", muted: "#4A4460" },
+};
+
+export const designSectors: Record<string, string> = {
+  coaching: "Coaching",
+  it: "Computer & IT",
+  beauty: "Beauty",
+  healthcare: "Healthcare",
+  skills: "Skills & vocational",
+  events: "Events",
+  corporate: "Corporate awards",
+};
+const languages: Record<string, string> = { hi: "Hindi", mr: "Marathi" };
+
+/** Thirty designs for particular sectors, five in each family. Artwork: scripts/render-sector-designs.mjs. */
+const sectorTemplates = sectorDesigns.map((design): Design => {
+  const { surface, ink, muted } = familyLook[design.family];
+  const align = design.family === "swiss" ? "left" : "center";
+  const language = languages[design.lang];
+  return {
+    id: design.id, name: design.title, sector: design.sector, language, surface,
+    category: [designSectors[design.sector], language].filter(Boolean).join(" · "),
+    searchTerms: `${design.sampleDetail} ${design.family} ${design.line}`,
+    artwork: `/designs/sectors/${design.id}.png`, sampleName: design.sampleName,
+    sampleData: { [design.detailKey]: design.sampleDetail, date: design.sampleDate },
+    fields: [
+      field("recipient_name", "Recipient name", 47, 42, ink, align),
+      field(design.detailKey, design.detailLabel, 67.5, 22, ink, align),
+      field("date", design.dateLabel, 73, 14, muted, align),
+    ],
+  };
+});
+
 export const certificateDesigns: Design[] = [
+  ...families,
   {
     id: "completion", name: "Certificate of completion", category: "Courses",
     surface: "bg-[#fbe7db]", artwork: "/designs/completion.png", sampleName: "Ananya Rao",
@@ -97,8 +205,18 @@ export const certificateDesigns: Design[] = [
       field("place_of_birth", "Place of birth", 76, 21, "#234c40"),
     ],
   },
+  ...sectorTemplates,
 ];
 
+/** The groups a gallery can show. "Classic" holds the six families; "General" the older single designs. */
+export const designGroups: { id: string; label: string; designs: Design[] }[] = [
+  { id: "classic", label: "Classic", designs: families },
+  ...Object.entries(designSectors).map(([id, label]) => ({ id, label, designs: sectorTemplates.filter(({ sector }) => sector === id) })),
+  { id: "regional", label: "Hindi & Marathi", designs: sectorTemplates.filter(({ language }) => language) },
+  { id: "general", label: "General", designs: certificateDesigns.filter((design) => !families.includes(design) && !sectorTemplates.includes(design)) },
+];
+
+export const templateFamilies = certificateDesigns.slice(0, families.length);
 export type CertificateDesign = (typeof certificateDesigns)[number];
 export type SavedDesign = Pick<Tables<"templates">, "id" | "name" | "background_url" | "width_px" | "height_px">;
 
