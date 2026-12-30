@@ -27,7 +27,7 @@ const files = [
   ...designFiles,
 ];
 
-const output = await mkdtemp(join(tmpdir(), "certifypro-certificate-worker-"));
+const output = await mkdtemp(join(tmpdir(), "qertiva-certificate-worker-"));
 for (const file of files) {
   const destination = join(output, file);
   await mkdir(dirname(destination), { recursive: true });

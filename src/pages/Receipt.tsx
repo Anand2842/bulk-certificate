@@ -8,7 +8,7 @@ import { loadCreditOrders, receiptNumber } from "@/lib/credit-orders";
 import { formatRupees } from "@/lib/pricing";
 import { longDate } from "@/lib/usage";
 
-/** A payment receipt to print or save as a PDF. GST invoices come from Razorpay once it is set up. */
+/** A payment receipt to print or save as a PDF. No GST is charged, so it is not a GST tax invoice. */
 const Receipt = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
