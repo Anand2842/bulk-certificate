@@ -21,7 +21,6 @@ import { errorMessage } from "@/lib/utils";
 import { BatchZipButton } from "@/components/BatchZipButton";
 import { certificateRecordColumns, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { DesignGallery, DesignLibrary, SavedDesignArtwork } from "@/components/DesignGallery";
-import { ModuleField } from "@/components/ModuleField";
 import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib/certificate-designs";
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
@@ -368,7 +367,6 @@ const Dashboard = () => {
         <>
           {usage && (usage.state !== "open" || usagePrompt(usage)) && <section aria-label="Your allowance" className="workspace-panel p-4 sm:p-5"><UsageMeter usage={usage} /></section>}
           <section className="relative isolate overflow-hidden rounded-[32px] bg-brand-ink px-5 py-8 text-brand-paper sm:px-9 sm:py-11">
-            <div className="absolute inset-y-0 right-0 -z-10 hidden w-1/4 sm:block"><ModuleField /></div>
             <h2 className="max-w-[20ch] text-3xl font-semibold leading-[1.05] tracking-[-0.015em] sm:text-5xl">Make your next certificate</h2>
             <p className="mt-3 max-w-[38ch] text-sm text-brand-stone sm:text-base">Choose a design and issue one certificate or a whole batch.</p>
             <Button asChild className="mt-5"><Link to="/generate">Create certificate <ArrowRight /></Link></Button>

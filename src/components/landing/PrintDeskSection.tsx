@@ -23,15 +23,14 @@ export default function PrintDeskSection() {
   return (
     <section aria-labelledby="print-desk" className="page-width grid grid-cols-1 items-center gap-14 pb-20 sm:pb-28 lg:grid-cols-2 lg:gap-20">
       <div className="min-w-0">
-        <SectionMark number="05">Print Desk</SectionMark>
+        <SectionMark>Print Desk</SectionMark>
         <h2 id="print-desk" tabIndex={-1} className="landing-title">On paper, <em>and still provable.</em></h2>
         <p className="mt-6 max-w-[32rem] text-lg text-muted-foreground">
           Most certificates still get handed over on a stage. Print Desk takes a printed order from artwork to press, with a working QR code on every sheet.
         </p>
         <ol className="mt-9 border-t-2 border-foreground">
-          {steps.map(({ title, detail }, index) => (
-            <li key={title} className="flex items-baseline gap-4 border-b py-4">
-              <span aria-hidden="true" className="font-mono text-xs font-semibold text-primary">0{index + 1}</span>
+          {steps.map(({ title, detail }) => (
+            <li key={title} className="border-b py-4">
               <p><strong>{title}.</strong> <span className="text-muted-foreground">{detail}</span></p>
             </li>
           ))}
