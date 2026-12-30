@@ -1,3 +1,4 @@
+import JSZip from "jszip";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { certificatePdfSource, saveCertificatesZip, type CertificateRecord } from "./certificate-pdf-source";
 
@@ -57,6 +58,10 @@ describe("certificate PDFs", () => {
     });
     await expect(saveCertificatesZip(rows, "Batch", vi.fn())).resolves.toEqual({ total: 3, failed: [rows[2]] });
     expect(mocks.save).toHaveBeenCalledTimes(1);
+    const zip = await JSZip.loadAsync(mocks.save.mock.calls[0][0]);
+    const list = await zip.file("list.csv")!.async("string");
+    expect(list.trim().split("\r\n")).toHaveLength(3);
+    expect(list).toMatch(/One,One,https?:\/\/[^,]+\/verify\/token,[^,]+\.pdf/);
   });
 
   it("saves nothing and explains why when every certificate fails", async () => {

@@ -1,9 +1,10 @@
 import JSZip from "jszip";
+import Papa from "papaparse";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { certificateFileName, getCertificatePdf, saveCertificateFile } from "./certificate-download";
 import type { CertificateRenderer, GenerationConfig } from "./certificate-generator";
-import { verifyOrigin } from "./verify-link";
+import { certificateShareLink, verifyOrigin } from "./verify-link";
 
 export type CertificateRecord = Pick<Tables<"certificates">,
   "batch_id" | "template_id" | "serial_number" | "recipient_name" | "recipient_data" | "verification_token" | "pdf_url">;
@@ -68,17 +69,21 @@ export async function saveBatchZip(batchId: string, name: string, part: number, 
   return saveCertificatesZip(certificates, name, onProgress, part * CERTIFICATES_PER_ZIP + 1);
 }
 
-/** Saves every certificate that can be made and returns the ones that could not. */
+/** Saves every certificate that can be made, with a list of them, and returns the ones that could not. */
 export async function saveCertificatesZip(certificates: CertificateRecord[], name: string, onProgress: Progress, first = 1) {
   const draw = certificatePdfSource();
   const failed: CertificateRecord[] = [];
   let zip = new JSZip();
+  let list: Record<string, string>[] = [];
   let bytes = 0;
   let start = 0;
   for (const [index, certificate] of certificates.entries()) {
     try {
       const pdf = await draw(certificate);
-      zip.file(certificateFileName(certificate.recipient_name, certificate.serial_number), pdf);
+      const file = certificateFileName(certificate.recipient_name, certificate.serial_number);
+      zip.file(file, pdf);
+      list.push({ Name: certificate.recipient_name, "Certificate number": certificate.serial_number,
+        "Verification link": certificateShareLink(verifyOrigin(), certificate.verification_token), File: file });
       bytes += pdf.size;
     } catch (error) {
       failed.push(certificate);
@@ -86,9 +91,11 @@ export async function saveCertificatesZip(certificates: CertificateRecord[], nam
     }
     onProgress(index + 1, certificates.length);
     if (bytes && (bytes >= MAX_ZIP_BYTES || index === certificates.length - 1)) {
+      zip.file("list.csv", "\ufeff" + Papa.unparse(list, { escapeFormulae: true }));
       saveCertificateFile(await zip.generateAsync({ type: "blob" }),
         `${name.replace(/\s+/g, "_")}_${first + start}-${first + index}.zip`);
       zip = new JSZip();
+      list = [];
       bytes = 0;
       start = index + 1;
     } else if (index % 5 === 4) {
