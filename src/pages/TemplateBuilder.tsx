@@ -37,14 +37,14 @@ import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/c
 import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
 import {
   artworkTypes, certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
-  isCertificatePageSide, maxArtworkBytes, maxCertificatePageSide, minCertificatePageSide,
+  backgroundPictureNote, isCertificatePageSide, maxArtworkBytes, maxCertificatePageSide, minCertificatePageSide,
 } from "@/lib/certificate-page";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import {
   certificateTextAnchorStyle, certificateTextDefaults, createCertificateTextSvg, layoutCertificateText,
   loadCertificateTextFonts, type CertificateTextLayout,
 } from "@/lib/certificate-text";
-import { resolveWorkspace } from "@/lib/workspace";
+import { defaultWorkspaceName, resolveWorkspace } from "@/lib/workspace";
 import { emptyIssuerProfile, isBrandColor, issuerColorFields, issuerProfileColumns, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 import { cn, errorMessage } from "@/lib/utils";
 
@@ -196,6 +196,7 @@ const TemplateBuilder = () => {
   const [textFontsReady, setTextFontsReady] = useState(false);
   const [uploading, setUploading] = useState<ImageKind | null>(null);
   const [uploadError, setUploadError] = useState("");
+  const [backgroundPixels, setBackgroundPixels] = useState<{ url: string; width: number; height: number } | null>(null);
   const [nameError, setNameError] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(!isEditMode);
   const [workspaceError, setWorkspaceError] = useState("");
@@ -209,6 +210,7 @@ const TemplateBuilder = () => {
   const { width: canvasWidth, height: canvasHeight } = certificatePage(Number(pageWidth), Number(pageHeight));
   const landscape = canvasWidth >= canvasHeight;
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const backgroundNote = backgroundPixels && backgroundPixels.url === backgroundUrl ? backgroundPictureNote(backgroundPixels, { width: canvasWidth, height: canvasHeight }) : "";
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
   const [sealUrl, setSealUrl] = useState<string | null>(null);
@@ -291,7 +293,7 @@ const TemplateBuilder = () => {
         if (!active) return;
         const { logo_url, ...profile } = data;
         setOrgId(org.id);
-        if (!issuerEdited.current.name) setOrgName(org.name);
+        if (!issuerEdited.current.name) setOrgName(org.name === defaultWorkspaceName ? "" : org.name);
         if (!issuerEdited.current.logo) setOrgLogoUrl(logo_url);
         setSavedIssuerProfile(profile);
         const color = profile.brand_primary_color;
@@ -345,7 +347,7 @@ const TemplateBuilder = () => {
         if (!active) return;
         const { name: issuerName, logo_url, ...profile } = issuer;
         setOrgId(t.organization_id);
-        setOrgName(issuerName);
+        setOrgName(issuerName === defaultWorkspaceName ? "" : issuerName);
         setOrgLogoUrl(logo_url);
         setSavedIssuerProfile(profile);
         setIssuerProfileChanges({});
@@ -456,13 +458,16 @@ const TemplateBuilder = () => {
     setUploading(type);
     try {
       // A renamed or damaged file is refused here, before it is stored.
-      (await createImageBitmap(file)).close();
+      const picture = await createImageBitmap(file);
+      const { width, height } = picture;
+      picture.close();
       const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "image";
       const path = `${orgId}/${type}-${crypto.randomUUID()}.${ext}`;
       const bucket = supabase.storage.from("certificate-templates");
       const { error } = await bucket.upload(path, file);
       if (error) throw error;
       const url = bucket.getPublicUrl(path).data.publicUrl;
+      if (type === "background") setBackgroundPixels({ url, width, height });
 
       if (startWithUpload) {
         startDesign(undefined, url);
@@ -1045,7 +1050,7 @@ const TemplateBuilder = () => {
         <div className="space-y-1.5">
           <Label htmlFor="editor-color-hex">Text colour</Label>
           <div className="flex gap-1.5">
-            <input type="color" aria-label="Choose text color" className="h-10 w-8 shrink-0 cursor-pointer rounded-lg border bg-card"
+            <input type="color" aria-label="Choose text colour" className="h-10 w-8 shrink-0 cursor-pointer rounded-lg border bg-card"
               value={/^#[0-9a-f]{6}$/i.test(selectedFieldData.fontColor) ? selectedFieldData.fontColor : "#000000"}
               onChange={(event) => updateField(selectedFieldData.id, { fontColor: event.target.value })} />
             <Input id="editor-color-hex" className="min-w-0 px-2" value={selectedFieldData.fontColor}
@@ -1079,7 +1084,7 @@ const TemplateBuilder = () => {
           {["left", "center", "right"].map((align) => (
             <Button key={align} variant={selectedFieldData.textAlign === align ? "secondary" : "outline"} size="sm"
               className="px-1 capitalize" aria-pressed={selectedFieldData.textAlign === align}
-              onClick={() => updateField(selectedFieldData.id, { textAlign: align })}>{align}</Button>
+              onClick={() => updateField(selectedFieldData.id, { textAlign: align })}>{align === "center" ? "centre" : align}</Button>
           ))}
         </div>
       </div>
@@ -1205,6 +1210,7 @@ const TemplateBuilder = () => {
           </Button>
         </div>
         {nameError && <p role="alert" id="editor-name-error" className="px-4 pb-2 text-sm text-destructive sm:ml-12">{nameError}</p>}
+        {backgroundNote && !mobilePanel && <p role="status" className="px-4 pb-2 text-sm text-warning">{backgroundNote}</p>}
         {uploadError && !mobilePanel && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{uploadError}</p>}
         {workspaceError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-t bg-destructive/5 px-4 py-2 text-sm">
@@ -1499,6 +1505,7 @@ const TemplateBuilder = () => {
           <SheetTitle ref={sheetTitle} tabIndex={-1} className="mb-4 pr-7 outline-none">
             {mobilePanel === "properties" ? selectedAsset ? "Edit artwork" : "Edit field" : editorTools.find(([panel]) => panel === mobilePanel)?.[1]}
           </SheetTitle>
+          {backgroundNote && <p role="status" className="mb-3 text-sm text-warning">{backgroundNote}</p>}
           {uploadError && <p role="alert" className="mb-3 text-sm text-destructive">{uploadError}</p>}
           {mobilePanel && <fieldset disabled={editorDisabled} className="min-w-0">{tools[mobilePanel]}</fieldset>}
         </SheetContent>
