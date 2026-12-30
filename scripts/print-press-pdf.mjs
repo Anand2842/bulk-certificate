@@ -119,8 +119,8 @@ export async function createPressPdfRenderer(executablePath) {
         throw failure("PRESS_PROFILE", error.message);
       }
       const root = await realpath(tmpdir());
-      const directory = await realpath(await mkdtemp(join(root, "certifypro-pdfx-")));
-      if (!/^certifypro-pdfx-[a-z0-9]+$/i.test(relative(root, directory))) throw new Error("Invalid press export scratch directory.");
+      const directory = await realpath(await mkdtemp(join(root, "qertiva-pdfx-")));
+      if (!/^qertiva-pdfx-[a-z0-9]+$/i.test(relative(root, directory))) throw new Error("Invalid press export scratch directory.");
       try {
         await Promise.all([
           writeFile(join(directory, "source.pdf"), artwork),

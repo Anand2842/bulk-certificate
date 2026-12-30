@@ -167,7 +167,7 @@ Deno.test("checkout starts, confirms, and recovers payments safely", async (test
       assert.deepEqual([...credited], ["order_captured"]);
     });
 
-    await test.step("ignores payment events from outside CertifyPro and rejects invalid signatures", async () => {
+    await test.step("ignores payment events from outside Qertiva and rejects invalid signatures", async () => {
       assert.equal((await deliverWebhook(paymentFor(orders[0]), false)).status, 401);
       assert.equal((await deliverWebhook({ ...paymentFor(orders[0]), order_id: "order_external" })).status, 204);
       assert.equal((await deliverWebhook({ ...paymentFor(orders[0]), order_id: null })).status, 204);

@@ -16,7 +16,7 @@ import Footer from "@/components/landing/Footer";
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  name: "CertifyPro",
+  name: "Qertiva",
   applicationCategory: "BusinessApplication",
   operatingSystem: "Web",
   description: "Create verifiable certificates for conferences, events, and training. Turn a recipient spreadsheet into personalized PDFs with QR verification.",
@@ -40,7 +40,7 @@ export default function Index() {
     return (
       <div role="status" className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 aria-hidden="true" className="size-8 animate-spin text-primary" />
-        <span className="sr-only">Loading CertifyPro</span>
+        <span className="sr-only">Loading Qertiva</span>
       </div>
     );
   }

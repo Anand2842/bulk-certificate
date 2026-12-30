@@ -2,7 +2,7 @@ import { ArrowRight, QrCode } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const steps = [
-  { title: "Choose a design", detail: "Pick a CertifyPro template or use a design from your workspace." },
+  { title: "Choose a design", detail: "Pick a Qertiva template or use a design from your workspace." },
   { title: "Add recipients", detail: "Type one name or upload a CSV or Excel file. Match your columns to the certificate fields." },
   { title: "Review and issue", detail: "Check the preview and choose which extra details to publish. Then issue your certificates." },
   { title: "Download PDFs", detail: "Save an individual PDF or download the whole batch as a ZIP." },

@@ -1,8 +1,8 @@
-# CertifyPro – Certificate Generation & Verification Platform
+# Qertiva – Certificate Generation & Verification Platform
 
-![CertifyPro](https://img.shields.io/badge/CertifyPro-v1.0-blue) ![License](https://img.shields.io/badge/license-MIT-green)
+![Qertiva](https://img.shields.io/badge/Qertiva-v1.0-blue) ![License](https://img.shields.io/badge/license-MIT-green)
 
-**CertifyPro** is a full-stack SaaS platform for organizations to create, issue, and verify digital certificates at scale — with QR-code verification, white-labeled branding, and bulk generation.
+**Qertiva** is a full-stack SaaS platform for organizations to create, issue, and verify digital certificates at scale — with QR-code verification, white-labeled branding, and bulk generation.
 
 ## ✨ Features
 

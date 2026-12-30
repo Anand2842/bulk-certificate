@@ -197,7 +197,7 @@ const Verify = () => {
   return (
     <PublicLayout>
       <Helmet>
-        <title>{branding?.org_name ? `${branding.org_name} · Verify Certificate` : "Verify Certificate · CertifyPro"}</title>
+        <title>{branding?.org_name ? `${branding.org_name} · Verify Certificate` : "Verify Certificate · Qertiva"}</title>
         {logoUrl && <link rel="icon" href={logoUrl} />}
       </Helmet>
       <div className="space-y-5">

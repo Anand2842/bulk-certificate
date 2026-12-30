@@ -1,6 +1,6 @@
 export const FREE_CERTIFICATES = 50;
 export const MAX_SELF_SERVE_CERTIFICATES = 5000;
-export const ENTERPRISE_EMAIL = "support@certifypro.app";
+export const ENTERPRISE_EMAIL = "justfun2842@gmail.com";
 
 export const creditPacks = [
   { quantity: 100, ratePaise: 300 },

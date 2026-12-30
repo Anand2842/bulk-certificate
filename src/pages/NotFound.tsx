@@ -8,7 +8,7 @@ const NotFound = () => (
     <div className="space-y-4">
       <span className="grid size-12 place-items-center rounded-xl bg-secondary text-primary"><FileQuestion /></span>
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Page not found</h1>
-      <p className="text-sm text-muted-foreground">Check the address or return to the CertifyPro home page.</p>
+      <p className="text-sm text-muted-foreground">Check the address or return to the Qertiva home page.</p>
       <Button asChild><Link to="/"><ArrowLeft /> Back to home</Link></Button>
     </div>
   </PublicLayout>

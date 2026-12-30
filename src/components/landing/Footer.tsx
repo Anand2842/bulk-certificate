@@ -10,7 +10,7 @@ const Footer = () => (
         <a href="#pricing" className="hover:text-primary">Pricing</a>
         <a href="#faq" className="hover:text-primary">FAQ</a>
         <Link to="/verify" className="hover:text-primary">Verify certificate</Link>
-        <a href="mailto:support@certifypro.app" className="hover:text-primary">Contact support</a>
+        <a href="mailto:justfun2842@gmail.com" className="hover:text-primary">Contact support</a>
       </nav>
     </div>
   </footer>

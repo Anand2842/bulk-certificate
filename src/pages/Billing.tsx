@@ -74,7 +74,7 @@ const Billing = () => {
         order_id: order.orderId,
         amount: order.amount,
         currency: "INR",
-        name: "CertifyPro",
+        name: "Qertiva",
         description: `${quantity.toLocaleString("en-IN")} certificate credits`,
         modal: { ondismiss: () => {
           if (confirming) return;
