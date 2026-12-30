@@ -1,6 +1,6 @@
 # Qertiva: certificates that prove themselves
 
-![Qertiva](https://img.shields.io/badge/Qertiva-v1.0-E4002B) ![License](https://img.shields.io/badge/license-MIT-green)
+![Qertiva](https://img.shields.io/badge/Qertiva-v1.0-E4002B)
 
 **Qertiva** covers everything around the certificate: templates, bulk QR generation and traceability. Design. Generate. Verify.
 
@@ -229,9 +229,9 @@ src/
 - Security-definer functions for cross-table access checks
 - Anonymous verification without exposing private data
 
-## 📜 License
+## Copyright
 
-This project is licensed under the MIT License.
+© 2026 Meetpass. All rights reserved.
 
 ## 🤝 Contributing
 
