@@ -195,6 +195,15 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
       <Panel title="Balance history">
         <List empty="No changes.">{entries.map((entry) => <li key={entry.id} className="py-2">{when(entry.created_at)} · {words(entry.reason)}{entry.free_change ? ` · free ${entry.free_change > 0 ? "+" : ""}${number(entry.free_change)}` : ""}{entry.paid_change ? ` · bought ${entry.paid_change > 0 ? "+" : ""}${number(entry.paid_change)}` : ""}</li>)}</List>
       </Panel>
+      <Panel title="Clear test certificates">
+        <p className="text-sm text-muted-foreground">For test organisations only. It deletes every batch, certificate and print order, and their QR codes stop working. Designs and credits stay. Mark the organisation as a test before it issues anything, or it is refused. This cannot be undone.</p>
+        <ChangeForm danger label="Clear test certificates" onSubmit={async (reason, requestId, form) => {
+          if (String(form.get("confirm")).trim() !== name.trim()) throw new Error("Type the organisation’s name exactly as shown to clear it.");
+          const { error } = await supabase.rpc("support_clear_test_data", { _organization_id: id, _reason: reason, _request_id: requestId });
+          if (error) throw error;
+          return "Test certificates cleared.";
+        }}><Input name="confirm" aria-label={`Type ${name} to clear it`} placeholder="Organisation name" required className="w-56" /></ChangeForm>
+      </Panel>
       <Panel title="Close this account">
         <p className="text-sm text-muted-foreground">Use this when the owner asks for their account to be deleted. It removes the owner’s sign-in and contact details, and every recipient’s email address and phone number, from all of their organisations. Issued certificates keep working. Unused credits are lost, so refund them first. This cannot be undone.</p>
         <ChangeForm danger label="Close account" onSubmit={async (reason, requestId, form) => {

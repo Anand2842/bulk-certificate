@@ -1152,6 +1152,10 @@ export type Database = {
         Args: { _organization_id: string; _month: string }
         Returns: Json
       }
+      support_clear_test_data: {
+        Args: { _organization_id: string; _reason: string; _request_id: string }
+        Returns: undefined
+      }
       support_close_account: {
         Args: { _organization_id: string; _reason: string; _request_id: string }
         Returns: undefined

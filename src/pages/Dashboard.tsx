@@ -265,11 +265,14 @@ const Dashboard = () => {
         .eq("batch_id", deleteBatchId);
       if (certErr) throw certErr;
 
-      const { error: batchErr } = await supabase
+      const { data: deleted, error: batchErr } = await supabase
         .from("certificate_batches")
         .delete()
-        .eq("id", deleteBatchId);
+        .eq("id", deleteBatchId)
+        .select("id");
       if (batchErr) throw batchErr;
+      // Without the right to delete, the database removes nothing and reports no error.
+      if (!deleted.length) throw new Error("Only a workspace admin can delete a batch. Nothing was deleted.");
 
       toast({ title: "Batch deleted", description: `"${deleteBatchName}" has been removed.` });
       setBatchPage(0);
