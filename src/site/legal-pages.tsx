@@ -13,7 +13,7 @@ const GRIEVANCE_OFFICER = "Anand, Manager (Operations)";
 const GRIEVANCE_EMAIL = "aanand.ak15@gmail.com";
 
 // The policy wording was supplied on 30 December 2026. Change it only with the approval of whoever signed it off.
-const dates = "Effective date: 30 December 2026. Last updated: 30 December 2026.";
+const dates = "Effective date: 30 December 2026. Last updated: 31 December 2026.";
 const support = `${SUPPORT_EMAIL} · ${SUPPORT_PHONE}`;
 const officer = `${GRIEVANCE_OFFICER} · ${GRIEVANCE_EMAIL} · ${SUPPORT_PHONE}`;
 

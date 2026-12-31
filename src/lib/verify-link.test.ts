@@ -10,9 +10,13 @@ describe("the address inside QR codes", () => {
     expect(issuingOrigin()).toBe("https://qertiva.example");
   });
   it("refuses a temporary hosting address for new codes, but still opens old ones", () => {
-    vi.stubEnv("VITE_SITE_URL", "https://qertiva.vercel.app");
+    vi.stubEnv("VITE_SITE_URL", "https://qertiva-preview-1.vercel.app");
     expect(() => issuingOrigin()).toThrow("temporary address");
-    expect(verifyOrigin()).toBe("https://qertiva.vercel.app");
+    expect(verifyOrigin()).toBe("https://qertiva-preview-1.vercel.app");
+  });
+  it("issues from the first address, which is kept for good", () => {
+    vi.stubEnv("VITE_SITE_URL", "https://qertiva.vercel.app");
+    expect(issuingOrigin()).toBe("https://qertiva.vercel.app");
   });
 });
 
