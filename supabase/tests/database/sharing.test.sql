@@ -18,6 +18,12 @@ BEGIN
   PERFORM t.login(a); batch := t.issue(org, 3, NULL, gen_random_uuid(), 'r%s@example.com');
   SELECT * INTO cert FROM public.certificates WHERE batch_id = batch AND recipient_name = 'Person 1';
 
+  -- Visitors are counted only once offers are switched on.
+  PERFORM public.log_certificate_verification(cert.verification_token, 'Mozilla/5.0 (iPhone) Mobile');
+  PERFORM t.is((SELECT count(visitor)::int FROM public.certificate_verifications), 0, 'nobody is counted while it is off');
+  DELETE FROM public.certificate_verifications WHERE certificate_id = cert.id;
+  UPDATE public.feature_switches SET enabled = true WHERE name = 'scan_offers';
+
   -- Each platform is counted on its own, and only real ones.
   EXECUTE 'SET LOCAL ROLE anon';
   PERFORM public.log_recipient_share(cert.recipient_token, 'whatsapp'); PERFORM public.log_recipient_share(cert.recipient_token, 'linkedin_profile');

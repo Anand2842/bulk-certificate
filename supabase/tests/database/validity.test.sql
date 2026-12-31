@@ -27,12 +27,12 @@ BEGIN
   UPDATE public.certificates SET valid_until = NULL WHERE id = cert.id;
   PERFORM t.is((SELECT status FROM public.get_certificate_verification_page(code)), 'active', 'no end date');
 
-  -- Every scan result is recorded.
+  -- Every scan result is recorded. Only this test's own scans count: a live database already has others.
   PERFORM public.log_certificate_verification(code, 'phone');
   PERFORM public.log_certificate_verification('QRT-2026-NOPE', 'phone');
   PERFORM public.manage_certificate_lifecycle(cert.id, 'revoke', 'Wrong person', gen_random_uuid());
   PERFORM public.log_certificate_verification(code, 'phone');
-  PERFORM t.is((SELECT string_agg(outcome, ',' ORDER BY outcome) FROM public.certificate_verifications), 'not_found,revoked,valid', 'outcomes');
+  PERFORM t.is((SELECT string_agg(outcome, ',' ORDER BY outcome) FROM public.certificate_verifications WHERE verified_at = now()), 'not_found,revoked,valid', 'outcomes');
   PERFORM t.is(public.get_recipient_certificate(cert.recipient_token)->'config', 'null'::jsonb, 'a revoked certificate cannot be downloaded');
   FOR n IN 1..80 LOOP PERFORM public.log_certificate_verification(code, 'flood'); END LOOP;
   PERFORM t.is((public.get_engagement('batch', batch)->>'scans')::int, 60, 'flood is capped');

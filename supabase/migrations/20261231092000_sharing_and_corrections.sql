@@ -46,7 +46,8 @@ BEGIN
   INSERT INTO public.certificate_verifications (certificate_id, print_issuance_id, outcome, user_agent, typed, device, city, region, visitor)
   VALUES (digital, printed, result, left(_user_agent, 512), _typed, public.device_class(_user_agent),
     nullif(left(btrim(_city), 60), ''), nullif(left(btrim(_region), 60), ''),
-    CASE WHEN result <> 'not_found' THEN public.visitor_key(coalesce(digital, printed), _user_agent) END);
+    -- Counting visitors waits for the privacy policy, like the offers do.
+    CASE WHEN result <> 'not_found' AND public.feature_on('scan_offers') THEN public.visitor_key(coalesce(digital, printed), _user_agent) END);
 END;
 $$;
 
