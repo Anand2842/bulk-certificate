@@ -38,7 +38,7 @@ BEGIN
   INSERT INTO public.scan_leads (organization_id, offer_id, certificate_id, name, phone, consent, variant) SELECT org, offer, e.certificate_id, 'x', '919876500000', 'y', 'b' FROM public.scan_offer_events AS e WHERE e.offer_id = offer AND e.variant = 'b' AND e.certificate_id <> c[4] LIMIT 40;
   PERFORM t.is(public.get_offer_results(offer)->>'winner', 'b', 'a clear winner');
   INSERT INTO public.certificate_verifications (certificate_id, event_type, device, city, region, visitor) SELECT id, 'verification', 'phone', 'Pune', 'Maharashtra', n::text FROM public.certificates, generate_series(1, 20) AS n WHERE batch_id = big;
-  started := clock_timestamp(); PERFORM public.get_certificate_journey(org); PERFORM t.is(clock_timestamp() - started < interval '3 seconds', true, 'under three seconds for 2,000 certificates and 40,000 checks');
+  started := clock_timestamp(); PERFORM public.get_certificate_journey(org); PERFORM t.is(clock_timestamp() - started < coalesce(nullif(current_setting('qertiva.slowest', true), ''), '1 second')::interval, true, 'fast enough for 2,000 certificates and 40,000 checks');
   RAISE WARNING 'Journey for 2,000 certificates and 40,000 checks: %', clock_timestamp() - started;
 
   -- Comparisons and benchmarks.

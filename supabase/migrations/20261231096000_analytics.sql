@@ -19,31 +19,25 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     WHERE c.organization_id = _organization_id AND c.status <> 'draft' AND (_batch_id IS NULL OR c.batch_id = _batch_id) AND (_template_id IS NULL OR c.template_id = _template_id)
       AND (_course IS NULL OR public.certificate_course(c.recipient_data) = _course)
       AND (_from IS NULL OR c.issued_at >= _from::timestamp AT TIME ZONE 'Asia/Kolkata') AND (_to IS NULL OR c.issued_at < (_to + 1)::timestamp AT TIME ZONE 'Asia/Kolkata')
-  ), events AS (
-    SELECT v.certificate_id, bool_or(v.event_type = 'certificate_view') AS opened, bool_or(v.event_type = 'certificate_download') AS downloaded,
-      count(*) FILTER (WHERE v.event_type IN ('share', 'linkedin')) AS shares, count(*) FILTER (WHERE v.event_type = 'verification') AS checks
-    FROM public.certificate_verifications AS v JOIN chosen ON chosen.id = v.certificate_id GROUP BY v.certificate_id
-  ), sent AS (
-    SELECT s.certificate_id FROM (
-      SELECT e.certificate_id FROM public.certificate_emails AS e JOIN chosen ON chosen.id = e.certificate_id WHERE e.status = 'delivered' OR e.opened_at IS NOT NULL
-      UNION SELECT m.certificate_id FROM public.certificate_whatsapp AS m JOIN chosen ON chosen.id = m.certificate_id WHERE m.status IN ('delivered', 'read')) AS s
-  ), offers AS (
-    SELECT e.certificate_id, bool_or(e.event = 'shown') AS shown, bool_or(e.event = 'pressed') AS pressed
-    FROM public.scan_offer_events AS e JOIN chosen ON chosen.id = e.certificate_id WHERE e.offer_id IS NOT NULL GROUP BY e.certificate_id
-  ), enquiries AS (
-    SELECT l.certificate_id, count(*) AS leads, count(*) FILTER (WHERE l.status = 'admitted') AS admitted FROM public.scan_leads AS l JOIN chosen ON chosen.id = l.certificate_id GROUP BY l.certificate_id
   )
   SELECT c.id, c.recipient_name, c.serial_number, c.batch_id, c.template_id, public.certificate_course(c.recipient_data), public.certificate_branch(c.recipient_data), c.issued_at,
-    s.certificate_id IS NOT NULL, coalesce(v.opened, false), coalesce(v.downloaded, false), coalesce(v.shares, 0) > 0, coalesce(v.checks, 0) > 0, coalesce(o.shown, false), coalesce(o.pressed, false),
-    coalesce(v.shares, 0), coalesce(v.checks, 0), coalesce(l.leads, 0), coalesce(l.admitted, 0)
-  FROM chosen AS c LEFT JOIN events AS v ON v.certificate_id = c.id LEFT JOIN sent AS s ON s.certificate_id = c.id LEFT JOIN offers AS o ON o.certificate_id = c.id LEFT JOIN enquiries AS l ON l.certificate_id = c.id;
+    EXISTS (SELECT 1 FROM public.certificate_emails AS e WHERE e.certificate_id = c.id AND (e.status = 'delivered' OR e.opened_at IS NOT NULL))
+      OR EXISTS (SELECT 1 FROM public.certificate_whatsapp AS m WHERE m.certificate_id = c.id AND m.status IN ('delivered', 'read')),
+    coalesce(v.opened, false), coalesce(v.downloaded, false), v.shares > 0, v.checks > 0, coalesce(o.shown, false), coalesce(o.pressed, false), v.shares, v.checks, l.leads, l.admitted
+  FROM chosen AS c
+  -- One indexed look-up for each certificate. Joining grouped events instead compared every certificate with every event.
+  CROSS JOIN LATERAL (SELECT bool_or(v.event_type = 'certificate_view') AS opened, bool_or(v.event_type = 'certificate_download') AS downloaded,
+      count(*) FILTER (WHERE v.event_type IN ('share', 'linkedin')) AS shares, count(*) FILTER (WHERE v.event_type = 'verification') AS checks
+    FROM public.certificate_verifications AS v WHERE v.certificate_id = c.id) AS v
+  CROSS JOIN LATERAL (SELECT bool_or(e.event = 'shown') AS shown, bool_or(e.event = 'pressed') AS pressed FROM public.scan_offer_events AS e WHERE e.certificate_id = c.id AND e.offer_id IS NOT NULL) AS o
+  CROSS JOIN LATERAL (SELECT count(*) AS leads, count(*) FILTER (WHERE l.status = 'admitted') AS admitted FROM public.scan_leads AS l WHERE l.certificate_id = c.id) AS l;
 $$;
 
 CREATE FUNCTION public.certificate_journey(_organization_id uuid, _batch_id uuid, _course text, _template_id uuid, _from date, _to date)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   WITH steps AS MATERIALIZED (SELECT * FROM public.certificate_steps(_organization_id, _batch_id, _course, _template_id, _from, _to)
   ), events AS MATERIALIZED (
-    SELECT v.*, v.verified_at AT TIME ZONE 'Asia/Kolkata' AS local_time FROM public.certificate_verifications AS v JOIN steps ON steps.id = v.certificate_id
+    SELECT v.certificate_id, v.event_type, v.platform, v.typed, v.visitor, v.device, v.city, v.region, v.verified_at AT TIME ZONE 'Asia/Kolkata' AS local_time FROM public.certificate_verifications AS v JOIN steps ON steps.id = v.certificate_id
   ), checks AS (SELECT * FROM events WHERE event_type = 'verification'
   ), places AS (
     -- A place with fewer than three checks could point to one person.
@@ -60,7 +54,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
     'leads', coalesce(sum(s.leads), 0), 'admitted', coalesce(sum(s.admitted), 0), 'shares', coalesce(sum(s.shares), 0), 'scans', coalesce(sum(s.checks), 0),
     'platforms', coalesce((SELECT jsonb_object_agg(p.platform, p.shares) FROM (SELECT coalesce(e.platform, CASE WHEN e.event_type = 'linkedin' THEN 'linkedin_profile' ELSE 'other' END) AS platform, count(*) AS shares FROM events AS e WHERE e.event_type IN ('share', 'linkedin') GROUP BY 1) AS p), '{}'::jsonb),
     'scan_kinds', (SELECT jsonb_build_object('typed', count(*) FILTER (WHERE typed), 'qr_or_link', count(*) FILTER (WHERE NOT typed), 'not_known', count(*) FILTER (WHERE typed IS NULL),
-      'visitors', count(DISTINCT (certificate_id, visitor)) FILTER (WHERE visitor IS NOT NULL), 'visitors_not_known', count(*) FILTER (WHERE visitor IS NULL)) FROM checks),
+      'visitors', (SELECT count(*) FROM (SELECT FROM checks WHERE visitor IS NOT NULL GROUP BY certificate_id, visitor) AS v), 'visitors_not_known', count(*) FILTER (WHERE visitor IS NULL)) FROM checks),
     'devices', coalesce((SELECT jsonb_object_agg(d.device, d.checks) FROM (SELECT coalesce(device, 'not_known') AS device, count(*) AS checks FROM checks GROUP BY 1) AS d), '{}'::jsonb),
     'hours', coalesce((SELECT jsonb_object_agg(h.hour, h.checks) FROM (SELECT extract(hour FROM local_time)::integer AS hour, count(*) AS checks FROM checks GROUP BY 1) AS h), '{}'::jsonb),
     'places', coalesce((SELECT jsonb_agg(to_jsonb(p)) FROM (SELECT city, region, sum(checks) AS checks FROM places GROUP BY city, region ORDER BY (city IS NULL AND region IS NULL), sum(checks) DESC, city LIMIT 20) AS p), '[]'::jsonb),
@@ -83,7 +77,8 @@ BEGIN
   IF _to < _from THEN RAISE EXCEPTION 'The last day is before the first day' USING ERRCODE = 'PT400'; END IF;
   result := public.certificate_journey(_organization_id, _batch_id, _course, _template_id, _from, _to);
   IF NOT public.has_growth_plan(_organization_id) THEN RETURN jsonb_build_object('full', false, 'issued', result->'issued', 'scans', result->'scans'); END IF;
-  RETURN result || jsonb_build_object('full', true, 'courses', (SELECT coalesce(jsonb_agg(DISTINCT s.course) FILTER (WHERE s.course IS NOT NULL), '[]'::jsonb) FROM public.certificate_steps(_organization_id, NULL, NULL, NULL, NULL, NULL) AS s));
+  RETURN result || jsonb_build_object('full', true, 'courses', (SELECT coalesce(jsonb_agg(DISTINCT public.certificate_course(c.recipient_data)) FILTER (WHERE public.certificate_course(c.recipient_data) IS NOT NULL), '[]'::jsonb)
+    FROM public.certificates AS c WHERE c.organization_id = _organization_id AND c.status <> 'draft'));
 END;
 $$;
 
