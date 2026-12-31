@@ -222,7 +222,7 @@ src/
 3. **Design Template** → Build a certificate template with the drag-and-drop builder
 4. **Add Recipients** → Enter one recipient or import a CSV or Excel file. Excel dates and IDs keep the format shown in the sheet.
 5. **Generate Certificates** → Bulk-generate branded PDF certificates with unique QR codes
-6. **Share & Verify** → Recipients scan the QR code to verify authenticity on a public page
+6. **Share & Verify** → Anyone scans the QR code to compare the certificate with the issuer's record on a public page
 
 ## 🔐 Security
 

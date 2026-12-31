@@ -9,7 +9,7 @@ export const freePage: SitePage = {
   description: `Make ${FREE_CERTIFICATES} certificates a year free, each with its own QR code. Upload a CSV or Excel sheet and download PDFs.`,
   body: <>
     <Intro mark="Free every year" title={`${FREE_CERTIFICATES} certificates free. Every one with a QR code.`} actions={<StartButton>Make your first certificate</StartButton>}>
-      <p>Upload your list, pick a design, and download a PDF for every person. Anyone can scan a certificate to check that you issued it.</p>
+      <p>Upload your list, pick a design, and download a PDF for every person. Anyone can scan a certificate and compare it with your record.</p>
     </Intro>
     <Block title="Scan one" wide>
       <p className="max-w-[46rem]">Point your phone’s camera at the code on either sample. It opens our verification page, where anyone can check a certificate without an account.</p>

@@ -66,7 +66,7 @@ const pages: CertificatePage[] = [
       ["Software or skills covered", "Tally, MS Excel, Python. This is what employers search for."],
       ["Grade, if you give one", "Keep the scale printed on the certificate or in your records."],
       ["Centre name and address", "Add the centre code if you are part of a franchise."],
-      ["QR code and code number", "Lets an employer confirm the certificate with one scan."],
+      ["QR code and code number", "Lets an employer compare the certificate with your record in one scan."],
     ],
     wording: [
       { text: "This is to certify that [name] has successfully completed the [course] at [institute], [city], from [start date] to [end date], with grade [grade]." },
@@ -173,7 +173,7 @@ const pages: CertificatePage[] = [
     heading: "Internship certificate format",
     title: "Internship Certificate Format with Sample Wording | Qertiva",
     description: "An internship certificate format colleges and employers can check: role, dates, department and signatory. Sample wording for companies, with a QR code.",
-    intro: <p>Colleges ask interns for a certificate with exact dates, and future employers ask whether it is real. A good internship certificate answers both. Here is the format, wording for companies of any size, and a design you can fill for a whole intern batch.</p>,
+    intro: <p>Colleges ask interns for a certificate with exact dates, and future employers want to check it. A good internship certificate helps with both. Here is the format, wording for companies of any size, and a design you can fill for a whole intern batch.</p>,
     designs: ["internship", "corporate-training"],
     parts: [
       ["Intern’s full name", "Add the college and roll number if the college asks for them."],
@@ -239,7 +239,7 @@ const pages: CertificatePage[] = [
       ["Hours or days served", "The figure colleges ask for most often."],
       ["Dates", "One day, or a from-and-to period."],
       ["Organisation and signatory", "Add the registration number if you are a registered NGO."],
-      ["QR code and code number", "Confirms that your organisation issued it."],
+      ["QR code and code number", "Opens your organisation’s record of the certificate."],
     ],
     wording: [
       { text: "Presented to [name] with thanks for volunteering [hours] hours at [event], organised by [organisation] on [date], as part of the [team] team." },

@@ -193,7 +193,7 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
                     {currentFiles.badge ? (
                       <Button asChild variant="outline" className="min-h-11 sm:col-span-2">
                         <a href={currentFiles.badge} download={certificateBadgeFileName(issuer.name)}>
-                          <Download /> Verified by badge
+                          <Download /> Issuer badge
                         </a>
                       </Button>
                     ) : !currentFileError && <p role="status" className="text-sm text-muted-foreground sm:col-span-2">Preparing badge…</p>}

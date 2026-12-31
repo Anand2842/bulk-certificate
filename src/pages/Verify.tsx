@@ -250,7 +250,7 @@ const Verify = () => {
           </div>
         </form>
         <div aria-live="polite" aria-busy={status === "loading"}>
-          {/* ✅ Verified */}
+          {/* ✅ Record found, and active */}
           {status === "found" && certificate && isActive && (
             <div className="space-y-4">
               <ResultCard certificate={certificate} displayName={displayName} language={language} visibleFields={visibleFields} />
@@ -338,20 +338,27 @@ const ResultCard = ({ certificate, displayName, language, visibleFields = [] }: 
   language: LanguageCode;
   visibleFields?: [string, string][];
 }) => {
-  const { results, rows, states } = verifyText(language);
+  const { results, rows, states, compare } = verifyText(language);
   const { status } = certificate;
   const verdict = results[status as keyof VerifyText["results"]] ?? { title: `Certificate ${status}`, text: "" };
-  const genuine = status === "active";
-  const Icon = genuine ? CheckCircle : status === "revoked" ? AlertTriangle : Clock;
-  const tone = genuine ? "text-success" : "text-warning";
+  const active = status === "active";
+  const Icon = active ? CheckCircle : status === "revoked" ? AlertTriangle : Clock;
+  const tone = active ? "text-success" : "text-warning";
   return (
-    <div className={`${card} ${genuine ? "border-success/25" : "border-warning/25"}`}>
+    <div className={`${card} ${active ? "border-success/25" : "border-warning/25"}`}>
       <div className="mb-5 flex flex-col items-center text-center">
-        <div className={`${badge} ${genuine ? "bg-success-soft" : "bg-warning-soft"}`}><Icon className={`h-8 w-8 ${tone}`} /></div>
+        <div className={`${badge} ${active ? "bg-success-soft" : "bg-warning-soft"}`}><Icon className={`h-8 w-8 ${tone}`} /></div>
         <h3 className={`font-heading text-2xl font-bold ${tone}`}>{verdict.title}</h3>
         <p className="mt-1 text-sm text-muted-foreground">{verdict.text}</p>
+        <p className="mt-3 text-sm font-semibold">{compare}</p>
       </div>
       <div className="space-y-0 text-sm">
+        <div className="flex justify-between border-b border-border py-2.5">
+          <span className="text-muted-foreground">{rows.status}</span>
+          <span className={`inline-flex items-center gap-1 text-right font-medium ${tone}`}>
+            <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> {states[status as keyof typeof states] ?? verdict.title}
+          </span>
+        </div>
         {certificate.recipient_name && <Row label={rows.issuedTo} value={certificate.recipient_name} />}
         <Row label={rows.issuedBy} value={displayName} />
         <Row label={rows.issuedOn} value={languageDate(certificate.issued_at, language)} />
@@ -360,15 +367,6 @@ const ResultCard = ({ certificate, displayName, language, visibleFields = [] }: 
         {visibleFields.map(([key, val]) => (
           <Row key={key} label={key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())} value={String(val)} />
         ))}
-        {(genuine || status === "revoked") && (
-          <div className="flex justify-between py-2.5">
-            <span className="text-muted-foreground">{rows.status}</span>
-            <span className={`inline-flex items-center gap-1 font-medium ${tone}`}>
-              {genuine ? <CheckCircle className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-              {states[genuine ? "active" : "revoked"]}
-            </span>
-          </div>
-        )}
       </div>
     </div>
   );

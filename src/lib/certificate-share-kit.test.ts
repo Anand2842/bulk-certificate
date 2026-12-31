@@ -18,8 +18,8 @@ describe("certificate share kit", () => {
   });
 
   it("uses a short, filesystem-safe issuer badge filename", () => {
-    expect(certificateBadgeFileName("..// Académie: North? ")).toBe("verified-by-academie-north.png");
-    expect(certificateBadgeFileName("विद्या")).toBe("verified-by-issuer.png");
-    expect(certificateBadgeFileName("A".repeat(60))).toBe(`verified-by-${"a".repeat(48)}.png`);
+    expect(certificateBadgeFileName("..// Académie: North? ")).toBe("issued-by-academie-north.png");
+    expect(certificateBadgeFileName("विद्या")).toBe("issued-by-issuer.png");
+    expect(certificateBadgeFileName("A".repeat(60))).toBe(`issued-by-${"a".repeat(48)}.png`);
   });
 });

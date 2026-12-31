@@ -38,7 +38,7 @@ const statusText = { draft: "Draft", review: "Being checked", live: "Live", paus
 const levels: Record<string, string> = { starter: "Starter", growth: "Growth", institute: "Institute" };
 const selectStyle = "h-11 w-full rounded-lg border border-input bg-card px-3 text-sm";
 
-/** Offers the issuer shows under a verified certificate. */
+/** Offers the issuer shows under a certificate's record. */
 export default function ScanOffers({ organizationId, issuer }: { organizationId: string; issuer: string }) {
   const [editing, setEditing] = useState<Offer | "new" | null>(null);
   const [error, setError] = useState("");
@@ -67,7 +67,7 @@ export default function ScanOffers({ organizationId, issuer }: { organizationId:
   return (
     <section aria-label="Offers" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-prose text-sm text-muted-foreground">An offer appears under the result when someone checks a genuine certificate of yours. It never delays or covers the result.</p>
+        <p className="max-w-prose text-sm text-muted-foreground">An offer appears under the result when someone checks one of your certificates. It never delays or covers the result.</p>
         {limit > 0 && <Button onClick={() => setEditing("new")}><Plus /> New offer</Button>}
       </div>
       {blocked && <p role="alert" className="workspace-panel p-4 text-sm">Offers are switched off for this workspace because three were removed. Contact support. Your certificates and their verification are not affected.</p>}
@@ -276,7 +276,7 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
       <aside aria-label="Preview" className="space-y-2">
         <h2 className="text-sm font-bold">On a phone</h2>
         <div className="mx-auto max-w-[22.5rem] rounded-[28px] border-8 border-foreground bg-background p-3">
-          <p className="mb-3 rounded-xl border bg-card p-3 text-center text-sm font-bold text-success">Verified genuine</p>
+          <p className="mb-3 rounded-xl border bg-card p-3 text-center text-sm font-bold text-success">Record found — compare details</p>
           <OfferCard offer={preview} issuer={issuer} />
         </div>
       </aside>

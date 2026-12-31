@@ -16,7 +16,7 @@ export function certificateShareText(issuer: string, link: string) {
 export function certificateBadgeFileName(issuer: string) {
   const name = issuer.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "").slice(0, 48).replace(/-+$/g, "");
-  return `verified-by-${name || "issuer"}.png`;
+  return `issued-by-${name || "issuer"}.png`;
 }
 
 export function pngFile(canvas: HTMLCanvasElement) {
@@ -110,7 +110,7 @@ export async function createCertificateShareBadge(issuer: CertificateShareIssuer
 
   context.fillStyle = brandTextOn(primary);
   context.font = '600 27px "DM Sans", sans-serif';
-  context.fillText("Verified by", 181, 113);
+  context.fillText("Issued by", 181, 113);
   context.font = `700 46px "DM Sans", ${indicFamilies}, sans-serif`;
   context.fillText(name, 181, 174, 506);
   context.font = '500 23px "DM Sans", sans-serif';

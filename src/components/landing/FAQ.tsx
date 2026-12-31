@@ -39,7 +39,7 @@ const faqs = [
   },
   {
     question: "What does someone see when they scan the QR code?",
-    answer: "The code opens the public verification page. For an active certificate, it shows the recipient’s name, issuer, issue date, code number, status, and any extra fields the issuer published.",
+    answer: "The code opens the public verification page. For an active certificate, it shows the recipient’s name, issuer, issue date, code number, status, and any extra fields the issuer published. Compare these with the certificate you were given, because a QR code can be copied onto another one.",
   },
   {
     question: "Which spreadsheet details become public?",

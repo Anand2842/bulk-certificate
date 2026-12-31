@@ -2,7 +2,7 @@ import { SectionMark } from "./SectionMark";
 
 const facts = [
   { title: "One sheet", mark: ".", detail: "Your CSV or Excel file becomes the whole batch. Names and details are placed for you." },
-  { title: "One scan", mark: ".", detail: "Any phone camera opens the record and confirms the certificate is genuine. No app, no account." },
+  { title: "One scan", mark: ".", detail: "Any phone camera opens the issuer’s record, to compare with the certificate. No app, no account." },
   { title: "One price", mark: ".", detail: "Every QR code stays verifiable for as long as Qertiva operates. No renewal fee." },
 ];
 

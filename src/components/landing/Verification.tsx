@@ -3,23 +3,24 @@ import { Check, Clock, ScanLine, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { QertivaMark } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
+import { certificateVerdict } from "@/lib/verdict";
 import { SectionMark } from "./SectionMark";
 import { useSampleQr } from "./use-sample-qr";
 
 const points = [
   { lead: "A QR code and code number on every certificate.", rest: "No two alike, each traceable to its issuer and recipient." },
   { lead: "Verifiable for life.", rest: "For as long as Qertiva operates, with no renewal fee." },
-  { lead: "Every outcome, worded exactly.", rest: "Verified, validity ended, or not recognised. Never a guess." },
+  { lead: "Every outcome, worded exactly.", rest: "Record found, validity ended, or not recognised. Never a guess." },
 ];
 
 const outcomes = [
   {
-    label: "Verified", icon: Check, tone: "text-success", badge: "bg-success-soft",
-    title: "Verified genuine", detail: "This certificate is genuine. Issued by Sunrise Institute to Priya Sharma for Data Analytics on 12 December 2026.",
+    label: "Record found", icon: Check, tone: "text-success", badge: "bg-success-soft",
+    title: certificateVerdict("active").title, detail: "Status: Active. Issued by Sunrise Institute to Priya Sharma for Data Analytics on 12 December 2026. Check that this matches the certificate you were given.",
   },
   {
     label: "Validity ended", icon: Clock, tone: "text-warning", badge: "bg-warning-soft",
-    title: "Validity ended", detail: "This certificate was genuine. The issuer has ended its validity.",
+    title: "Validity ended", detail: "The issuer has ended the validity of this certificate. The record remains.",
   },
   {
     label: "Not recognised", icon: X, tone: "text-destructive", badge: "bg-destructive-soft",
@@ -36,9 +37,9 @@ export default function Verification() {
     <section aria-labelledby="verification" className="page-width grid grid-cols-1 items-center gap-14 py-20 sm:py-28 lg:grid-cols-2 lg:gap-20">
       <div className="min-w-0">
         <SectionMark>QR verification</SectionMark>
-        <h2 id="verification" tabIndex={-1} className="landing-title">One scan. <em>Certain.</em></h2>
+        <h2 id="verification" tabIndex={-1} className="landing-title">One scan. <em>Compare.</em></h2>
         <p className="mt-6 max-w-[30rem] text-lg text-muted-foreground">
-          Anyone can scan a Qertiva QR code and confirm the certificate is genuine. No account, no app, no chasing the issuer.
+          Anyone can scan a Qertiva QR code and compare the certificate with the issuer’s record. No account, no app, no chasing the issuer.
         </p>
         <ul className="mt-9 border-t-2 border-foreground">
           {points.map(({ lead, rest }, index) => (

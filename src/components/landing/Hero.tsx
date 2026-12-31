@@ -18,7 +18,7 @@ function Seal() {
       <circle cx="60" cy="60" r="58" className="fill-brand-red" />
       <circle cx="60" cy="60" r="34" fill="none" stroke="#fff" opacity=".55" />
       <text className="fill-white font-mono text-[10.5px] font-semibold tracking-[0.3em]">
-        <textPath href="#seal-circle">QERTIVA · VERIFIED · QERTIVA · VERIFIED ·</textPath>
+        <textPath href="#seal-circle">QERTIVA · SCAN AND COMPARE ·</textPath>
       </text>
       <path d="m48 60 8.5 8.5L74 51" stroke="#fff" strokeWidth="4.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </svg>

@@ -73,12 +73,13 @@ const articles: Article[] = [
     body: <>
       <Block title="What a scan shows">
         <Table caption="What a scan shows" head={["Status", "What it means"]} rows={[
-          ["Verified", "The certificate is genuine."],
+          ["Record found — compare details", "The code matches a record you issued, and its status is Active."],
           ["Validity ended", "You issued it, and later marked it as expired."],
           ["Revoked", "You cancelled it."],
           ["Replaced", "You issued a new certificate in its place."],
           ["Not recognised", "The code does not match any certificate we hold."],
         ]} />
+        <p>A QR code can be copied onto another certificate. So the page always asks the person checking to compare the name, issuer, dates and code number with the certificate they were given.</p>
       </Block>
       <Block title="If a certificate should expire"><p>Some certificates, such as safety training, have to be renewed. Open the certificate in your workspace and mark it as expired when its time is over. The record stays, and a scan says its validity has ended.</p></Block>
     </>,
