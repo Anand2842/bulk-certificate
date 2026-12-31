@@ -27,7 +27,7 @@ function show(certificate: Found[number]) {
   add(card, "p", "mt-1 text-center text-sm text-muted-foreground", text);
   add(card, "p", "mb-5 mt-3 text-center text-sm font-semibold", compareDetails);
   for (const [label, value] of [["Status", state], ["Issued to", certificate.recipient_name], ["Issued by", certificate.org_name], ["Issued on", longDate(certificate.issued_at)],
-    ["Valid until", certificate.valid_until && longDate(certificate.valid_until)], ["Code number", certificate.serial_number]]) {
+    ["Valid until", certificate.valid_until && ["active", "ended"].includes(certificate.status) && longDate(certificate.valid_until)], ["Code number", certificate.serial_number]]) {
     if (!value) continue;
     const row = add(card, "div", "flex justify-between border-b border-border py-2.5 text-sm last:border-0");
     add(row, "span", "text-muted-foreground", label!);

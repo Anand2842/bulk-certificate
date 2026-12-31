@@ -51,8 +51,17 @@ const Verify = () => {
   const [issuerProfile, setIssuerProfile] = useState<(IssuerProfile & { token: string }) | null>(null);
   const [liveToken, setLiveToken] = useState<string | null>(null);
   const lookup = useRef(0);
+  const counted = useRef("");
   const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error" | "too-many">("idle");
   const invalidateLookup = useCallback(() => { lookup.current++; }, []);
+
+  /** One opened result is one check. Pressing Verify again, or typing the number of the certificate just scanned, adds nothing. */
+  const countOnce = useCallback((result: { id: string } | null | undefined, token: string, typed: boolean) => {
+    const subject = result?.id ?? token;
+    if (counted.current === subject) return;
+    counted.current = subject;
+    void logScan(token, typed);
+  }, []);
 
   const showDigitalResult = useCallback((result: DigitalVerification | undefined, token: string) => {
     setCertificate(result ? result as CertificateResult : null);
@@ -81,7 +90,7 @@ const Verify = () => {
         setCertificate(result);
         setBranding(result && { ...result.branding, show_qertiva: result.show_qertiva });
         setStatus(result ? "found" : "not-found");
-        void logScan(printToken, typed);
+        countOnce(result, printToken, typed);
       } catch (error) {
         if (request !== lookup.current) return;
         setCertificate(null);
@@ -99,14 +108,14 @@ const Verify = () => {
       if (request !== lookup.current) return;
       const result = data?.[0];
       showDigitalResult(result, token);
-      void logScan(token, typed);
+      countOnce(result, token, typed);
     } catch (error) {
       // A cached active result could outlive a revoke, expiry, or reissue.
       if (request !== lookup.current) return;
       setStatus(failure(error));
       setCertificate(null);
     }
-  }, [showDigitalResult]);
+  }, [showDigitalResult, countOnce]);
 
   useEffect(() => {
     if (!liveToken) return;
@@ -124,9 +133,9 @@ const Verify = () => {
           .abortSignal(controller.signal);
         if (error) throw error;
         if (active && request === lookup.current) showDigitalResult(data?.[0], liveToken);
-      } catch {
+      } catch (error) {
         if (!active || request !== lookup.current) return;
-        setStatus("network-error");
+        setStatus(failure(error));
         setCertificate(null);
         setBranding(null);
         setIssuerProfile(null);

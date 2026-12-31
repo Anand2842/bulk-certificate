@@ -44,4 +44,4 @@ $$;
 CREATE OR REPLACE FUNCTION t.is(_got anyelement, _want anyelement, _what text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN IF _got IS DISTINCT FROM _want THEN RAISE EXCEPTION '%: got %, wanted %', _what, _got, _want; END IF; END;
 $$;
-GRANT USAGE ON SCHEMA t TO anon, authenticated;
+GRANT USAGE ON SCHEMA t TO anon, authenticated, service_role;

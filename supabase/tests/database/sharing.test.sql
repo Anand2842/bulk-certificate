@@ -19,9 +19,8 @@ BEGIN
   SELECT * INTO cert FROM public.certificates WHERE batch_id = batch AND recipient_name = 'Person 1';
 
   -- Visitors are counted only once offers are switched on.
-  PERFORM public.log_certificate_verification(cert.verification_token, 'Mozilla/5.0 (iPhone) Mobile');
+  PERFORM public.log_certificate_verification((SELECT serial_number FROM public.certificates WHERE batch_id = batch AND recipient_name = 'Person 2'), 'Mozilla/5.0 (Windows NT 10.0)');
   PERFORM t.is((SELECT count(visitor)::int FROM public.certificate_verifications), 0, 'nobody is counted while it is off');
-  DELETE FROM public.certificate_verifications WHERE certificate_id = cert.id;
   UPDATE public.feature_switches SET enabled = true WHERE name = 'scan_offers';
 
   -- Each platform is counted on its own, and only real ones.
@@ -34,7 +33,7 @@ BEGIN
   PERFORM public.log_certificate_verification(cert.serial_number, 'Mozilla/5.0 (Windows NT 10.0)'); -- as an older page sends it
   EXECUTE 'RESET ROLE';
   PERFORM t.is((SELECT string_agg(event_type || '/' || platform, ',' ORDER BY platform) FROM public.certificate_verifications WHERE platform IS NOT NULL), 'linkedin/linkedin_profile,share/whatsapp', 'shares');
-  PERFORM t.is((SELECT string_agg(device || ':' || n, ',' ORDER BY device) FROM (SELECT device, count(*) AS n FROM public.certificate_verifications WHERE event_type = 'verification' GROUP BY 1) AS d), 'computer:1,phone:2', 'devices');
+  PERFORM t.is((SELECT string_agg(device || ':' || n, ',' ORDER BY device) FROM (SELECT device, count(*) AS n FROM public.certificate_verifications WHERE event_type = 'verification' AND certificate_id = cert.id GROUP BY 1) AS d), 'computer:1,phone:2', 'devices');
   PERFORM t.is((SELECT count(DISTINCT visitor)::int FROM public.certificate_verifications WHERE event_type = 'verification'), 2, 'one person came twice');
   UPDATE public.certificate_verifications SET verified_at = now() - interval '14 months' WHERE device = 'phone';
   PERFORM t.is(public.clear_old_scan_details(), 2, 'old details cleared');

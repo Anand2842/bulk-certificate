@@ -18,7 +18,7 @@ Dates and months are counted from midnight to midnight, India time. No event row
 | `upgrade_completed` | The first paid order of 500 or more, or a plan set by support in `support_actions` |
 | `delivery_sent`, `delivered`, `bounced` | `certificate_emails.status` and `certificate_whatsapp.status` |
 | `whatsapp_opt_out` | `whatsapp_opt_outs` |
-| `verification_viewed` | `certificate_verifications`, `event_type` `verification`, with `outcome` |
+| `verification_viewed` | `certificate_verifications`, `event_type` `verification`, with `outcome`. One opened result counts once. Pressing Verify again, typing the number of the certificate just scanned, or the page updating itself adds nothing. Opening the page again is a new check |
 | `code_lookup` that found nothing, `verification_rate_limited` | `code_lookup_misses`. The network is stored as a one-way code, not an address |
 | `recipient_portal_viewed` | `certificate_verifications`, `certificate_view` |
 | `share_completed` | `certificate_verifications`, `linkedin` and `share` |

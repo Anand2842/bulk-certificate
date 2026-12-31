@@ -16,8 +16,8 @@ export function certificateVerdict(status: string) {
 /** The date in India, wherever the certificate is checked. */
 export const longDate = (value: string) => new Date(value).toLocaleDateString("en-GB", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Kolkata" });
 
-/** A code number is printed in capitals. A QR code's own code is used as it is. */
-export function lookupCode(code: string) {
-  const trimmed = code.trim();
-  return /^(qrt|cert)-/i.test(trimmed) ? trimmed.toUpperCase() : trimmed;
+/** A code number is printed in capitals. A QR code's own code is used as it is. A pasted link, or a number copied with spaces or long dashes, still finds its certificate. */
+export function lookupCode(entered: string) {
+  const code = (entered.match(/\/verify\/([^/?#\s]+)/i)?.[1] ?? entered).replace(/\s+/g, "").replace(/[‐-―−]/g, "-");
+  return /^(qrt|cert)-/i.test(code) ? code.toUpperCase() : code;
 }
