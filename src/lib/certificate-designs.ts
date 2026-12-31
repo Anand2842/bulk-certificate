@@ -2,6 +2,7 @@ import type { PreviewField } from "@/components/CertificatePreview";
 import type { Tables } from "@/integrations/supabase/types";
 import { defaultCertificatePage } from "@/lib/certificate-page";
 import type { IssuanceTemplate } from "@/lib/certificate-issuance";
+import { languages } from "../../supabase/functions/_shared/languages.ts";
 import sectorDesigns from "./sector-designs.json";
 
 type Design = {
@@ -114,17 +115,22 @@ export const designSectors: Record<string, string> = {
   events: "Events",
   corporate: "Corporate awards",
 };
-const languages: Record<string, string> = { hi: "Hindi", mr: "Marathi" };
+/** Hindi and Marathi designs were already public when the sign-off rule began. Every other language waits for its reviewer. */
+const offeredLanguages = languages.filter(({ code, signedOff }) => signedOff || code === "hi" || code === "mr");
+const offeredNames = offeredLanguages.map(({ name }) => name);
+/** For copy: "English, Hindi or Marathi". */
+export const designLanguages = `${offeredNames.slice(0, -1).join(", ")} or ${offeredNames.at(-1)}`;
 
-/** Thirty designs for particular sectors, five in each family. Artwork: scripts/render-sector-designs.mjs. */
-const sectorTemplates = sectorDesigns.map((design): Design => {
+/** Designs for particular sectors, at least five in each family. Artwork: scripts/render-sector-designs.mjs. */
+const allSectorTemplates = sectorDesigns.map((design): Design => {
   const { surface, ink, muted } = familyLook[design.family];
   const align = design.family === "swiss" ? "left" : "center";
-  const language = languages[design.lang];
+  const spoken = languages.find(({ code }) => code === design.lang && code !== "en");
+  const language = spoken?.name;
   return {
     id: design.id, name: design.title, sector: design.sector, language, surface,
     category: [designSectors[design.sector], language].filter(Boolean).join(" · "),
-    searchTerms: `${design.sampleDetail} ${design.family} ${design.line}`,
+    searchTerms: [design.sampleDetail, design.family, design.line, spoken?.nativeName].join(" "),
     artwork: `/designs/sectors/${design.id}.png`, sampleName: design.sampleName,
     sampleData: { [design.detailKey]: design.sampleDetail, date: design.sampleDate },
     fields: [
@@ -134,6 +140,8 @@ const sectorTemplates = sectorDesigns.map((design): Design => {
     ],
   };
 });
+
+const sectorTemplates = allSectorTemplates.filter(({ language }) => !language || offeredNames.includes(language));
 
 export const certificateDesigns: Design[] = [
   ...families,
@@ -212,11 +220,14 @@ export const certificateDesigns: Design[] = [
   ...sectorTemplates,
 ];
 
+/** Drawn, but not offered until a native speaker has signed off the language. */
+export const unreviewedDesigns = allSectorTemplates.filter((design) => !sectorTemplates.includes(design));
+
 /** The groups a gallery can show. "Classic" holds the six families; "General" the older single designs. */
 export const designGroups: { id: string; label: string; designs: Design[] }[] = [
   { id: "classic", label: "Classic", designs: families },
   ...Object.entries(designSectors).map(([id, label]) => ({ id, label, designs: sectorTemplates.filter(({ sector }) => sector === id) })),
-  { id: "regional", label: "Hindi & Marathi", designs: sectorTemplates.filter(({ language }) => language) },
+  { id: "regional", label: "Indian languages", designs: sectorTemplates.filter(({ language }) => language) },
   { id: "general", label: "General", designs: certificateDesigns.filter((design) => !families.includes(design) && !sectorTemplates.includes(design)) },
 ];
 

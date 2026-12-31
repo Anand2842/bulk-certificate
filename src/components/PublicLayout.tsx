@@ -6,7 +6,7 @@ import { Brand } from "@/components/Brand";
 const PublicArtwork = lazy(() => import("@/components/PublicArtwork"));
 
 /** `brand` replaces Qertiva's logo in the header, for issuers whose plan shows only their own name. */
-export function PublicLayout({ children, artwork = false, brand = <Brand /> }: { children: ReactNode; artwork?: boolean; brand?: ReactNode }) {
+export function PublicLayout({ children, artwork = false, brand = <Brand />, verifyLabel = "Verify a certificate" }: { children: ReactNode; artwork?: boolean; brand?: ReactNode; verifyLabel?: string }) {
   const { state } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -24,7 +24,7 @@ export function PublicLayout({ children, artwork = false, brand = <Brand /> }: {
       <header className="border-b bg-card">
         <div className="page-width flex min-h-16 items-center justify-between gap-3">
           {brand}
-          <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">Verify a certificate</Link>
+          <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">{verifyLabel}</Link>
         </div>
       </header>
       <main ref={main} className={`page-width py-8 sm:py-14 ${artwork ? "lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-stretch lg:gap-6" : ""}`}>

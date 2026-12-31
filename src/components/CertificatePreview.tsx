@@ -50,7 +50,7 @@ const CertificatePreview = ({
 
   useEffect(() => {
     let current = true;
-    void loadCertificateTextFonts().then(() => {
+    void loadCertificateTextFonts(JSON.stringify([recipientName, recipientData, orgName, fields.map(({ label }) => label)])).then(() => {
       if (!current || !ref.current) return;
       renderCertificateInto(ref.current, {
         template,

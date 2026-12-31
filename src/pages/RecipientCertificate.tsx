@@ -4,8 +4,9 @@ import { Helmet } from "react-helmet-async";
 import { Link, useParams } from "react-router-dom";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LinkedInShare } from "@/components/LinkedInShare";
 import { IssuerBrand, PublicLayout } from "@/components/PublicLayout";
+import { RecipientShare } from "@/components/RecipientShare";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,17 +59,22 @@ const RecipientCertificate = () => {
     if (loaded) void supabase.rpc("log_recipient_event", { _token: token, _event: "certificate_view" }).then(() => {});
   }, [loaded, token]);
 
+  async function makePdf() {
+    if (!view?.config) throw new Error("Ask the issuer for this certificate.");
+    const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
+    const render = await prepareCertificateRenderer(view.config, verifyOrigin());
+    return render({
+      recipientName: view.recipient_name, recipientData: view.recipient_data,
+      serialNumber: view.serial_number, verificationToken: view.verification_token,
+    });
+  }
+
   async function download() {
     if (!view?.config) return;
     setBusy(true);
     setError("");
     try {
-      const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
-      const render = await prepareCertificateRenderer(view.config, verifyOrigin());
-      const bytes = await render({
-        recipientName: view.recipient_name, recipientData: view.recipient_data,
-        serialNumber: view.serial_number, verificationToken: view.verification_token,
-      });
+      const bytes = await makePdf();
       saveCertificateFile(new Blob([bytes], { type: "application/pdf" }), certificateFileName(view.recipient_name, view.serial_number));
       log("certificate_download");
     } catch {
@@ -118,15 +124,16 @@ const RecipientCertificate = () => {
             {view.status === "active" && (
               <section aria-labelledby="share-heading" className="space-y-3 border-t pt-5">
                 <h2 id="share-heading" className="font-bold">Share it</h2>
-                <LinkedInShare onUse={log} certificate={{
-                  title: view.title, issuer: view.org_name, issuedAt: view.issued_at, code: view.serial_number,
-                  link: certificateShareLink(verifyOrigin(), view.verification_token),
-                }} />
+                <RecipientShare token={token} makePdf={view.config ? makePdf : undefined} color={view.config?.organizationColor} showQertiva={view.show_qertiva !== false}
+                  certificate={{
+                    title: view.title, issuer: view.org_name, issuedAt: view.issued_at, code: view.serial_number,
+                    link: certificateShareLink(verifyOrigin(), view.verification_token),
+                  }} />
                 <p className="text-xs text-muted-foreground">Sharing uses the public verification page. This page stays private to you.</p>
               </section>
             )}
             <Link to={`/verify/${view.verification_token}`} className="inline-block text-sm font-semibold text-primary underline-offset-2 hover:underline">Open the verification page</Link>
-            <WrongDetails token={token} issuer={view.org_name} />
+            {valid && <WrongDetails token={token} issuer={view.org_name} currentName={view.recipient_name} />}
             {view.show_qertiva !== false && <p className="text-center text-xs text-muted-foreground">Issued with <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>}
           </div>
         )}
@@ -134,7 +141,8 @@ const RecipientCertificate = () => {
   );
 };
 
-function WrongDetails({ token, issuer }: { token: string; issuer: string }) {
+function WrongDetails({ token, issuer, currentName }: { token: string; issuer: string; currentName: string }) {
+  const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
@@ -143,22 +151,24 @@ function WrongDetails({ token, issuer }: { token: string; issuer: string }) {
     event.preventDefault();
     setState("sending");
     setError("");
-    const { error: failure } = await supabase.rpc("report_wrong_details", { _token: token, _message: message });
+    const { error: failure } = await supabase.rpc("request_correction", { _token: token, _name: name, _message: message });
     if (failure) setError(errorMessage(failure, "Could not send your message. Try again."));
-    else setMessage("");
+    else { setMessage(""); setName(""); }
     setState(failure ? "idle" : "sent");
   }
 
   return (
     <details className="border-t pt-5">
       <summary className="cursor-pointer text-sm font-bold">Is something wrong on this certificate?</summary>
-      {state === "sent" ? <p role="status" className="mt-3 text-sm text-muted-foreground">Sent to {issuer}. If they correct it, this same page and QR code will show the change.</p> : (
+      {state === "sent" ? <p role="status" className="mt-3 text-sm text-muted-foreground">Sent to {issuer}. They will approve or decline it. If they approve, this same page and QR code will show the change.</p> : (
         <form className="mt-3 space-y-2" onSubmit={(event) => void send(event)}>
-          <Label htmlFor="wrong-details">Tell {issuer} what to correct</Label>
-          <Textarea id="wrong-details" required maxLength={500} value={message} placeholder="My name should be spelled…"
+          <Label htmlFor="correct-name">Correct spelling of your name</Label>
+          <Input id="correct-name" maxLength={200} value={name} placeholder={currentName} autoComplete="name" onChange={(event) => setName(event.target.value)} />
+          <Label htmlFor="wrong-details">Anything else for {issuer}</Label>
+          <Textarea id="wrong-details" maxLength={500} value={message}
             onChange={(event) => setMessage(event.target.value)} />
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" variant="outline" disabled={state === "sending" || !message.trim()}>{state === "sending" ? "Sending…" : "Send to the issuer"}</Button>
+          <Button type="submit" variant="outline" disabled={state === "sending" || !(message.trim() || name.trim())}>{state === "sending" ? "Sending…" : "Send to the issuer"}</Button>
         </form>
       )}
     </details>

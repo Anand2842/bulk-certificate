@@ -10,8 +10,8 @@ const corsHeaders = {
 export const json = (body: unknown, status = 200) => Response.json(body, { status, headers: corsHeaders });
 
 /** Runs the handler for a signed-in caller. `caller` is a database client that acts as that person. */
-export function serveSignedIn(handler: (input: Record<string, unknown>, caller: typeof database) => Promise<Response>) {
-  Deno.serve(async (request) => {
+export function signedIn(handler: (input: Record<string, unknown>, caller: typeof database) => Promise<Response>) {
+  return async (request: Request) => {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
     if (request.method !== "POST") return json({ error: "Method unavailable." }, 405);
     const token = request.headers.get("Authorization")?.match(/^Bearer ([^ ]+)$/i)?.[1];
@@ -25,8 +25,9 @@ export function serveSignedIn(handler: (input: Record<string, unknown>, caller: 
       global: { headers: { Authorization: `Bearer ${token}` } },
     });
     return handler(input, caller);
-  });
+  };
 }
+export const serveSignedIn = (handler: Parameters<typeof signedIn>[0]) => Deno.serve(signedIn(handler));
 
 /** Database errors written for people to read. Anything else stays in the log. */
 export const readableError = (error: { code?: string; message: string }) =>

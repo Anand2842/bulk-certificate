@@ -1,7 +1,10 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Loader2, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { FeedbackPanel } from "@/components/Feedback";
+import { SwitchesPanel, OfferQueue, TestMessages } from "@/components/SupportPanels";
+import { ChangeForm, List, Loading, Panel, Problem, selectStyle } from "@/components/support-ui";
 import { EmailCertificate } from "@/components/CertificateLifecycleDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,63 +108,16 @@ const Support = () => {
               </ul>
             )}
           </Panel>
-        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /></>}
+        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><OfferQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /><SwitchesPanel /><FeedbackPanel /><TestMessages /></>}
     </div>
   );
 };
 
-const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="workspace-panel space-y-3 p-4 sm:p-5"><h2 className="text-lg font-extrabold">{title}</h2>{children}</section>
-);
-const Loading = () => <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
-const Problem = ({ error }: { error: unknown }) => <p role="alert" className="text-sm text-destructive">{errorMessage(error, "Could not load this. Try again.")}</p>;
 const Facts = ({ items }: { items: [string, ReactNode][] }) => (
   <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
     {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-semibold tabular-nums">{value}</dd></div>)}
   </dl>
 );
-const List = ({ empty, children }: { empty: string; children: ReactNode[] }) =>
-  children.length ? <ul className="max-h-80 divide-y overflow-auto text-sm">{children}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>;
-
-/** Every change asks for a reason. A repeated press reuses the request ID, so it counts once. */
-function ChangeForm({ label, danger, children, onSubmit }: {
-  label: string;
-  danger?: boolean;
-  children?: ReactNode;
-  onSubmit: (reason: string, requestId: string, form: FormData) => Promise<string>;
-}) {
-  const request = useRef(crypto.randomUUID());
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const element = event.currentTarget;
-    const form = new FormData(element);
-    setBusy(true);
-    try {
-      setMessage({ text: await onSubmit(String(form.get("reason")), request.current, form) });
-      request.current = crypto.randomUUID();
-      element.reset();
-      await queryClient.invalidateQueries({ predicate: ({ queryKey }) => String(queryKey[0]).startsWith("support-") });
-    } catch (error) {
-      setMessage({ text: errorMessage(error, "Could not save this change."), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {children}
-        <Input name="reason" aria-label="Reason" placeholder="Reason" minLength={3} maxLength={500} required className="min-w-48 flex-1" />
-        <Button type="submit" variant={danger ? "destructive" : "outline"} disabled={busy}>{busy && <Loader2 className="animate-spin" />} {label}</Button>
-      </div>
-      {message && <p role={message.error ? "alert" : "status"} className={`text-sm ${message.error ? "text-destructive" : "text-muted-foreground"}`}>{message.text}</p>}
-    </form>
-  );
-}
-const selectStyle = "h-11 rounded-lg border bg-card px-3 text-sm";
 
 function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (code: string) => void }) {
   const organisation = useQuery({
@@ -213,6 +169,18 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
           return "Plan saved.";
         }}>
           <select name="plan" aria-label="Plan" className={selectStyle}><option value="">From purchases</option><option value="growth">Growth</option><option value="institute">Institute</option><option value="enterprise">Enterprise</option></select>
+        </ChangeForm>
+      </Panel>
+      <Panel title="Offers, email and testing">
+        <ChangeForm label="Apply" onSubmit={async (reason, _requestId, form) => {
+          const change = String(form.get("change"));
+          const { error } = change === "resume" ? await supabase.rpc("support_resume_email", { _organization_id: id, _reason: reason })
+            : change === "unblock" ? await supabase.rpc("support_unblock_offers", { _organization_id: id, _reason: reason })
+            : await supabase.rpc("support_set_test_organization", { _organization_id: id, _on: change === "test", _reason: reason });
+          if (error) throw error;
+          return "Saved.";
+        }}>
+          <select name="change" aria-label="What to change" className={selectStyle}><option value="resume">Start sending email again</option><option value="unblock">Allow offers again</option><option value="test">Mark as a test organisation</option><option value="real">Mark as a real organisation</option></select>
         </ChangeForm>
       </Panel>
       <Panel title="Payments">

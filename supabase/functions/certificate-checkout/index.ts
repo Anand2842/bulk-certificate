@@ -1,4 +1,4 @@
-import { database, settlePayment, validSignature, type RazorpayPayment } from "../_shared/razorpay.ts";
+import { database, payMockOrder, razorpaySetup, settlePayment, validSignature, type RazorpayPayment } from "../_shared/razorpay.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -16,19 +16,12 @@ Deno.serve(async (request) => {
   const { data: { user }, error: authError } = await database.auth.getUser(token);
   if (authError || !user) return json({ error: "Sign in to purchase credits." }, 401);
 
-  const keyId = Deno.env.get("RAZORPAY_KEY_ID");
-  const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
-  if (!keyId || !keySecret) return json({ error: "Online checkout is unavailable. Contact support for credits." }, 503);
+  const setup = razorpaySetup();
+  if (!setup) return json({ error: "Online checkout is unavailable. Contact support for credits." }, 503);
+  const { keyId, keySecret, request: providerRequest } = setup;
 
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object") return json({ error: "Invalid checkout request." }, 400);
-  const authHeader = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
-  const providerRequest = (path: string, options?: { body: string; method: "POST" }) =>
-    fetch(`https://api.razorpay.com/v1/${path}`, {
-      ...options,
-      headers: { Authorization: authHeader, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(10_000),
-    });
 
   try {
     if (input.action === "start") {
@@ -77,6 +70,14 @@ Deno.serve(async (request) => {
         return json({ error: "Payment does not match this order." }, 400);
       }
       return json({ balance: await settlePayment(payment) });
+    }
+
+    if (input.action === "mock-pay" && setup.mock) {
+      const { data: order, error } = await database.from("certificate_credit_orders")
+        .select("provider_order_id, amount_paise").eq("provider_order_id", String(input.orderId)).eq("account_id", user.id).maybeSingle();
+      if (error) throw error;
+      if (!order) return json({ error: "Order unavailable." }, 404);
+      return json(await payMockOrder(order.provider_order_id, order.amount_paise));
     }
 
     if (input.action === "recover") {

@@ -80,23 +80,30 @@ const families = {
   }),
 };
 
+/** Heading and text fonts for each Indian script. The Noto Serif weights match the Cormorant headings. */
+const scripts = {
+  hi: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"], mr: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"],
+  ta: ["Noto Serif Tamil", "Noto Sans Tamil"], te: ["Noto Serif Telugu", "Noto Sans Telugu"],
+  kn: ["Noto Serif Kannada", "Noto Sans Kannada"], ml: ["Noto Serif Malayalam", "Noto Sans Malayalam"],
+};
+
 function page(design) {
   const { paper, ink, muted, art, left, footer } = families[design.family](design);
   const icon = renderToStaticMarkup(createElement(icons[design.icon], { size: 26, strokeWidth: 1.7, color: design.accent }));
-  const devanagari = design.lang !== "en";
+  const [serif, sans] = scripts[design.lang] ?? [];
   const heading = left
-    ? `600 ${devanagari ? 44 : 42}px ${devanagari ? "'Noto Sans Devanagari'" : "'Clash Display'"}`
-    : `600 ${devanagari ? 46 : 52}px ${devanagari ? "'Tiro Devanagari Hindi'" : "'Cormorant Garamond'"}`;
-  const text = `${devanagari ? "400 16px 'Noto Sans Devanagari'" : "500 15px Satoshi"}`;
+    ? `600 ${sans ? 44 : 42}px ${sans ? `'${sans}'` : "'Clash Display'"}`
+    : `600 ${sans ? 46 : 52}px ${sans ? `'${serif}'` : "'Cormorant Garamond'"}`;
+  const text = sans ? `400 16px '${sans}'` : "500 15px Satoshi";
   const x = left ? "left:72px;text-align:left" : "left:0;width:100%;text-align:center";
   const medalTop = 489;
   return `<!doctype html><html lang="${design.lang}"><head><meta charset="utf-8">
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@600&display=block">
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@500&display=block">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Tiro+Devanagari+Hindi&family=Noto+Sans+Devanagari:wght@400;600&display=block">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Tiro+Devanagari+Hindi&family=Noto+Sans+Devanagari:wght@400;600${["Kannada", "Malayalam", "Tamil", "Telugu"].map((script) => `&family=Noto+Serif+${script}:wght@600&family=Noto+Sans+${script}:wght@400;600`).join("")}&display=block">
     <style>body{margin:0;width:${width}px;height:${height}px;position:relative;overflow:hidden;background:${paper}}
     svg.art{position:absolute;inset:0}p,h1{position:absolute;margin:0;white-space:nowrap}
-    h1{font:${heading};color:${ink};${x};top:${left ? 98 : devanagari ? 90 : 95}px;line-height:1.35;font-synthesis:none}
+    h1{font:${heading};color:${ink};${x};top:${left ? 98 : sans ? 90 : 95}px;line-height:1.35;font-synthesis:none}
     p{font:${text};color:${muted};${x};line-height:1.4}</style></head><body>
     <svg class="art" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${art}</svg>
     <h1><span>${design.title}</span></h1><p style="top:184px">${design.intro}</p>

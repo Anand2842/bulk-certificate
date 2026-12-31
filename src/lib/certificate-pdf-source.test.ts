@@ -69,4 +69,22 @@ describe("certificate PDFs", () => {
     await expect(saveCertificatesZip([record, record], "Batch", vi.fn())).rejects.toThrow("no artwork");
     expect(mocks.save).not.toHaveBeenCalled();
   });
+
+  it("sorts files into folders whose names are safe, and joins certificates into one PDF for a printer", async () => {
+    const rows = [{ ...record, recipient_data: { Branch: "../Pune: East" } }, { ...record, serial_number: "QRT-2026-B", recipient_data: {} }];
+    await saveCertificatesZip(rows, "Batch", vi.fn(), 1, { folder: "Branch" });
+    const folders = await JSZip.loadAsync(mocks.save.mock.calls[0][0]);
+    expect(Object.values(folders.files).filter(({ dir }) => !dir).map(({ name }) => name).sort()).toEqual(["Other/Example_One_QRT-2026-B.pdf", "Pune East/Example_One_QRT-2026-A.pdf", "list.csv"]);
+
+    const { PDFDocument } = await import("pdf-lib");
+    const page = await PDFDocument.create();
+    page.addPage([842, 595]);
+    mocks.render.mockResolvedValue(await page.save());
+    const draw = async () => ({ size: 1, arrayBuffer: async () => page.save() }) as unknown as Blob; // jsdom's Blob cannot be read back
+    await saveCertificatesZip(rows, "Batch", vi.fn(), 1, { format: "print", draw });
+    const pack = await JSZip.loadAsync(mocks.save.mock.calls[1][0]);
+    const print = await PDFDocument.load(await pack.file("print.pdf")!.async("uint8array"));
+    expect(print.getPages().map((sheet) => sheet.getSize())).toEqual([{ width: 842, height: 595 }, { width: 842, height: 595 }]);
+    expect(await pack.file("list.csv")!.async("string")).toContain('"print.pdf, page 2"');
+  });
 });

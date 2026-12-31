@@ -76,6 +76,7 @@ Deno.test("checkout starts, confirms, and recovers payments safely", async (test
         requestedPayments.push(paymentDetails[1]);
         return Response.json(paymentFor(order));
       }
+      if (url.pathname === "/rest/v1/rpc/settle_scan_offer_order") return Response.json(null); // not an offer order either
       if (url.pathname === "/rest/v1/rpc/create_certificate_credit_order") {
         const input = JSON.parse(options.body);
         assert.equal(input._account_id, "owner");

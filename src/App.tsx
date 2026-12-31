@@ -19,6 +19,8 @@ const PrintUpload = lazy(() => import("./pages/PrintOrganizer").then((module) =>
 const Support = lazy(() => import("./pages/Support"));
 const Receipt = lazy(() => import("./pages/Receipt"));
 const RecipientCertificate = lazy(() => import("./pages/RecipientCertificate"));
+const DownloadBatch = lazy(() => import("./pages/DownloadBatch"));
+const StopEmails = lazy(() => import("./pages/StopEmails"));
 const Verify = lazy(() => import("./pages/Verify"));
 const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -47,6 +49,8 @@ const App = () => (
             <Route path="/templates/:id/edit" element={<ProtectedRoute><TemplateBuilder /></ProtectedRoute>} />
             <Route path="/receipt/:id" element={<ProtectedRoute><Receipt /></ProtectedRoute>} />
             <Route path="/c/:token" element={<RecipientCertificate />} />
+            <Route path="/emails/:token" element={<StopEmails />} />
+            <Route path="/download/:token" element={<DownloadBatch />} />
             <Route path="/verify" element={<Verify />} />
             <Route path="/verify/:id" element={<Verify />} />
             <Route path="/print-proof/:token" element={<PrintProof />} />

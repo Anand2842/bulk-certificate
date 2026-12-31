@@ -1,3 +1,6 @@
+import { deliveryText } from "../_shared/delivery-languages.ts";
+import { fillText, shownLanguage, type LanguageCode } from "../_shared/languages.ts";
+
 export interface QueuedEmail {
   id: string;
   email: string;
@@ -11,10 +14,32 @@ export interface QueuedEmail {
   color: string | null;
   /** False from the Growth plan upwards: the email then names only the issuer. */
   show_qertiva?: boolean;
+  kind?: "certificate" | "unopened" | "share" | "ending" | "request_declined";
+  days_left?: number | null;
+  valid_until?: string | null;
+  /** The issuer's answer to a correction request. */
+  note?: string | null;
+  cc?: string | null;
+  /** The issuer's own address, once its domain is verified. */
+  sender?: string | null;
+  /** The language the certificate was issued in. */
+  language?: string | null;
 }
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 const oneLine = (value: string) => value.replace(/[\p{Cc}\s]+/gu, " ").trim();
+
+const day = (value: string, language: LanguageCode) => new Date(value)
+  .toLocaleDateString(language === "en" ? "en-GB" : `${language}-IN-u-nu-latn`, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+
+function wording(item: QueuedEmail, language: LanguageCode) {
+  const text = deliveryText(language);
+  if (item.kind === "unopened") return text.reminder;
+  if (item.kind === "share") return text.share;
+  if (item.kind === "ending" && item.valid_until) return text.expiry;
+  if (item.kind === "request_declined") return item.note ? { ...text.declined, body: `${text.declined.body} ${text.note}` } : text.declined;
+  return item.corrected ? text.corrected : text.certificate;
+}
 
 /** One recipient's email. `from` is the bare sending address; the issuer's name goes in front of it. */
 export function certificateMessage(item: QueuedEmail, from: string, site: string) {
@@ -26,31 +51,36 @@ export function certificateMessage(item: QueuedEmail, from: string, site: string
   const button = 0.299 * red + 0.587 * green + 0.114 * blue > 150 ? "#111111" : color;
   const logo = /^https:\/\//.test(item.org_logo_url ?? "")
     ? `<img src="${escapeHtml(item.org_logo_url!)}" alt="${escapeHtml(issuer)}" height="48" style="display:block;max-width:200px;height:48px;width:auto;margin:0 0 24px">` : "";
-  const name = escapeHtml(oneLine(item.recipient_name));
-  const news = item.corrected
-    ? `${issuer} has corrected the name on your certificate. The code and QR code are the same. Open it to download the new PDF`
-    : `${issuer} has issued you a certificate. Open it to download the PDF or share it`;
+  const language = shownLanguage(item.language);
+  const text = deliveryText(language);
+  const words = wording(item, language);
+  const values = { name: oneLine(item.recipient_name), issuer, code: item.code, note: oneLine(item.note ?? ""), date: item.valid_until ? day(item.valid_until, language) : "" };
+  const safe = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, escapeHtml(value)]));
+  const stop = `${site}/emails/${item.recipient_token}`;
 
   const branded = item.show_qertiva !== false;
-  const sentBy = branded ? `Sent by Qertiva for ${issuer}.` : `Sent for ${issuer}.`;
+  const sentBy = branded ? text.sentBy : text.sentFor;
 
   return {
-    from: `"${issuer.replace(/["\\<>]/g, "")}${branded ? " via Qertiva" : ""}" <${from}>`,
+    from: `"${issuer.replace(/["\\<>]/g, "")}${branded ? " via Qertiva" : ""}" <${item.sender ?? from}>`,
     to: [item.email],
+    ...(item.cc ? { cc: [item.cc] } : {}),
     ...(item.reply_to ? { reply_to: item.reply_to } : {}),
-    subject: item.corrected ? `Your corrected certificate from ${issuer}` : `Your certificate from ${issuer}`,
-    html: `<!doctype html><html lang="en"><body style="margin:0;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;color:#1c1c1c">
+    subject: fillText(words.subject, values),
+    // Gmail and Yahoo show their own unsubscribe button from these.
+    headers: { "List-Unsubscribe": `<${stop}>` },
+    html: `<!doctype html><html lang="${language}"><body style="margin:0;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;color:#1c1c1c">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px"><tr><td style="padding:32px">
-${logo}<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${item.corrected ? "Your certificate has been corrected" : "Your certificate is ready"}</h1>
-<p style="margin:0 0 24px;font-size:16px;line-height:1.5">Hello ${name}, ${escapeHtml(news)}.</p>
-<a href="${link}" style="display:inline-block;background:${button};color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 24px;border-radius:8px">Open certificate</a>
-<p style="margin:24px 0 0;font-size:14px;line-height:1.5;color:#555555">Certificate code ${escapeHtml(item.code)}. Anyone can use it to verify the certificate.</p>
-<p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:#555555">This link is private to you. To let someone check the certificate, share its verification page.</p>
+${logo}<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3">${words.heading}</h1>
+<p style="margin:0 0 24px;font-size:16px;line-height:1.5">${fillText(text.hello, safe)} ${fillText(words.body, safe)}</p>
+<a href="${link}" style="display:inline-block;background:${button};color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;padding:14px 24px;border-radius:8px">${words.button}</a>
+<p style="margin:24px 0 0;font-size:14px;line-height:1.5;color:#555555">${fillText(text.code, safe)}</p>
+<p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:#555555">${text.private}</p>
 </td></tr></table>
-<p style="margin:16px 0 0;font-size:12px;color:#666666">${escapeHtml(sentBy)} If this was not meant for you, ignore this email.</p>
+<p style="margin:16px 0 0;font-size:12px;color:#666666">${fillText(sentBy, safe)} ${text.ignore} <a href="${stop}" style="color:#666666">${fillText(text.stop, safe)}</a></p>
 </td></tr></table></body></html>`,
-    text: `Hello ${oneLine(item.recipient_name)},\n\n${news}:\n${link}\n\nCertificate code ${item.code}. Anyone can use it to verify the certificate.\nThis link is private to you.\n\n${sentBy} If this was not meant for you, ignore this email.`,
+    text: fillText(`${text.hello}\n\n${words.body}\n{link}\n\n${text.code}\n${text.private}\n\n${sentBy} ${text.ignore}\n${text.stop}: {stop}`, { ...values, link, stop }),
     tags: [{ name: "certificate_email", value: item.id }],
   };
 }

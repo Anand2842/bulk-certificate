@@ -10,6 +10,8 @@ const statuses: Record<string, string> = {
   "email.complained": "complained",
 };
 
+const activities: Record<string, string> = { "email.opened": "opened", "email.clicked": "clicked" };
+
 const fromBase64 = (value: string) => Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
 
 async function validEvent(secret: string, headers: Headers, body: string) {
@@ -35,10 +37,10 @@ Deno.serve(async (request) => {
   if (!await validEvent(secret, request.headers, body)) return new Response(null, { status: 401 });
   try {
     const { type, data } = JSON.parse(body);
-    const id = data?.tags?.certificate_email;
+    const id = data?.tags?.certificate_email ?? data?.tags?.issuer_email;
     // The email account may also send for other products. Their events carry no tag of ours.
-    if (!statuses[type] || !/^[0-9a-f-]{36}$/i.test(id ?? "")) return new Response(null, { status: 204 });
-    const { error } = await database.rpc("record_email_event", {
+    if (!(statuses[type] || activities[type]) || !/^[0-9a-f-]{36}$/i.test(id ?? "")) return new Response(null, { status: 204 });
+    const { error } = activities[type] ? await database.rpc("record_email_activity", { _id: id, _activity: activities[type] }) : await database.rpc("record_email_event", {
       _id: id, _provider_id: data.email_id, _status: statuses[type],
       _detail: data.bounce?.message ?? data.failed?.reason ?? data.suppressed?.message ?? null,
       _suppress: type === "email.complained" || (type === "email.bounced" && data.bounce?.type === "Permanent"),

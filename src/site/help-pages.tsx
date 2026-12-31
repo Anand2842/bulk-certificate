@@ -27,8 +27,8 @@ const articles: Article[] = [
           <>{strong("Spelling:")} names print exactly as typed, so check them before you upload.</>,
         ]} />
       </Block>
-      <Block title="Hindi and other Devanagari names">
-        <p>Type them in Unicode, for example with Google Input Tools. Text in an old font such as Kruti Dev will not print correctly. If you save a CSV from Excel, choose “CSV UTF-8”. If names look like boxes or random letters in the preview, that is the reason.</p>
+      <Block title="Names in Indian languages">
+        <p>Names can be in Hindi, Marathi, Tamil, Telugu, Kannada or Malayalam, and one sheet can mix them with English. Check a few in the preview before you issue. Type them in Unicode, for example with Google Input Tools. Text in an old font such as Kruti Dev will not print correctly. If you save a CSV from Excel, choose “CSV UTF-8”. If names look like boxes or random letters in the preview, that is the reason.</p>
       </Block>
       <Block title="Numbers that start with zero">
         <p>Excel turns 00124 into 124. Select the column, set its format to Text, and then type the numbers.</p>

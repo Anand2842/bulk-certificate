@@ -11,9 +11,12 @@ import { BatchZipButton } from "@/components/BatchZipButton";
 import CSVUpload from "@/components/dashboard/CSVUpload";
 import CertificatePreview, { type PreviewField } from "@/components/CertificatePreview";
 import { DesignArtwork, DesignGroupPicker, SavedDesignArtwork } from "@/components/DesignGallery";
+import { FeedbackCard } from "@/components/Feedback";
+import { ExtraPages, PagesPreview } from "@/components/ExtraPages";
 import { BatchEmails } from "@/components/BatchActivityDialog";
 import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
 import { UsageMeter, UsageNotice, useCertificateUsage } from "@/components/UsageMeter";
+import { NameListSuggestion, NameSuggestion } from "@/components/NameSuggestion";
 import { certificateEmailEnabled } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
 import { count as amount, creditUse, hasGrowthPlan, loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
@@ -30,7 +33,10 @@ import {
   certificateEntryFields, certificateGenerationConfig, mapCertificateRecipient,
   MAX_CERTIFICATE_BATCH_SIZE, normalizeSpreadsheetLabel as normalize, verificationFieldMapping, type IssuanceTemplate, type RecipientRow,
 } from "@/lib/certificate-issuance";
+import { buildPage, guessRole, pageHeaders, pageLimit, pageProblems, type PageDraft } from "@/lib/extra-pages";
+import { useFeatures } from "@/lib/features";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
+import type { GenerationConfig } from "@/lib/certificate-generator";
 import { batchCertificates, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { issuingOrigin } from "@/lib/verify-link";
 import { listRows, repeatedRows } from "@/lib/spreadsheet";
@@ -50,6 +56,9 @@ const starterFields: PreviewField[] = [
 /** Where this browser remembers the columns chosen for files with these headings. */
 const columnsKey = (headers: string[]) => `qertiva-columns:${JSON.stringify(headers)}`;
 
+/** Saved with each certificate that has extra pages, so the verification page says which pages belong to it. */
+const includedPages = "Included pages";
+
 type AvailableDesign = { template: IssuanceTemplate; builtIn?: CertificateDesign };
 
 const GenerateCertificates = () => {
@@ -60,7 +69,7 @@ const GenerateCertificates = () => {
   const [step, setStep] = useState<Step>("choose");
   const [entryMode, setEntryMode] = useState<"single" | "spreadsheet">("single");
   const [entry, setEntry] = useState<RecipientRow>({});
-  const [spreadsheet, setSpreadsheet] = useState<{ filename: string; headers: string[]; rows: RecipientRow[]; numbers: number[] } | null>(null);
+  const [spreadsheet, setSpreadsheet] = useState<{ filename: string; headers: string[]; rows: RecipientRow[]; uploaded: RecipientRow[]; numbers: number[] } | null>(null);
   const [leftOut, setLeftOut] = useState(new Set<number>());
   const [keepRepeats, setKeepRepeats] = useState(false);
   const [columnOverrides, setColumnOverrides] = useState<Record<string, Record<string, string>>>({});
@@ -88,6 +97,7 @@ const GenerateCertificates = () => {
   const [formAttempted, setFormAttempted] = useState(false);
   const [issueError, setIssueError] = useState("");
   const [publicFields, setPublicFields] = useState({ single: [] as string[], spreadsheet: [] as string[] });
+  const [pageDrafts, setPageDrafts] = useState<PageDraft[]>([]);
   const [issueDate, setIssueDate] = useState(() => new Date());
   const [validUntil, setValidUntil] = useState("");
   const [issuedBatchId, setIssuedBatchId] = useState<string | null>(null);
@@ -149,6 +159,7 @@ const GenerateCertificates = () => {
 
   const usage = useCertificateUsage(orgId);
   const creditBalance = usage.data?.available ?? null;
+  const features = useFeatures();
 
   const activeDesign = certificateDesigns.find((design) => design.id === templateId);
   const savedTemplate = templates.find((template) => template.id === templateId);
@@ -214,6 +225,10 @@ const GenerateCertificates = () => {
   const csvHeaders = isSingle ? ["recipient_name", ...entryFields.map(({ key }) => key)] : spreadsheet?.headers ?? [];
   const additionalPublicFields = csvHeaders.filter((header) => header !== nameColumn && header !== emailColumn && header !== phoneColumn
     && header !== designColumn && !["name", "recipientname", "email", "recipientemail", "mail"].includes(normalize(header)));
+  const extraPages = features.extra_pages && !isSingle ? pageDrafts : [];
+  const pageColumns = csvHeaders.filter((header) => header !== nameColumn && header !== emailColumn && header !== phoneColumn);
+  const problemsByPage = new Map(extraPages.map((page) => [page.id, pageProblems(page, pageColumns, nameColumn)]));
+  const pagesNeedWork = [...problemsByPage.values()].some((problems) => problems.length > 0);
   const verificationFields = publicFields[entryMode].filter((header) => additionalPublicFields.includes(header));
   const designMappings = neededIds.flatMap((id) => {
     const design = availableDesigns.get(id);
@@ -227,14 +242,19 @@ const GenerateCertificates = () => {
     ]));
     const visibleFields = (fields.length || design.template.background_url ? fields : starterFields)
       .filter((field) => field.field_key === "recipient_name" || mapping[field.field_key] || field.label.includes("{{"));
-    const publicMapping = verificationFieldMapping(verificationFields, mapping);
-    return [{ ...design, id, entryFields, mapping, visibleFields, publicMapping }];
+    // The columns the extra pages print are saved with each recipient too. Only the ones chosen as public are shown when someone verifies.
+    const privateColumns = pageColumns.filter((header) => !verificationFields.includes(header) && extraPages.some((page) => pageHeaders(page, [header]).length));
+    const savedMapping = verificationFieldMapping([...verificationFields, ...privateColumns], mapping);
+    const publicMapping = savedMapping.slice(0, verificationFields.length);
+    const keys = new Map(savedMapping.map(({ header, key }) => [header, key]));
+    const pages = extraPages.map((page) => buildPage(page, pageColumns, nameColumn, (header) => keys.get(header)!));
+    return [{ ...design, id, entryFields, mapping, visibleFields, publicMapping, savedMapping, pages }];
   });
   const fieldsReady = designMappings.length === neededIds.length && !!neededIds.length;
   const previewDesign = designMappings.find(({ id }) => id === reviewDesignId) ?? designMappings[0];
   const group = previewDesign ? groups.get(previewDesign.id) : undefined;
   const summary = group && previewDesign
-    ? mapCertificateRecipient(group.sample, nameColumn, emailColumn, previewDesign.mapping, previewDesign.publicMapping, phoneColumn) : null;
+    ? mapCertificateRecipient(group.sample, nameColumn, emailColumn, previewDesign.mapping, previewDesign.savedMapping, phoneColumn) : null;
   const showSampleQr = previewDesign?.template.show_qr_code !== false;
   useEffect(() => {
     if (step !== "configure" || !showSampleQr || sampleQr) return;
@@ -247,8 +267,12 @@ const GenerateCertificates = () => {
   const blankRows = !isSingle && nameColumn
     ? csvRows.flatMap((row, index) => sanitizeText(row[nameColumn]).trim() ? [] : [numbers[index]])
     : [];
-  const repeats = useMemo(() => isSingle || !nameColumn ? [] : repeatedRows(csvRows, nameColumn, emailColumn).map((index) => numbers[index]),
-    [isSingle, csvRows, numbers, nameColumn, emailColumn]);
+  // Compares names as uploaded: Tamil spells some different English names the same way, and those are not repeats.
+  const repeats = useMemo(() => {
+    if (isSingle || !nameColumn || !spreadsheet) return [];
+    const uploaded = spreadsheet.uploaded.filter((_, index) => !leftOut.has(spreadsheet.numbers[index]));
+    return repeatedRows(uploaded, nameColumn, emailColumn).map((index) => numbers[index]);
+  }, [isSingle, spreadsheet, leftOut, nameColumn, emailColumn, numbers]);
   const undecidedRepeats = keepRepeats ? [] : repeats;
   const nameError = isSingle && formAttempted && !sanitizeText(entry.recipient_name).trim()
     ? "Enter a recipient name."
@@ -263,7 +287,7 @@ const GenerateCertificates = () => {
   }
 
   function handleDataParsed(headers: string[], rows: RecipientRow[], filename: string, numbers: number[]) {
-    setSpreadsheet({ filename, headers, rows, numbers });
+    setSpreadsheet({ filename, headers, rows, uploaded: rows, numbers });
     setLeftOut(new Set());
     setKeepRepeats(false);
     const saved: { name?: string; email?: string } = JSON.parse(localStorage.getItem(columnsKey(headers)) ?? "{}");
@@ -277,6 +301,9 @@ const GenerateCertificates = () => {
     setDesignAssignments(new Map());
     setReviewDesignId("");
     setColumnOverrides({});
+    setPageDrafts((previous) => previous.map((page) => ({
+      ...page, roles: Object.fromEntries(headers.map((header) => [header, page.roles[header] ?? guessRole(header, page.kind, rows)])),
+    })));
     setPublicFields((previous) => ({ ...previous, spreadsheet: [] }));
     setFormAttempted(false);
   }
@@ -289,14 +316,20 @@ const GenerateCertificates = () => {
       document.getElementById(isSingle ? "entry-recipient_name" : blankRows.length || undecidedRepeats.length ? "leave-out-rows" : unresolvedRows.length ? "design-column" : "name-column")?.focus();
       return;
     }
+    if (pagesNeedWork) return; // each problem is shown on its page
     if (!isSingle && spreadsheet) localStorage.setItem(columnsKey(spreadsheet.headers), JSON.stringify({ name: nameColumn, email: emailColumn }));
     setIssueError("");
     setStep("configure");
   }
 
+  const batchConfig = (design: (typeof designMappings)[number], issuerName: string): GenerationConfig => ({
+    ...certificateGenerationConfig(design.template, design.visibleFields, issuerName, orgColor, issueDate),
+    showQertiva: !hasGrowthPlan(usage.data), ...(design.pages.length && { pages: design.pages }),
+  });
+
   const handleGenerate = async () => {
     if (generating || step !== "configure") return;
-    if (!orgId || !user || !fieldsReady || !nameColumn || !csvRows.length || blankRows.length || undecidedRepeats.length || unresolvedRows.length) return;
+    if (!orgId || !user || !fieldsReady || !nameColumn || !csvRows.length || blankRows.length || undecidedRepeats.length || unresolvedRows.length || pagesNeedWork) return;
     const issuerName = sanitizeText(orgName).trim();
     if (!issuerName) {
       setOrgNameError(true);
@@ -315,8 +348,8 @@ const GenerateCertificates = () => {
       const designs = await Promise.all(designMappings.map(async (design) => ({
         selectionId: design.id,
         templateId: design.builtIn ? (await saveCertificateDesign(design.builtIn, orgId, user.id)).id : design.id,
-        config: { ...certificateGenerationConfig(design.template, design.visibleFields, issuerName, orgColor, issueDate), showQertiva: !hasGrowthPlan(usage.data) },
-        verificationFields: design.publicMapping.map(({ key }) => key),
+        config: batchConfig(design, issuerName),
+        verificationFields: [...design.publicMapping.map(({ key }) => key), ...(design.pages.length ? [includedPages] : [])],
       })));
       const templateIds = new Map(designs.map((design) => [design.selectionId, design.templateId]));
       const byId = new Map(designMappings.map((design) => [design.id, design]));
@@ -325,10 +358,9 @@ const GenerateCertificates = () => {
         const design = id ? byId.get(id) : undefined;
         const templateId = id ? templateIds.get(id) : undefined;
         if (!design || !templateId) throw new Error(`Missing design for data row ${index + 1}.`);
-        return {
-          ...mapCertificateRecipient(row, nameColumn, emailColumn, design.mapping, design.publicMapping, phoneColumn),
-          templateId,
-        };
+        const recipient = mapCertificateRecipient(row, nameColumn, emailColumn, design.mapping, design.savedMapping, phoneColumn);
+        if (design.pages.length) recipient.recipientData[includedPages] = design.pages.map(({ title }) => title).join(", ");
+        return { ...recipient, templateId };
       });
       // Check that this device can load the artwork before any credits are used.
       const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
@@ -489,6 +521,7 @@ const GenerateCertificates = () => {
                         aria-describedby={key === "recipient_name" && nameError ? "recipient-name-error" : undefined}
                         onChange={(event) => setEntry((previous) => ({ ...previous, [key]: event.target.value }))} />
                       {key === "recipient_name" && nameError && <p id="recipient-name-error" role="alert" className="text-sm text-destructive">{nameError}</p>}
+                      {key === "recipient_name" && <NameSuggestion name={entry[key] ?? ""} onUse={(name) => setEntry((previous) => ({ ...previous, recipient_name: name }))} />}
                     </div>
                   ))}
                 </div>
@@ -508,6 +541,13 @@ const GenerateCertificates = () => {
                           setColumnOverrides({});
                         })}
                       </fieldset>
+                      {nameColumn && (
+                        <NameListSuggestion key={`${spreadsheet.filename} ${nameColumn}`} names={csvRows.map((row) => row[nameColumn]?.trim() ?? "")}
+                          onUse={(changes) => setSpreadsheet({ ...spreadsheet, rows: spreadsheet.rows.map((row) => {
+                            const name = changes.get(row[nameColumn]?.trim() ?? "");
+                            return name ? { ...row, [nameColumn]: name } : row;
+                          }) })} />
+                      )}
                       {designValues.size > 0 && (
                         <fieldset className="grid gap-3">
                           <legend className="mb-3 text-lg font-bold">Assign spreadsheet values to designs</legend>
@@ -539,6 +579,10 @@ const GenerateCertificates = () => {
                         </fieldset>
                       ))}
                     </>
+                  )}
+                  {features.extra_pages && usage.data && (
+                    <ExtraPages pages={pageDrafts} onChange={setPageDrafts} headers={pageColumns} rows={csvRows}
+                      limit={pageLimit(usage.data.plan)} problems={problemsByPage} />
                   )}
                   {unresolvedRows.length > 0 && (
                     <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
@@ -663,6 +707,10 @@ const GenerateCertificates = () => {
             </div>
           </div>
 
+          {previewDesign.pages.length > 0 && (
+            <PagesPreview key={previewDesign.id} config={batchConfig(previewDesign, sanitizeText(orgName).trim())} data={summary} />
+          )}
+
           <details className="workspace-panel p-4">
             <summary className="cursor-pointer text-sm font-bold">{isSingle ? "Dates" : "Dates and batch name"}</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -680,7 +728,7 @@ const GenerateCertificates = () => {
 
           <details className="workspace-panel p-4">
             <summary className="cursor-pointer text-sm font-bold">Public QR details</summary>
-            <p className="mt-3 text-sm text-muted-foreground">Verification shows the recipient name, issuer, issue date, and status. Select extra details only if they can be public.</p>
+            <p className="mt-3 text-sm text-muted-foreground">Verification shows the recipient name, issuer, issue date, and status. Select extra details only if they can be public.{previewDesign.pages.length > 0 && " It also names the extra pages. Marks and remarks stay private unless you select them here."}</p>
             {additionalPublicFields.length > 0 && (
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {additionalPublicFields.map((header) => (
@@ -738,6 +786,7 @@ const GenerateCertificates = () => {
           {usage.data && usagePrompt(usage.data) && <div className="mx-auto max-w-xl text-left"><UsageMeter usage={usage.data} /></div>}
           {certificateEmailEnabled && !isSingle && emailColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchEmails batchId={issuedBatchId} canSend /></div>}
           {certificateWhatsAppEnabled && phoneColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchWhatsApp batchId={issuedBatchId} canSend /></div>}
+          {features.feedback && orgId && <FeedbackCard organizationId={orgId} />}
           {issued.isError && <p role="alert" className="text-sm text-destructive">The certificates are issued, but the list could not load.{" "}
             <Button variant="outline" size="sm" onClick={() => void issued.refetch()}>Try again</Button></p>}
           {!isSingle && issued.data && (

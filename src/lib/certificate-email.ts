@@ -13,7 +13,7 @@ export interface QueuedEmails {
   inactive: number;
 }
 
-type SendRequest = { batchId: string; replyTo?: string } | { certificateId: string; email?: string; replyTo?: string } | { action: "continue" };
+type SendRequest = { batchId: string; replyTo?: string; sendAt?: string } | { certificateId: string; email?: string; replyTo?: string; cc?: string } | { action: "continue" };
 
 export async function sendCertificateEmails(request: SendRequest) {
   const { queued } = await callFunction<{ queued: QueuedEmails | null }>("certificate-email", { ...request }, "Could not send the emails. Try again.");
@@ -43,9 +43,14 @@ export const emailStatusLabel: Record<string, string> = {
 };
 export const problemStatuses = ["failed", "bounced", "suppressed", "complained"];
 
+export interface EmailReport {
+  sent: number; delivered: number; bounced: number; complained: number; opened: number; clicked: number;
+  scheduled: number; scheduled_for: string | null; reminders: number; suspended: boolean;
+}
+
 export async function loadBatchEmails(batchId: string) {
-  const { data, error } = await supabase.rpc("get_batch_email_status", { _batch_id: batchId });
-  if (error) throw error;
-  if (!data) throw new Error("Batch unavailable.");
-  return data as unknown as { with_address: number; statuses: Record<string, number> };
+  const [status, report] = await Promise.all([supabase.rpc("get_batch_email_status", { _batch_id: batchId }), supabase.rpc("get_batch_email_report", { _batch_id: batchId })]);
+  if (status.error || report.error) throw status.error ?? report.error;
+  if (!status.data || !report.data) throw new Error("Batch unavailable.");
+  return { ...(status.data as unknown as { with_address: number; statuses: Record<string, number> }), report: report.data as unknown as EmailReport };
 }

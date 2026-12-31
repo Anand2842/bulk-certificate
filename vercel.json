@@ -19,13 +19,13 @@
       "destination": "/app.html"
     },
     {
-      "source": "/:page(verify|c|print-desk|receipt|templates|print-proof|print-upload)/:rest+",
+      "source": "/:page(verify|c|emails|download|print-desk|receipt|templates|print-proof|print-upload)/:rest+",
       "destination": "/app.html"
     }
   ],
   "headers": [
     {
-      "source": "/(verify|c)/(.+)",
+      "source": "/(verify|c|emails|download)/(.+)",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {

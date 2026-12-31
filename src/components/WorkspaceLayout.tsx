@@ -1,25 +1,33 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Coins, FileBadge, FolderArchive, LayoutGrid, LifeBuoy, LogOut, Menu, PanelsTopLeft, Plus, Printer, ScanLine } from "lucide-react";
+import { Cable, ChartColumn, Coins, FileBadge, FolderArchive, LayoutGrid, LifeBuoy, LogOut, Mail, Megaphone, Menu, PanelsTopLeft, Plus, Printer, ScanLine, Users, type LucideIcon } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { PolicyNotice } from "@/components/PolicyNotice";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { useFeatures, type Feature } from "@/lib/features";
 import { cn } from "@/lib/utils";
 
-const workspaceSections = [
+/** A section with features shows once any of them is switched on. */
+const workspaceSections: { id: string; label: string; icon: LucideIcon; features?: Feature[] }[] = [
   { id: "overview", label: "Overview", icon: LayoutGrid },
   { id: "templates", label: "Templates", icon: PanelsTopLeft },
   { id: "certificates", label: "Certificates", icon: FileBadge },
   { id: "batches", label: "Batches", icon: FolderArchive },
+  { id: "reports", label: "Reports", icon: ChartColumn },
+  { id: "offers", label: "Offers", icon: Megaphone, features: ["scan_offers"] },
+  { id: "enquiries", label: "Enquiries", icon: Users, features: ["scan_offers", "end_date_reminders"] },
+  { id: "emails", label: "Emails", icon: Mail, features: ["email_automations", "email_senders", "end_date_reminders", "alerts", "scan_offers"] },
+  { id: "connections", label: "Connections", icon: Cable, features: ["connections"] },
 ];
 
 export function WorkspaceLayout({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
   const location = useLocation();
+  const features = useFeatures();
   const [menuOpen, setMenuOpen] = useState(false);
   const section = new URLSearchParams(location.search).get("view") || "overview";
   const itemStyle = "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground";
@@ -38,7 +46,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
       <Button asChild className="mt-8 w-full justify-start"><Link to="/generate" onClick={() => setMenuOpen(false)}><Plus /> Create certificate</Link></Button>
       <nav aria-label="Workspace" className="mt-6 space-y-1">
         <NavLink to="/print-desk" className={({ isActive }) => cn(itemStyle, isActive && activeStyle)}><Printer className="size-4" /> Print Desk</NavLink>
-        {workspaceSections.map(({ id, label, icon: Icon }) => {
+        {workspaceSections.filter((item) => item.features?.some((name) => features[name]) ?? true).map(({ id, label, icon: Icon }) => {
           const active = location.pathname === "/dashboard" && section === id;
           return (
             <Link key={id} to={id === "overview" ? "/dashboard" : `/dashboard?view=${id}`}

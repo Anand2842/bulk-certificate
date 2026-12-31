@@ -55,6 +55,7 @@ export type Database = {
       certificate_batches: {
         Row: {
           attempts: number
+          auto_extend_months: number | null
           available_at: string
           created_at: string
           created_by: string
@@ -79,6 +80,7 @@ export type Database = {
         }
         Insert: {
           attempts?: number
+          auto_extend_months?: number | null
           available_at?: string
           created_at?: string
           created_by: string
@@ -103,6 +105,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          auto_extend_months?: number | null
           available_at?: string
           created_at?: string
           created_by?: string
@@ -289,13 +292,14 @@ export type Database = {
           created_at: string
           id: string
           issued_at: string
+          language: string | null
           organization_id: string
           pdf_url: string | null
           qr_code_url: string | null
           recipient_data: Json
           recipient_email: string | null
-          recipient_phone: string | null
           recipient_name: string
+          recipient_phone: string | null
           recipient_token: string
           revoked_at: string | null
           serial_number: string
@@ -311,13 +315,14 @@ export type Database = {
           created_at?: string
           id?: string
           issued_at?: string
+          language?: string | null
           organization_id: string
           pdf_url?: string | null
           qr_code_url?: string | null
           recipient_data?: Json
           recipient_email?: string | null
-          recipient_phone?: string | null
           recipient_name: string
+          recipient_phone?: string | null
           recipient_token?: string
           revoked_at?: string | null
           serial_number: string
@@ -333,13 +338,14 @@ export type Database = {
           created_at?: string
           id?: string
           issued_at?: string
+          language?: string | null
           organization_id?: string
           pdf_url?: string | null
           qr_code_url?: string | null
           recipient_data?: Json
           recipient_email?: string | null
-          recipient_phone?: string | null
           recipient_name?: string
+          recipient_phone?: string | null
           recipient_token?: string
           revoked_at?: string | null
           serial_number?: string
@@ -411,7 +417,9 @@ export type Database = {
           brand_accent_color: string | null
           brand_primary_color: string | null
           created_at: string
+          hide_introduction: boolean
           id: string
+          language: string | null
           logo_url: string | null
           name: string
           owner_id: string
@@ -425,7 +433,9 @@ export type Database = {
           brand_accent_color?: string | null
           brand_primary_color?: string | null
           created_at?: string
+          hide_introduction?: boolean
           id?: string
+          language?: string | null
           logo_url?: string | null
           name: string
           owner_id: string
@@ -439,7 +449,9 @@ export type Database = {
           brand_accent_color?: string | null
           brand_primary_color?: string | null
           created_at?: string
+          hide_introduction?: boolean
           id?: string
+          language?: string | null
           logo_url?: string | null
           name?: string
           owner_id?: string
@@ -649,12 +661,232 @@ export type Database = {
       [_ in never]: never
     }
     Functions: PrintDeskFunctions<Json> & {
+      add_api_key: {
+        Args: {
+          _name: string
+          _organization_id: string
+        }
+        Returns: string
+      }
+      add_webhook: {
+        Args: {
+          _events: string[]
+          _organization_id: string
+          _url: string
+        }
+        Returns: string
+      }
+      answer_certificate_report: {
+        Args: {
+          _approve: boolean
+          _name: string
+          _reply: string
+          _report_id: string
+          _request_id: string
+        }
+        Returns: boolean
+      }
+      appeal_scan_offer: {
+        Args: {
+          _id: string
+          _message: string
+        }
+        Returns: undefined
+      }
+      can_request_renewal: {
+        Args: {
+          _certificate_id: string
+        }
+        Returns: boolean
+      }
+      cancel_scheduled_emails: {
+        Args: {
+          _batch_id: string
+        }
+        Returns: number
+      }
+      compare_certificates: {
+        Args: {
+          _by: string
+          _from?: string
+          _organization_id: string
+          _to?: string
+        }
+        Returns: Json
+      }
+      create_export_link: {
+        Args: {
+          _batch_id: string
+          _days: number
+          _password?: string
+        }
+        Returns: string
+      }
+      create_scan_offer_order: {
+        Args: {
+          _days: number
+          _level: string
+          _organization_id: string
+        }
+        Returns: Json
+      }
+      end_export_link: {
+        Args: {
+          _id: string
+        }
+        Returns: undefined
+      }
+      extend_certificates: {
+        Args: {
+          _batch_id?: string
+          _certificate_ids?: string[]
+          _organization_id: string
+          _reason: string
+          _until: string
+        }
+        Returns: number
+      }
+      get_batch_email_report: {
+        Args: {
+          _batch_id: string
+        }
+        Returns: Json
+      }
+      get_benchmark: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: Json
+      }
+      get_certificate_journey: {
+        Args: {
+          _batch_id?: string
+          _course?: string
+          _from?: string
+          _organization_id: string
+          _template_id?: string
+          _to?: string
+        }
+        Returns: Json
+      }
       get_certificate_usage: {
         Args: { _organization_id?: string; _issuer?: string }
         Returns: Json
       }
+      get_email_choice: {
+        Args: {
+          _token: string
+        }
+        Returns: Json
+      }
+      get_email_settings: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: Json
+      }
+      get_export_link: {
+        Args: {
+          _token: string
+        }
+        Returns: Json
+      }
+      get_feedback: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: Json
+      }
+      get_features: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_offer_results: {
+        Args: {
+          _offer_id: string
+        }
+        Returns: Json
+      }
       get_recipient_certificate: {
         Args: { _token: string }
+        Returns: Json
+      }
+      get_scan_offer: {
+        Args: {
+          _certificate_id: string
+        }
+        Returns: Json
+      }
+      get_top_sharers: {
+        Args: {
+          _from?: string
+          _organization_id: string
+          _to?: string
+        }
+        Returns: {
+          checks: number
+          code: string
+          course: string
+          id: string
+          leads: number
+          recipient_name: string
+          shares: number
+        }[]
+      }
+      list_connections: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: Json
+      }
+      list_ending_certificates: {
+        Args: {
+          _days?: number
+          _organization_id: string
+        }
+        Returns: {
+          auto_extend_months: number
+          batch_id: string
+          batch_name: string
+          id: string
+          recipient_name: string
+          serial_number: string
+          valid_until: string
+        }[]
+      }
+      list_export_links: {
+        Args: {
+          _batch_id: string
+        }
+        Returns: Json
+      }
+      list_scan_leads: {
+        Args: {
+          _before?: string
+          _offer_id?: string
+          _organization_id: string
+          _status?: string
+        }
+        Returns: {
+          batch: string
+          consent: string
+          course: string
+          created_at: string
+          doubtful: boolean
+          headline: string
+          history: Json
+          id: string
+          name: string
+          offer_id: string
+          phone: string
+          serial_number: string
+          status: string
+        }[]
+      }
+      list_scan_offers: {
+        Args: {
+          _organization_id: string
+        }
         Returns: Json
       }
       log_recipient_event: {
@@ -681,6 +913,200 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      log_recipient_share: {
+        Args: {
+          _platform: string
+          _token: string
+        }
+        Returns: undefined
+      }
+      log_report_event: {
+        Args: {
+          _event: string
+          _organization_id: string
+        }
+        Returns: undefined
+      }
+      log_scan_offer: {
+        Args: {
+          _certificate_id: string
+          _event: string
+          _offer_id?: string
+        }
+        Returns: undefined
+      }
+      open_export_link: {
+        Args: {
+          _password?: string
+          _skip?: number
+          _token: string
+        }
+        Returns: Json
+      }
+      queue_certificate_emails: {
+        Args: {
+          _batch_id?: string
+          _cc?: string
+          _certificate_id?: string
+          _email?: string
+          _reply_to?: string
+          _send_at?: string
+        }
+        Returns: Json
+      }
+      remove_connection: {
+        Args: {
+          _id?: string
+          _kind: string
+          _organization_id: string
+        }
+        Returns: undefined
+      }
+      report_scan_offer: {
+        Args: {
+          _certificate_id: string
+          _detail?: string
+          _offer_id: string
+          _reason: string
+        }
+        Returns: undefined
+      }
+      request_correction: {
+        Args: {
+          _message: string
+          _name: string
+          _token: string
+        }
+        Returns: undefined
+      }
+      request_renewal: {
+        Args: {
+          _certificate_id: string
+          _consent: string
+          _name: string
+          _phone: string
+          _website?: string
+        }
+        Returns: undefined
+      }
+      require_email_sender: {
+        Args: {
+          _dedicated?: boolean
+          _organization_id: string
+        }
+        Returns: undefined
+      }
+      restart_webhook: {
+        Args: {
+          _id: string
+        }
+        Returns: undefined
+      }
+      save_email_settings: {
+        Args: {
+          _organization_id: string
+          _settings: Json
+        }
+        Returns: undefined
+      }
+      save_feedback: {
+        Args: {
+          _organization_id: string
+          _score: number
+          _words: string
+        }
+        Returns: string
+      }
+      save_scan_offer: {
+        Args: {
+          _id?: string
+          _offer: Json
+          _organization_id: string
+        }
+        Returns: string
+      }
+      set_auto_extend: {
+        Args: {
+          _batch_id: string
+          _months: number
+        }
+        Returns: undefined
+      }
+      set_scan_lead_status: {
+        Args: {
+          _id: string
+          _status: string
+        }
+        Returns: undefined
+      }
+      set_scan_offer_status: {
+        Args: {
+          _id: string
+          _publish: boolean
+        }
+        Returns: string
+      }
+      set_testimonial_permission: {
+        Args: {
+          _feedback_id: string
+          _logo: boolean
+          _places: string[]
+          _speaker: string
+        }
+        Returns: undefined
+      }
+      start_crm_connection: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: string
+      }
+      start_offer_trial: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: string
+      }
+      stop_certificate_emails: {
+        Args: {
+          _token: string
+        }
+        Returns: boolean
+      }
+      submit_scan_lead: {
+        Args: {
+          _certificate_id: string
+          _consent: string
+          _name: string
+          _offer_id: string
+          _phone: string
+          _website?: string
+        }
+        Returns: undefined
+      }
+      support_decide_offer: {
+        Args: {
+          _allow: boolean
+          _id: string
+          _reason: string
+        }
+        Returns: undefined
+      }
+      support_feedback: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      support_offer_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      support_resume_email: {
+        Args: {
+          _organization_id: string
+          _reason: string
+        }
+        Returns: undefined
+      }
       support_search: {
         Args: { _query: string }
         Returns: { organization_id: string; name: string; owner_email: string | null; matched: string; created_at: string }[]
@@ -695,6 +1121,14 @@ export type Database = {
       }
       support_adjust: {
         Args: { _organization_id: string; _kind: string; _change: number; _reason: string; _request_id: string }
+        Returns: undefined
+      }
+      support_set_feature: {
+        Args: {
+          _name: string
+          _on: boolean
+          _reason: string
+        }
         Returns: undefined
       }
       support_set_plan: {
@@ -734,7 +1168,13 @@ export type Database = {
         Returns: Json
       }
       log_certificate_verification: {
-        Args: { _token: string; _user_agent: string }
+        Args: {
+          _city?: string
+          _region?: string
+          _token: string
+          _typed?: boolean
+          _user_agent: string
+        }
         Returns: undefined
       }
       log_certificate_verification_cta: {
@@ -742,25 +1182,28 @@ export type Database = {
         Returns: undefined
       }
       get_certificate_verification_page: {
-        Args: { _token: string }
+        Args: {
+          _token: string
+        }
         Returns: {
           brand_accent_color: string | null
           brand_primary_color: string | null
           id: string
           issued_at: string
+          language: string | null
           org_logo_url: string | null
           org_name: string
           organization_id: string
           recipient_data: Json
           recipient_name: string
           serial_number: string
+          show_qertiva: boolean
           status: string
+          valid_until: string | null
           verification_cta_label: string | null
           verification_cta_url: string | null
-          show_qertiva: boolean
           verification_description: string | null
           verification_fields: string[]
-          valid_until: string | null
         }[]
       }
       certificate_credit_balance: {
@@ -871,10 +1314,31 @@ export type Database = {
           serial_number: string
           recipient_email: string | null
           recipient_phone: string | null
+          requested_name: string | null
+          status: string
         }[]
       }
       resolve_certificate_report: {
         Args: { _report_id: string }
+        Returns: undefined
+      }
+      support_set_test_organization: {
+        Args: {
+          _on: boolean
+          _organization_id: string
+          _reason: string
+        }
+        Returns: undefined
+      }
+      support_test_messages: {
+        Args: Record<PropertyKey, never>
+        Returns: Json[]
+      }
+      support_unblock_offers: {
+        Args: {
+          _organization_id: string
+          _reason: string
+        }
         Returns: undefined
       }
       update_certificate_generation: {

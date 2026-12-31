@@ -17,8 +17,9 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { useFeatures } from "@/lib/features";
 import { errorMessage } from "@/lib/utils";
-import { BatchZipButton } from "@/components/BatchZipButton";
+import { ExportDialog } from "@/components/ExportDialog";
 import { ExportRecordsButton } from "@/components/ExportRecordsButton";
 import { certificateRecordColumns, saveCertificatePdf, type CertificateRecord } from "@/lib/certificate-pdf-source";
 import { DesignGallery, DesignLibrary, SavedDesignArtwork } from "@/components/DesignGallery";
@@ -26,14 +27,19 @@ import { certificateDesigns, pendingDesignPrefix, type SavedDesign } from "@/lib
 import type { Tables } from "@/integrations/supabase/types";
 import { resolveWorkspace } from "@/lib/workspace";
 import { BatchActivityDialog } from "@/components/BatchActivityDialog";
+import { EndingCertificates } from "@/components/EndingCertificates";
 import { GrowthNote } from "@/components/GrowthNote";
 import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
 import { count, hasGrowthPlan, usagePrompt } from "@/lib/usage";
 import { CertificateLifecycleDialog, type ManagedCertificate } from "@/components/CertificateLifecycleDialog";
 import { CertificateShareKitDialog, type ShareableCertificate } from "@/components/CertificateShareKitDialog";
 import { RecipientReports } from "@/components/RecipientReports";
-const VerificationFunnel = lazy(() => import("@/components/VerificationFunnel"));
-const MonthlyReport = lazy(() => import("@/components/MonthlyReport"));
+const CertificateReport = lazy(() => import("@/components/CertificateReport"));
+const ScanOffers = lazy(() => import("@/components/ScanOffers"));
+const Enquiries = lazy(() => import("@/components/Enquiries"));
+const EmailSettings = lazy(() => import("@/components/EmailSettings"));
+const Connections = lazy(() => import("@/components/Connections"));
+const viewTitles: Record<string, string> = { templates: "Templates", certificates: "Certificates", batches: "Batches", reports: "Reports", offers: "Offers", enquiries: "Enquiries", emails: "Emails", connections: "Connections" };
 const recordsPerPage = 25;
 const uuidPattern = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const certificateColumns = `id, organization_id, status, issued_at, recipient_email, recipient_phone, ${certificateRecordColumns}` as const;
@@ -56,7 +62,8 @@ const Dashboard = () => {
   const view = params.get("view") ?? "overview";
   const requestedReference = params.get("ref");
   const recordReference = requestedReference && uuidPattern.test(requestedReference) ? requestedReference : null;
-  const isOverview = !["templates", "certificates", "batches"].includes(view);
+  const isOverview = !(view in viewTitles);
+  const features = useFeatures();
   const requestedDesign = certificateDesigns.find((design) => design.id === params.get("design"));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -67,6 +74,7 @@ const Dashboard = () => {
   const shareTrigger = useRef<HTMLButtonElement | null>(null);
   const [templates, setTemplates] = useState<SavedDesign[]>([]);
   const [orgId, setOrgId] = useState<string | null>(null);
+  const [orgName, setOrgName] = useState("");
   const { data: usage, refetch: refetchUsage } = useCertificateUsage(orgId);
   // Each prompt (80% and 100%) shows until it is hidden once, then not again until the next year.
   const prompt = usage && usagePrompt(usage);
@@ -74,6 +82,7 @@ const Dashboard = () => {
   const [hiddenPrompt, setHiddenPrompt] = useState<string | null>(null);
   const showPrompt = promptKey && hiddenPrompt !== promptKey && !localStorage.getItem(promptKey);
   const [openBatch, setOpenBatch] = useState<{ id: string; name: string } | null>(null);
+  const [exportBatch, setExportBatch] = useState<{ id: string; name: string; generated_count: number } | null>(null);
 
   // Search
   const [certSearch, setCertSearch] = useState("");
@@ -100,8 +109,9 @@ const Dashboard = () => {
   const loadData = useCallback(async () => {
     if (!user) return;
 
-    const { id: oid } = await resolveWorkspace(user.id);
+    const { id: oid, name } = await resolveWorkspace(user.id);
     setOrgId(oid);
+    setOrgName(name);
 
     // Run stat counts independently so one failure doesn't blank the whole overview.
     // Verifications are counted via an embedded FK filter — a single tiny request,
@@ -313,7 +323,7 @@ const Dashboard = () => {
 
   if (requestedDesign) return <Navigate to={`/generate?design=${requestedDesign.id}`} replace />;
 
-  const title = isOverview ? "Your workspace" : { templates: "Templates", certificates: "Certificates", batches: "Batches" }[view];
+  const title = viewTitles[view] ?? "Your workspace";
 
   const renderCertificates = (records: typeof certificates, empty: string) => (
     <div className="divide-y">
@@ -358,6 +368,7 @@ const Dashboard = () => {
       {sharedCertificate && <CertificateShareKitDialog key={sharedCertificate.id} certificate={sharedCertificate}
         onClose={() => setSharedCertificate(null)} trigger={shareTrigger.current} />}
       {openBatch && <BatchActivityDialog key={openBatch.id} batch={openBatch} canSend={Boolean(canManageCertificates)} onClose={() => setOpenBatch(null)} />}
+      {orgId && exportBatch && <ExportDialog key={exportBatch.id} organizationId={orgId} batch={exportBatch} growth={Boolean(usage && hasGrowthPlan(usage))} canShare={Boolean(canManageCertificates)} onClose={() => setExportBatch(null)} />}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1>
         <Button variant="outline" asChild><Link to="/billing"><Coins /> {usage ? `${count(usage.available)} left` : "Credits"}</Link></Button>
@@ -412,12 +423,8 @@ const Dashboard = () => {
               ))}
             </dl>
           )}
-          {orgId && canManageCertificates && usage && (hasGrowthPlan(usage) ? (
-            <Suspense fallback={<p role="status" className="workspace-panel p-4 text-sm text-muted-foreground">Loading verification analytics…</p>}>
-              <VerificationFunnel key={orgId} organizationId={orgId} />
-              <MonthlyReport organizationId={orgId} />
-            </Suspense>
-          ) : <GrowthNote />)}
+          {orgId && canManageCertificates && usage && (hasGrowthPlan(usage)
+            ? <Button variant="outline" asChild><Link to="/dashboard?view=reports">Open reports <ArrowRight /></Link></Button> : <GrowthNote />)}
         </>
       )}
 
@@ -467,7 +474,10 @@ const Dashboard = () => {
               {orgId && stats.certificates > 0 && <ExportRecordsButton organizationId={orgId} />}
             </div>
           </div>
-                    <div className="workspace-panel">
+          {orgId && canManageCertificates && features.end_date_reminders && (params.has("ending")
+            ? <EndingCertificates organizationId={orgId} onChanged={() => void certResults.refetch()} />
+            : <Button variant="outline" asChild><Link to="/dashboard?view=certificates&ending=1">Validity ending soon</Link></Button>)}
+          <div className="workspace-panel">
             {certResults.isError ? <ListError name="certificates" retry={() => void certResults.refetch()} />
               : certResults.isPending && !loadError ? <p role="status" className="p-6 text-sm text-muted-foreground">Loading certificates…</p>
               : renderCertificates(filteredCerts, recordReference ? "Certificate unavailable."
@@ -507,7 +517,7 @@ const Dashboard = () => {
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
                   <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{batch.status}</span>
                   <Button variant="outline" size="sm" aria-label={`Activity for ${batch.name}`} onClick={() => setOpenBatch(batch)}><Activity /> Activity</Button>
-                  <BatchZipButton batchId={batch.id} name={batch.name} total={batch.generated_count} label="ZIP" variant="outline" size="sm" />
+                  {batch.generated_count > 0 && <Button variant="outline" size="sm" aria-label={`Export ${batch.name}`} onClick={() => setExportBatch(batch)}><Download /> Export</Button>}
                   {batch.generated_count === 0 && <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>}
                 </div>
               </div>
@@ -516,6 +526,17 @@ const Dashboard = () => {
           {!recordReference && <Pagination page={batchPage} total={batchResults.data?.total} onChange={setBatchPage} />}
         </section>
       )}
+      {orgId && ["reports", "offers", "enquiries", "emails", "connections"].includes(view) && (canManageCertificates === undefined
+        ? <p role="status" className="workspace-panel p-6 text-sm text-muted-foreground">Loading…</p>
+        : !canManageCertificates ? <p className="workspace-panel p-6 text-sm">Only workspace admins can open this.</p> : (
+          <Suspense fallback={<p role="status" className="workspace-panel p-6 text-sm text-muted-foreground">Loading…</p>}>
+            {view === "reports" && <CertificateReport organizationId={orgId} issuer={orgName} />}
+            {view === "offers" && <ScanOffers organizationId={orgId} issuer={orgName} />}
+            {view === "enquiries" && <Enquiries organizationId={orgId} />}
+            {view === "emails" && <EmailSettings organizationId={orgId} />}
+            {view === "connections" && <Connections organizationId={orgId} />}
+          </Suspense>
+        ))}
       {/* Delete confirmation dialog */}
       <AlertDialog open={!!deleteBatchId} onOpenChange={(open) => { if (!open) setDeleteBatchId(null); }}>
         <AlertDialogContent>

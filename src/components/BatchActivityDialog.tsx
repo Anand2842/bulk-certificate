@@ -13,6 +13,7 @@ import {
   certificateEmailEnabled, emailStatusLabel, loadBatchEmails, notSentReason, problemStatuses, sendCertificateEmails, type QueuedEmails,
 } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
+import { indiaDay } from "@/lib/features";
 import { count } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
 
@@ -76,6 +77,7 @@ export function BatchActivityDialog({ batch, canSend, onClose }: {
 export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: boolean }) {
   const { user } = useAuth();
   const [replyTo, setReplyTo] = useState(user?.email ?? "");
+  const [sendAt, setSendAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<QueuedEmails | null>(null);
@@ -83,12 +85,13 @@ export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: bo
   const status = useQuery({
     queryKey: ["batch-emails", batchId],
     queryFn: () => loadBatchEmails(batchId),
-    refetchInterval: (query) => query.state.data?.statuses.queued || query.state.data?.statuses.sending ? 3000 : 15_000,
+    refetchInterval: (query) => query.state.data && (query.state.data.statuses.queued ?? 0) + (query.state.data.statuses.sending ?? 0) > query.state.data.report.scheduled ? 3000 : 15_000,
   });
   const statuses = status.data?.statuses ?? {};
   const total = Object.values(statuses).reduce((sum, value) => sum + value, 0);
   const problems = problemStatuses.reduce((sum, key) => sum + (statuses[key] ?? 0), 0);
-  const waiting = (statuses.queued ?? 0) + (statuses.sending ?? 0);
+  const report = status.data?.report;
+  const waiting = (statuses.queued ?? 0) + (statuses.sending ?? 0) - (report?.scheduled ?? 0);
   const notWritten = (status.data?.with_address ?? 0) - total + (statuses.failed ?? 0);
   const rows = useQuery({
     queryKey: ["batch-email-rows", batchId, onlyProblems, JSON.stringify(statuses)],
@@ -136,16 +139,35 @@ export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: bo
           ))}
         </dl>
       )}
+      {status.data.report.suspended && <p role="alert" className="text-sm text-destructive">Sending is paused for this workspace because too many emails bounced or were reported as spam. Contact support.</p>}
+      {status.data.report.sent > 0 && (
+        <p className="text-sm text-muted-foreground">Of {status.data.report.sent.toLocaleString("en-IN")} sent, {status.data.report.opened.toLocaleString("en-IN")} were opened and {status.data.report.clicked.toLocaleString("en-IN")} led to the certificate.{status.data.report.reminders > 0 && ` ${count(status.data.report.reminders, "reminder")} sent since.`}</p>
+      )}
       {!status.data.with_address && !total && <p className="text-sm text-muted-foreground">None of these recipients has an email address. Map an email column when you issue the next batch.</p>}
       {canSend && notWritten > 0 && (
-        <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void send(() => sendCertificateEmails({ batchId, replyTo })); }}>
+        <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void send(() => sendCertificateEmails({ batchId, replyTo, sendAt: sendAt ? new Date(`${sendAt}:00+05:30`).toISOString() : undefined })); }}>
           <div className="space-y-1.5">
             <Label htmlFor="email-reply-to">Replies go to</Label>
             <Input id="email-reply-to" type="email" value={replyTo} onChange={(event) => setReplyTo(event.target.value)} aria-describedby="email-reply-to-help" />
             <p id="email-reply-to-help" className="text-xs text-muted-foreground">Recipients can see this address. Each one gets a private link to download and share their certificate.</p>
           </div>
-          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Mail />} Email {count(notWritten, "recipient")}</Button>
+          <div className="space-y-1.5">
+            <Label htmlFor="email-send-at">Send later (optional)</Label>
+            <Input id="email-send-at" type="datetime-local" className="w-60" value={sendAt} min={`${indiaDay()}T00:00`} max={`${indiaDay(59)}T23:59`} onChange={(event) => setSendAt(event.target.value)} aria-describedby="email-send-at-help" />
+            <p id="email-send-at-help" className="text-xs text-muted-foreground">India time, up to 60 days ahead. Leave it empty to send now.</p>
+          </div>
+          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Mail />} {sendAt ? "Schedule for" : "Email"} {count(notWritten, "recipient")}</Button>
         </form>
+      )}
+      {status.data.report.scheduled > 0 && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          <span>{count(status.data.report.scheduled, "email")} will be sent from {new Date(status.data.report.scheduled_for!).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" })}.</span>
+          {canSend && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void send(async () => {
+            const { error: failure } = await supabase.rpc("cancel_scheduled_emails", { _batch_id: batchId });
+            if (failure) throw failure;
+            return null;
+          })}>Do not send them</Button>}
+        </div>
       )}
       {canSend && waiting > 0 && (
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">

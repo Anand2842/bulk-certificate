@@ -1,17 +1,22 @@
-﻿import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
+﻿import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { LinkedInShare } from "@/components/LinkedInShare";
 import { IssuerBrand, PublicLayout } from "@/components/PublicLayout";
 import { ArrowUpRight, ShieldCheck, Search, CheckCircle, XCircle, AlertTriangle, Clock, WifiOff, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
-import { certificateVerdict, longDate, lookupCode } from "@/lib/verdict";
+import { logScan } from "@/lib/scan-log";
+import { lookupCode } from "@/lib/verdict";
+import { fillText, languageDate, shownLanguage, verifyText, type LanguageCode, type VerifyText } from "@/lib/verify-languages";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 import { brandTextOn, isBrandColor, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
+
+const ScanOffer = lazy(() => import("@/components/ScanOffer"));
 
 interface CertificateResult {
   id: string;
@@ -22,6 +27,7 @@ interface CertificateResult {
   issued_at: string;
   valid_until?: string | null;
   organization_id: string;
+  language?: string | null;
 }
 
 interface OrgBranding {
@@ -36,9 +42,6 @@ type DigitalVerification = Database["public"]["Functions"]["get_certificate_veri
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const lifecycleRefreshMs = 30_000;
 const failure = (error: unknown) => (error as { code?: string } | null)?.code === "PT429" ? "too-many" as const : "network-error" as const;
-const logScan = (token: string) => {
-  void supabase.rpc("log_certificate_verification", { _token: token, _user_agent: navigator.userAgent }).then(() => {});
-};
 
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
@@ -59,7 +62,7 @@ const Verify = () => {
     setLiveToken(result ? token : null);
   }, []);
 
-  const handleVerify = useCallback(async (code: string) => {
+  const handleVerify = useCallback(async (code: string, typed = false) => {
     const token = lookupCode(code);
     if (!token) return;
     const request = ++lookup.current;
@@ -78,7 +81,7 @@ const Verify = () => {
         setCertificate(result);
         setBranding(result && { ...result.branding, show_qertiva: result.show_qertiva });
         setStatus(result ? "found" : "not-found");
-        logScan(printToken);
+        void logScan(printToken, typed);
       } catch (error) {
         if (request !== lookup.current) return;
         setCertificate(null);
@@ -96,7 +99,7 @@ const Verify = () => {
       if (request !== lookup.current) return;
       const result = data?.[0];
       showDigitalResult(result, token);
-      logScan(token);
+      void logScan(token, typed);
     } catch (error) {
       // A cached active result could outlive a revoke, expiry, or reissue.
       if (request !== lookup.current) return;
@@ -166,7 +169,6 @@ const Verify = () => {
   useLayoutEffect(() => { if (status !== "idle" && status !== "loading") document.getElementById("early-verify")?.remove(); }, [status]);
 
   const recipientData = certificate?.recipient_data as Record<string, string> | undefined;
-  const isRevoked = certificate?.status === "revoked";
   const isActive = certificate?.status === "active";
 
   // The digital RPC filters data by exact field key. Preserve the published order.
@@ -202,7 +204,10 @@ const Verify = () => {
     return entries.filter(([k]) => !skipPII(k));
   })();
 
-  const displayName = branding?.org_name || "Certificate Verification";
+  // A found certificate decides the language. Until then it is the visitor's own, where Qertiva has it.
+  const language = shownLanguage(certificate ? certificate.language : navigator.language?.slice(0, 2));
+  const text = verifyText(language);
+  const displayName = branding?.org_name || text.pageTitle;
   const logoUrl = branding?.org_logo_url;
   const primary = isBrandColor(issuerProfile?.brand_primary_color) ? issuerProfile.brand_primary_color : null;
   const accent = isBrandColor(issuerProfile?.brand_accent_color) ? issuerProfile.brand_accent_color : primary;
@@ -212,9 +217,10 @@ const Verify = () => {
   const opening = Boolean(tokenFromUrl) && (status === "idle" || status === "loading");
 
   return (
-    <PublicLayout brand={issuerOnly ? <IssuerBrand name={displayName} logo={logoUrl} /> : opening ? <span /> : undefined}>
+    <PublicLayout verifyLabel={text.pageTitle} brand={issuerOnly ? <IssuerBrand name={displayName} logo={logoUrl} /> : opening ? <span /> : undefined}>
       <Helmet>
-        <title>{branding?.org_name ? `${branding.org_name} · Verify a certificate` : opening ? "Verify a certificate" : "Verify a certificate · Qertiva"}</title>
+        <html lang={language === "en" ? "en-GB" : language} />
+        <title>{branding?.org_name ? `${branding.org_name} · ${text.pageTitle}` : opening ? text.pageTitle : `${text.pageTitle} · Qertiva`}</title>
         {(logoUrl || issuerOnly) && <link rel="icon" href={logoUrl || "data:,"} />}
       </Helmet>
       <div className="space-y-5">
@@ -223,11 +229,11 @@ const Verify = () => {
             style={primary ? { backgroundColor: primary, color: brandTextOn(primary) } : undefined}>
             {logoUrl ? <img src={logoUrl} alt={displayName} className="size-9 rounded object-contain" /> : <ShieldCheck />}
           </span>
-          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Verify a certificate</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Enter the code number, or scan the QR code on the certificate.</p>
+          <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{text.pageTitle}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{text.intro}</p>
         </div>
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(query.trim()); }}>
-          <Label htmlFor="verify-query">Code number or verification code</Label>
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(query.trim(), query !== tokenFromUrl); }}>
+          <Label htmlFor="verify-query">{text.codeLabel}</Label>
           <div className="flex flex-wrap items-center gap-2">
             <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
               invalidateLookup();
@@ -239,7 +245,7 @@ const Verify = () => {
             }} />
             <Button type="submit" disabled={status === "loading"}>
               {status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Search />}
-              Verify
+              {text.verify}
             </Button>
           </div>
         </form>
@@ -247,9 +253,9 @@ const Verify = () => {
           {/* ✅ Verified */}
           {status === "found" && certificate && isActive && (
             <div className="space-y-4">
-              <VerifiedCard certificate={certificate} displayName={displayName} visibleFields={visibleFields} />
+              <ResultCard certificate={certificate} displayName={displayName} language={language} visibleFields={visibleFields} />
               <details className="rounded-xl border p-4">
-                <summary className="cursor-pointer text-sm font-bold">Is this your certificate? Add it to LinkedIn</summary>
+                <summary className="cursor-pointer text-sm font-bold">{text.linkedIn}</summary>
                 <div className="pt-3">
                   <LinkedInShare certificate={{
                     title: recipientData?.certificate_title, issuer: displayName, issuedAt: certificate.issued_at,
@@ -278,30 +284,36 @@ const Verify = () => {
             </div>
           )}
 
-          {/* ⚠️ Revoked */}
-          {status === "found" && certificate && isRevoked && (
-            <RevokedCard certificate={certificate} displayName={displayName} />
+          {/* ⚠️ Revoked, ended or reissued */}
+          {status === "found" && certificate && !isActive && (
+            <ResultCard certificate={certificate} displayName={displayName} language={language} />
           )}
 
-          {/* Found but other status */}
-          {status === "found" && certificate && !isActive && !isRevoked && (
-            <OtherStatusCard certificate={certificate} displayName={displayName} />
+          {/* The issuer's own offer, or a way to ask for a renewal. Digital certificates only, and never in the way of the result. */}
+          {status === "found" && certificate && issuerProfile && ["active", "ended", "expired"].includes(certificate.status) && (
+            <ErrorBoundary fallback={null}>
+              <Suspense fallback={null}>
+                <div className="mt-4 empty:hidden">
+                  <ScanOffer key={certificate.id} certificateId={certificate.id} status={certificate.status} issuer={displayName} language={language} />
+                </div>
+              </Suspense>
+            </ErrorBoundary>
           )}
 
           {/* ❌ Not found */}
-          {status === "not-found" && <NotFoundCard />}
+          {status === "not-found" && <ProblemCard kind="notFound" text={text} />}
 
-          {status === "too-many" && <TooManyCard />}
+          {status === "too-many" && <ProblemCard kind="tooMany" text={text} />}
 
           {/* 📡 Network error */}
-          {status === "network-error" && <NetworkErrorCard onRetry={() => handleVerify(query.trim())} />}
+          {status === "network-error" && <ProblemCard kind="offline" text={text} onRetry={() => handleVerify(query.trim(), query !== tokenFromUrl)} />}
 
         </div>
         {status === "found" && (
-          <p className="text-center text-xs text-muted-foreground">Is something wrong on this certificate? Only {displayName} can change it, so please ask them.</p>
+          <p className="text-center text-xs text-muted-foreground">{fillText(text.problem, { issuer: displayName })}</p>
         )}
         {status === "found" && !issuerOnly && (
-          <p className="text-center text-xs text-muted-foreground">Verified by <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
+          <p className="text-center text-xs text-muted-foreground">{text.verifiedBy} <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
         )}
       </div>
     </PublicLayout>
@@ -317,140 +329,64 @@ const Row = ({ label, value }: { label: string; value: string }) => (
   </div>
 );
 
-const VerifiedCard = ({
-  certificate,
-  displayName,
-  visibleFields,
-}: {
+const card = "rounded-[20px] border bg-card p-6 animate-fade-up";
+const badge = "mb-3 flex h-14 w-14 items-center justify-center rounded-full";
+
+const ResultCard = ({ certificate, displayName, language, visibleFields = [] }: {
   certificate: CertificateResult;
   displayName: string;
-  visibleFields: [string, string][];
-}) => (
-  <div className="rounded-[20px] border border-success/25 bg-card p-6 animate-fade-up">
-    <div className="flex flex-col items-center mb-5">
-      <div className="h-14 w-14 rounded-full bg-success-soft flex items-center justify-center mb-3">
-        <CheckCircle className="h-8 w-8 text-success" />
+  language: LanguageCode;
+  visibleFields?: [string, string][];
+}) => {
+  const { results, rows, states } = verifyText(language);
+  const { status } = certificate;
+  const verdict = results[status as keyof VerifyText["results"]] ?? { title: `Certificate ${status}`, text: "" };
+  const genuine = status === "active";
+  const Icon = genuine ? CheckCircle : status === "revoked" ? AlertTriangle : Clock;
+  const tone = genuine ? "text-success" : "text-warning";
+  return (
+    <div className={`${card} ${genuine ? "border-success/25" : "border-warning/25"}`}>
+      <div className="mb-5 flex flex-col items-center text-center">
+        <div className={`${badge} ${genuine ? "bg-success-soft" : "bg-warning-soft"}`}><Icon className={`h-8 w-8 ${tone}`} /></div>
+        <h3 className={`font-heading text-2xl font-bold ${tone}`}>{verdict.title}</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{verdict.text}</p>
       </div>
-      <h3 className="font-heading text-2xl font-bold text-success">{certificateVerdict("active").title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">{certificateVerdict("active").text}</p>
-    </div>
-    <div className="space-y-0 text-sm">
-      {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
-      <Row label="Issued by" value={displayName} />
-      <Row
-        label="Issued on"
-        value={longDate(certificate.issued_at)}
-      />
-      {certificate.valid_until && <Row label="Valid until" value={longDate(certificate.valid_until)} />}
-      <Row label="Code number" value={certificate.serial_number} />
-      {visibleFields.map(([key, val]) => (
-        <Row
-          key={key}
-          label={key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
-          value={String(val)}
-        />
-      ))}
-      <div className="flex justify-between py-2.5">
-        <span className="text-muted-foreground">Status</span>
-        <span className="inline-flex items-center gap-1 font-medium text-success">
-          <CheckCircle className="h-3.5 w-3.5" />
-          Active
-        </span>
+      <div className="space-y-0 text-sm">
+        {certificate.recipient_name && <Row label={rows.issuedTo} value={certificate.recipient_name} />}
+        <Row label={rows.issuedBy} value={displayName} />
+        <Row label={rows.issuedOn} value={languageDate(certificate.issued_at, language)} />
+        {certificate.valid_until && ["active", "ended"].includes(status) && <Row label={rows.validUntil} value={languageDate(certificate.valid_until, language)} />}
+        <Row label={rows.codeNumber} value={certificate.serial_number} />
+        {visibleFields.map(([key, val]) => (
+          <Row key={key} label={key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())} value={String(val)} />
+        ))}
+        {(genuine || status === "revoked") && (
+          <div className="flex justify-between py-2.5">
+            <span className="text-muted-foreground">{rows.status}</span>
+            <span className={`inline-flex items-center gap-1 font-medium ${tone}`}>
+              {genuine ? <CheckCircle className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
+              {states[genuine ? "active" : "revoked"]}
+            </span>
+          </div>
+        )}
       </div>
     </div>
-  </div>
-);
+  );
+};
 
-const RevokedCard = ({ certificate, displayName }: { certificate: CertificateResult; displayName: string }) => (
-  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
-    <div className="flex flex-col items-center mb-5">
-      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
-        <AlertTriangle className="h-8 w-8 text-warning" />
-      </div>
-      <h3 className="font-heading text-2xl font-bold text-warning">{certificateVerdict("revoked").title}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">{certificateVerdict("revoked").text}</p>
+/** No answer to show: an unknown code, too many tries, or no connection. */
+const ProblemCard = ({ kind, text, onRetry }: { kind: "notFound" | "tooMany" | "offline"; text: VerifyText; onRetry?: () => void }) => {
+  const unknown = kind === "notFound";
+  const Icon = unknown ? XCircle : kind === "tooMany" ? Clock : WifiOff;
+  const tone = unknown ? "text-destructive" : "text-warning";
+  return (
+    <div className={`${card} flex flex-col items-center text-center ${unknown ? "border-destructive/25" : "border-warning/25"}`}>
+      <div className={`${badge} ${unknown ? "bg-destructive-soft" : "bg-warning-soft"}`}><Icon className={`h-8 w-8 ${tone}`} /></div>
+      <h2 className={`font-heading text-2xl font-bold ${tone}`}>{text.results[kind].title}</h2>
+      <p className="mt-2 text-sm text-muted-foreground">{text.results[kind].text}</p>
+      {onRetry && <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}><RefreshCw className="h-3.5 w-3.5" /> {text.retry}</Button>}
     </div>
-    <div className="space-y-0 text-sm">
-      {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
-      <Row label="Issued by" value={displayName} />
-      <Row label="Issued on" value={longDate(certificate.issued_at)} />
-      <Row label="Code number" value={certificate.serial_number} />
-      <div className="flex justify-between py-2.5">
-        <span className="text-muted-foreground">Status</span>
-        <span className="inline-flex items-center gap-1 font-medium text-warning">
-          <XCircle className="h-3.5 w-3.5" />
-          Revoked
-        </span>
-      </div>
-    </div>
-  </div>
-);
-
-const OtherStatusCard = ({ certificate, displayName }: { certificate: CertificateResult; displayName: string }) => (
-  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
-    <div className="flex flex-col items-center mb-5">
-      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
-        <Clock className="h-8 w-8 text-warning" />
-      </div>
-      <h3 className="font-heading text-2xl font-bold text-warning">
-        {certificateVerdict(certificate.status).title}
-      </h3>
-    </div>
-    <div className="space-y-0 text-sm">
-      {certificate.recipient_name && <Row label="Issued to" value={certificate.recipient_name} />}
-      <Row label="Issued by" value={displayName} />
-      <Row label="Issued on" value={longDate(certificate.issued_at)} />
-      {certificate.status === "ended" && certificate.valid_until && <Row label="Valid until" value={longDate(certificate.valid_until)} />}
-      <Row label="Code number" value={certificate.serial_number} />
-      <p className="pt-3 text-muted-foreground">{certificateVerdict(certificate.status).text}</p>
-    </div>
-  </div>
-);
-
-const NotFoundCard = () => (
-  <div className="rounded-[20px] border border-destructive/25 bg-card p-6 animate-fade-up">
-    <div className="flex flex-col items-center">
-      <div className="h-14 w-14 rounded-full bg-destructive-soft flex items-center justify-center mb-3">
-        <XCircle className="h-8 w-8 text-destructive" />
-      </div>
-      <h2 className="font-heading text-2xl font-bold text-destructive">We cannot verify this certificate</h2>
-      <p className="mt-2 text-sm text-muted-foreground text-center">
-        This code does not match a Qertiva record. Check the code and scan again, or ask the issuer to confirm the certificate directly.
-      </p>
-    </div>
-  </div>
-);
-
-const TooManyCard = () => (
-  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
-    <div className="flex flex-col items-center">
-      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
-        <Clock className="h-8 w-8 text-warning" />
-      </div>
-      <h2 className="text-center font-heading text-2xl font-bold text-warning">Too many codes tried</h2>
-      <p className="mt-2 text-sm text-muted-foreground text-center">
-        Many codes from this connection did not match a record. Wait ten minutes, or scan the QR code on the certificate, which still works.
-      </p>
-    </div>
-  </div>
-);
-
-const NetworkErrorCard = ({ onRetry }: { onRetry: () => void }) => (
-  <div className="rounded-[20px] border border-warning/25 bg-card p-6 animate-fade-up">
-    <div className="flex flex-col items-center">
-      <div className="h-14 w-14 rounded-full bg-warning-soft flex items-center justify-center mb-3">
-        <WifiOff className="h-8 w-8 text-warning" />
-      </div>
-      <h3 className="font-heading text-lg font-bold text-foreground">Connection problem</h3>
-      <p className="mt-2 text-sm text-muted-foreground text-center">
-        Check your connection and try again.
-      </p>
-      <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
-        <RefreshCw className="h-3.5 w-3.5" />
-        Retry
-      </Button>
-    </div>
-  </div>
-);
+  );
+};
 
 export default Verify;

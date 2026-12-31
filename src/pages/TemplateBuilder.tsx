@@ -42,11 +42,14 @@ import {
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import {
   certificateTextAnchorStyle, certificateTextDefaults, createCertificateTextSvg, layoutCertificateText,
-  loadCertificateTextFonts, type CertificateTextLayout,
+  loadCertificateTextFonts, scriptFontsFor, type CertificateTextLayout,
 } from "@/lib/certificate-text";
 import { defaultWorkspaceName, resolveWorkspace } from "@/lib/workspace";
+import { languages } from "@/lib/verify-languages";
 import { emptyIssuerProfile, isBrandColor, issuerColorFields, issuerProfileColumns, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 import { cn, errorMessage } from "@/lib/utils";
+
+const signedOffLanguages = languages.filter(({ signedOff }) => signedOff);
 
 interface FieldItem {
   id: string;
@@ -193,7 +196,8 @@ const TemplateBuilder = () => {
   const [replacement, setReplacement] = useState<CanvasReplacement | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [sampleQr, setSampleQr] = useState<string>();
-  const [textFontsReady, setTextFontsReady] = useState(false);
+  const [loadedFonts, setLoadedFonts] = useState<string | null>(null);
+  const textFontsReady = loadedFonts !== null;
   const [uploading, setUploading] = useState<ImageKind | null>(null);
   const [uploadError, setUploadError] = useState("");
   const [backgroundPixels, setBackgroundPixels] = useState<{ url: string; width: number; height: number } | null>(null);
@@ -313,15 +317,17 @@ const TemplateBuilder = () => {
     void buildQrDataUrl(new URL("/verify", window.location.origin).href).then(setSampleQr, () => {});
   }, [previewing, sampleQr, showQrCode]);
 
+  const example = certificateDesigns.find((design) => design.artwork === backgroundUrl);
+  const canvasText = JSON.stringify([orgName, fields.map(({ label }) => label), example?.sampleName, example?.sampleData]);
   useEffect(() => {
     let active = true;
-    void loadCertificateTextFonts().then(() => {
-      if (active) setTextFontsReady(true);
+    void loadCertificateTextFonts(canvasText).then(() => {
+      if (active) setLoadedFonts(scriptFontsFor(canvasText)); // a newly loaded font measures the text again
     }).catch((error) => {
       if (active) console.error("Could not load certificate editor fonts", error);
     });
     return () => { active = false; };
-  }, []);
+  }, [canvasText]);
 
   // Load existing template for edit mode
   useEffect(() => {
@@ -869,7 +875,6 @@ const TemplateBuilder = () => {
     signature: [signatureSize, setSignatureSize],
     seal: [sealSize, setSealSize],
   } as const;
-  const example = certificateDesigns.find((design) => design.artwork === backgroundUrl);
   const sampleData = { ...SAMPLE_VALUES, ...example?.sampleData };
   const recipientName = example?.sampleName ?? "Avery Patel";
   const { qrCaption, certificateId, issuer } = certificateTextDefaults;
@@ -996,6 +1001,17 @@ const TemplateBuilder = () => {
               </div>
             </div>
           ))}
+          {signedOffLanguages.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="editor-issuer-language" className="text-xs">Language for recipients</Label>
+              <select id="editor-issuer-language" className="h-10 w-full rounded-lg border border-input bg-card px-2 text-sm"
+                value={issuerProfile.language ?? "en"}
+                onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, language: event.target.value }))}>
+                {signedOffLanguages.map(({ code, nativeName }) => <option key={code} value={code}>{nativeName}</option>)}
+              </select>
+              <p className="text-xs text-muted-foreground">Used on the verification page and in emails, for certificates you issue from now on.</p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="editor-issuer-description" className="text-xs">Public issuer description</Label>
             <textarea id="editor-issuer-description" rows={3} maxLength={500}

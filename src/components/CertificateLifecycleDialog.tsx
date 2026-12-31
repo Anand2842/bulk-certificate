@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { ExtendForm } from "@/components/ExtendForm";
+import { NamePreview } from "@/components/NamePreview";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,7 @@ import { sanitizeText } from "@/lib/certificate-layout";
 import { certificateEmailEnabled, notSentReason, sendCertificateEmails } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
 import { WhatsAppCertificate } from "@/components/WhatsAppDelivery";
+import { longDate } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
 
 export type ManagedCertificate = Pick<Tables<"certificates">,
@@ -22,7 +25,7 @@ export type ManagedCertificate = Pick<Tables<"certificates">,
 type LifecycleAction = "correct" | "revoke" | "expire" | "reissue";
 type LifecycleEvent = {
   id: string;
-  action: "revoked" | "expired" | "reissue_requested" | "reissued" | "corrected";
+  action: "revoked" | "expired" | "reissue_requested" | "reissued" | "corrected" | "extended";
   reason: string;
   previous_status: string;
   actor_id: string | null;
@@ -33,6 +36,8 @@ type LifecycleEvent = {
   original_serial: string;
   previous_name: string | null;
   new_name: string | null;
+  previous_end: string | null;
+  new_end: string | null;
 };
 type LifecycleDetails = { status: string; events: LifecycleEvent[] };
 
@@ -49,6 +54,7 @@ const eventLabel: Record<LifecycleEvent["action"], string> = {
   reissue_requested: "Reissue requested",
   reissued: "Replacement issued",
   corrected: "Name corrected",
+  extended: "Validity extended",
 };
 const pendingReissue = (details?: LifecycleDetails) => details?.events.some(({ action, batch_status }) =>
   action === "reissue_requested" && (batch_status === "pending" || batch_status === "processing"));
@@ -67,6 +73,7 @@ async function loadLegacyConfig(certificate: ManagedCertificate): Promise<Json> 
 
 export function EmailCertificate({ certificate, replyTo, onSent }: { certificate: { id: string; recipient_email?: string | null }; replyTo?: string; onSent: () => void }) {
   const [email, setEmail] = useState(certificate.recipient_email ?? "");
+  const [cc, setCc] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean }>();
   return (
@@ -74,7 +81,7 @@ export function EmailCertificate({ certificate, replyTo, onSent }: { certificate
       event.preventDefault();
       setBusy(true);
       try {
-        const reason = notSentReason(await sendCertificateEmails({ certificateId: certificate.id, email, replyTo }));
+        const reason = notSentReason(await sendCertificateEmails({ certificateId: certificate.id, email, replyTo, cc: cc.trim() || undefined }));
         setMessage(reason ? { text: reason, error: true } : { text: `Sending to ${email}.` });
         if (!reason) onSent();
       } catch (failure) {
@@ -88,6 +95,7 @@ export function EmailCertificate({ certificate, replyTo, onSent }: { certificate
         <Input id="certificate-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="min-w-0" />
         <Button type="submit" variant="outline" disabled={busy}>{busy ? "Sending…" : "Send"}</Button>
       </div>
+      <Input type="email" aria-label="Send a copy to (optional)" placeholder="Send a copy to (optional)" value={cc} onChange={(event) => setCc(event.target.value)} />
       {message && <p role={message.error ? "alert" : "status"} className={`text-sm ${message.error ? "text-destructive" : "text-muted-foreground"}`}>{message.text}</p>}
     </form>
   );
@@ -105,6 +113,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [extending, setExtending] = useState(false);
   const request = useRef<{ key: string; id: string }>();
   const previousStatus = useRef<string>();
   const details = useQuery({
@@ -224,14 +233,17 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
         {notice && <p role="status" className="text-sm font-semibold">{notice}</p>}
         {status === "active" && !action && certificateEmailEnabled && <EmailCertificate certificate={certificate} replyTo={user?.email} onSent={onChanged} />}
         {status === "active" && !action && certificateWhatsAppEnabled && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
-        {status && !action && (
+        {status && !action && !extending && (
           <div className="flex flex-wrap gap-2">
             {status === "active" && (["correct", "revoke", "expire"] as const).map((next) => (
               <Button key={next} variant="outline" onClick={() => selectAction(next)}>{actionLabel[next]}</Button>
             ))}
+            {status === "active" && <Button variant="outline" onClick={() => { setNotice(""); setExtending(true); }}>Extend validity</Button>}
             {canReissue && <Button variant="outline" disabled={preparing} onClick={() => selectAction("reissue")}>Reissue</Button>}
           </div>
         )}
+        {extending && <ExtendForm organizationId={certificate.organization_id} certificateIds={[certificate.id]} onCancel={() => setExtending(false)}
+          onDone={(changed) => { setExtending(false); setNotice(changed ? "Validity extended." : "Nothing changed. The new date must be later than the current one."); void details.refetch(); onChanged(); }} />}
         {action && (
           <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border p-3">
             <p className="text-sm text-muted-foreground">{actionDescription[action]}</p>
@@ -243,6 +255,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
                 <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">{action === "correct" ? "For the same person only, up to 3 times. If it went to the wrong person, revoke it and issue a new one." : "Correct the spelling here if needed."}</p>
               </div>
             )}
+            {action === "correct" && <NamePreview certificateId={certificate.id} name={name} />}
             <div className="space-y-1.5">
               <Label htmlFor="certificate-lifecycle-reason">Reason</Label>
               <Textarea id="certificate-lifecycle-reason" value={reason} onChange={(event) => setReason(event.target.value)}
@@ -270,6 +283,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
                     {item.action === "reissue_requested" && item.batch_status && <span className="ml-2 font-normal capitalize">· {item.batch_status}</span>}
                   </p>
                   {item.action === "corrected" && <p className="break-words">{item.previous_name} → {item.new_name}</p>}
+                  {item.action === "extended" && <p>{item.previous_end ? longDate(item.previous_end) : "No end date"} → {item.new_end ? longDate(item.new_end) : "No end date"}</p>}
                   <p className="whitespace-pre-wrap break-words">{item.reason}</p>
                   <p className="break-all text-xs text-muted-foreground">
                     {new Date(item.occurred_at).toLocaleString()} · {item.actor_id === user?.id ? "You" : item.actor_id ?? "Former member"} · Previous status {item.previous_status}

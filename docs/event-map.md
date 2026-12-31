@@ -27,6 +27,13 @@ Dates and months are counted from midnight to midnight, India time. No event row
 | `certificate_corrected`, `_revoked`, `_reissued`, expired | `certificate_lifecycle_events`: `action`, `actor_id`, `reason`, before and after |
 | Recipient reports wrong details | `certificate_reports` |
 | Any support action | `support_actions`: who, what, why, when |
+| `delivery_opened` | `certificate_emails.opened_at`, when the email service reports it |
+| `funnel_impression`, `funnel_click` | `scan_offer_events`, `shown` and `pressed`, with the offer and wording. Our own line has no `offer_id` |
+| `lead_submitted` | `scan_leads`, with the consent text and time. Name and number are removed after 24 months |
+| `lead_status_changed` | `scan_lead_changes` |
+| `qertiva_funnel_signup_attributed` | `auth.users`: `utm_source` `certificate`, and the certificate's internal id in `utm_campaign` |
+| `analytics_viewed`, `analytics_exported`, `comparison_viewed`, `benchmark_viewed`, `export_started`, `export_completed` | `report_events` |
+| `monthly_report_sent` | `issuer_emails` |
 
 ## Not recorded yet
 
@@ -34,7 +41,5 @@ These need a website analytics tool, which has not been chosen, and a consent de
 
 - `cta_click`, `signup_started`, `page_not_found`
 - `free_meter_prompt_shown`
-- `delivery_opened`. The page a recipient opens is recorded instead. Email open tracking is not used
-- `analytics_viewed`, `analytics_exported`, `monthly_report_sent`. The monthly report is read and saved from the dashboard, not emailed
 - Time taken to show a verification result
 - `support_ticket_*`, `incident_*`, `backup_completed`, `restore_drill_completed`. These are kept by hand

@@ -5,6 +5,7 @@ import { Coins, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PermittedQuotes } from "@/components/Feedback";
 import { UsageMeter, useCertificateUsage } from "@/components/UsageMeter";
 import { supabase } from "@/integrations/supabase/client";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
@@ -226,6 +227,7 @@ const Billing = () => {
           </ul>
         </section>
       )}
+      <PermittedQuotes />
       <p className="mt-6 text-sm text-muted-foreground">Issuing 10,000 or more certificates?{" "}
         <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`} className="font-medium text-foreground underline">Contact sales</a>
       </p>

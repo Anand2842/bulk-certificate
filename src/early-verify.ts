@@ -2,6 +2,7 @@
 // scripts/build-site.mjs puts it there. The app takes over the same answer, so each scan is looked up once.
 import type { Database } from "@/integrations/supabase/types";
 import { certificateVerdict, longDate, lookupCode } from "@/lib/verdict";
+import { shownLanguage } from "../supabase/functions/_shared/languages.ts";
 
 type Found = Database["public"]["Functions"]["get_certificate_verification_page"]["Returns"];
 export interface EarlyLookup { token: string; answer: Promise<{ data: Found | null; error: unknown }> }
@@ -46,6 +47,6 @@ if (token && !/^print-/i.test(token)) {
     return response.ok ? { data: body as Found, error: null } : { data: null, error: body };
   }).catch((error: unknown) => ({ data: null, error }));
   window.earlyLookup = { token, answer };
-  // Anything but a found certificate is left to the app, which can also offer another try.
-  void answer.then(({ data }) => { if (data?.[0]) show(data[0]); });
+  // Anything but a found certificate in English is left to the app, which has the other languages and can offer another try.
+  void answer.then(({ data }) => { if (data?.[0] && shownLanguage(data[0].language) === "en") show(data[0]); });
 }
