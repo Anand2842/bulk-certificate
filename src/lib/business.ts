@@ -7,3 +7,7 @@ export const policyLinks: [string, string][] = POLICIES_APPROVED
 
 /** Who a payment goes to, as shown on receipts. The address must match the Razorpay account, so it is a setting. */
 export const PAID_TO = ["Meetpass", import.meta.env.VITE_BUSINESS_ADDRESS].filter(Boolean).join(", ");
+
+/** A change to the Terms, Privacy or Refund Policy that customers must hear about before it takes effect. The signed-in workspace shows it.
+ *  Example: { text: "Our Terms change on 1 March 2027. Refunds now take 5 days.", path: "/terms", showUntil: "2027-03-31" } */
+export const POLICY_NOTICE: { text: string; path: "/terms" | "/privacy" | "/refunds"; showUntil: string } | null = null;

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { Coins, FileBadge, FolderArchive, LayoutGrid, LifeBuoy, LogOut, Menu, PanelsTopLeft, Plus, Printer, ScanLine } from "lucide-react";
 import { Brand } from "@/components/Brand";
+import { PolicyNotice } from "@/components/PolicyNotice";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/contexts/AuthContext";
@@ -78,6 +79,7 @@ export function WorkspaceLayout({ children }: { children: ReactNode }) {
             </SheetContent>
           </Sheet>
         </header>
+        <PolicyNotice />
         <main id="workspace-content" tabIndex={-1} className="outline-none">
           {children}
         </main>
