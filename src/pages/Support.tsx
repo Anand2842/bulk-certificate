@@ -38,6 +38,11 @@ type Scoreboard = Record<"days" | "certificates" | "print_certificates" | "batch
 
 const when = (value: string | null) => value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Never";
 const number = (value: number) => value.toLocaleString("en-IN");
+/** The Refund Policy counts 7 days from the purchase to the customer's request, so this informs support and blocks nothing. */
+const refundWindow = (paidAt: string) => {
+  const end = new Date(new Date(paidAt).getTime() + 7 * 86_400_000);
+  return end > new Date() ? `Refund requests accepted until ${when(end.toISOString())}` : `Refund requests closed on ${when(end.toISOString())}. Refund only if they asked before then`;
+};
 const words = (value: string) => value.replace(/_/g, " ");
 
 const Support = () => {
@@ -226,6 +231,7 @@ function OrderItem({ order }: { order: CreditOrder }) {
       {order.payment_id && <p className="break-all text-muted-foreground">{order.payment_id}</p>}
       {order.problem && <p className="text-destructive">{order.problem}</p>}
       {order.refunds.map((refund) => <p key={refund.id}>Refund {formatRupees(refund.amount_paise)} for {number(refund.quantity)} credits · {refund.status} · {when(refund.created_at)}</p>)}
+      {order.paid_at && !pending && refunded < order.quantity && <p className="text-muted-foreground">{refundWindow(order.paid_at)}.</p>}
       {order.paid_at && (pending || refunded < order.quantity) && (
         <ChangeForm danger label={pending ? "Check refund" : "Refund"} onSubmit={async (reason, _requestId, form) => {
           const result = await callFunction<{ status: string; amount: number }>("certificate-refund", {
