@@ -43,6 +43,19 @@ const Billing = () => {
     setCoupon(code);
     setApplying(true);
     setErrorMessage("");
+    setMessage("");
+    // A free credit code works at once and needs no payment. Anything else is tried as a discount.
+    const free = await supabase.rpc("redeem_free_credit_code", { _code: code });
+    if (free.error || free.data) {
+      setDiscount(null);
+      if (free.data) {
+        setCoupon("");
+        await wallet.refetch();
+        setMessage(`${free.data.toLocaleString("en-IN")} free credits added, with everything in the ${creditPacks.find((pack) => pack.quantity === free.data)?.name} plan. Nothing to pay.`);
+      } else setErrorMessage(free.error?.code === "PT409" ? free.error.message : "Could not check this code. Try again.");
+      setApplying(false);
+      return;
+    }
     const { data, error } = await supabase.rpc("quote_certificate_credits", { _quantity: quantity, _coupon: code }).single();
     if (error || !data?.coupon_code) {
       setDiscount(null);
@@ -155,7 +168,7 @@ const Billing = () => {
             <div>
               <p className="text-sm text-muted-foreground">You can issue</p>
               <p className="text-xl font-extrabold" aria-live="polite">{wallet.isPending ? "Checking…" : !wallet.data ? "Balance unavailable" : `${wallet.data.available.toLocaleString("en-IN")} certificates`}</p>
-              {wallet.data && <p className="text-sm text-muted-foreground">{wallet.data.free_left.toLocaleString("en-IN")} free, {wallet.data.paid_left.toLocaleString("en-IN")} bought credits. Free ones are used first.</p>}
+              {wallet.data && <p className="text-sm text-muted-foreground">{wallet.data.free_left.toLocaleString("en-IN")} free, {wallet.data.paid_left.toLocaleString("en-IN")} extra credits. Free ones are used first.</p>}
             </div>
           </div>
           <Button variant="ghost" size="sm" disabled={wallet.isFetching} onClick={() => { void wallet.refetch(); }}>Refresh balance</Button>

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { FeedbackPanel } from "@/components/Feedback";
-import { SwitchesPanel, OfferQueue, TestMessages } from "@/components/SupportPanels";
+import { FreeCodesPanel, SwitchesPanel, OfferQueue, TestMessages } from "@/components/SupportPanels";
 import { ChangeForm, List, Loading, Panel, Problem, selectStyle } from "@/components/support-ui";
 import { EmailCertificate } from "@/components/CertificateLifecycleDialog";
 import { Button } from "@/components/ui/button";
@@ -108,7 +108,7 @@ const Support = () => {
               </ul>
             )}
           </Panel>
-        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><OfferQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /><SwitchesPanel /><FeedbackPanel /><TestMessages /></>}
+        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><OfferQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /><FreeCodesPanel /><SwitchesPanel /><FeedbackPanel /><TestMessages /></>}
     </div>
   );
 };

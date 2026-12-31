@@ -1123,6 +1123,15 @@ export type Database = {
         Args: { _organization_id: string; _kind: string; _change: number; _reason: string; _request_id: string }
         Returns: undefined
       }
+      redeem_free_credit_code: { Args: { _code: string }; Returns: number | null }
+      support_free_credit_codes: {
+        Args: never
+        Returns: { code: string; quantity: number; used: number; max_uses: number; ends_at: string; enabled: boolean }[]
+      }
+      support_save_free_credit_code: {
+        Args: { _code: string; _quantity: number; _max_uses: number; _ends_at: string; _enabled: boolean; _reason: string }
+        Returns: undefined
+      }
       support_set_feature: {
         Args: {
           _name: string

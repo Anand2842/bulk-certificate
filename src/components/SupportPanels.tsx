@@ -2,9 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { OfferCard } from "@/components/ScanOffer";
 import { ChangeForm, List, Loading, Panel, Problem, selectStyle } from "@/components/support-ui";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import type { Feature } from "@/lib/features";
+import { creditPacks } from "@/lib/pricing";
 import { offerReasons, type PublicOffer } from "@/lib/scan-offer";
+import { longDate } from "@/lib/usage";
 
 type QueuedOffer = PublicOffer & { id: string; organization_id: string; org_name: string; status: string; headline_b: string | null; line_b: string | null; removed_reason: string | null; appeal: string | null; removed_before: number;
   reports: { reason: keyof typeof offerReasons; detail: string | null }[] };
@@ -82,6 +85,43 @@ export function SwitchesPanel() {
           </ChangeForm>
         </>
       )}
+    </Panel>
+  );
+}
+
+/** Codes that give a pack of credits without a payment. */
+export function FreeCodesPanel() {
+  const codes = useQuery({
+    queryKey: ["support-free-codes"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("support_free_credit_codes");
+      if (error) throw error;
+      return data;
+    },
+  });
+  return (
+    <Panel title="Free credit codes">
+      <p className="text-sm text-muted-foreground">A customer types the code under Certificate credits. They get the credits and that pack’s plan, once for each account. To change a code or switch it off, save it again with the same size.</p>
+      {codes.isPending ? <Loading /> : codes.isError ? <Problem error={codes.error} /> : (
+        <List empty="No codes yet.">{codes.data.map((row) => (
+          <li key={row.code} className="flex flex-wrap justify-between gap-2 py-2"><span><strong className="break-all">{row.code}</strong> · {row.quantity.toLocaleString("en-IN")} credits</span>
+            <span>{row.used} of {row.max_uses} used · {new Date(row.ends_at) <= new Date() ? "ended" : row.enabled ? `until ${longDate(row.ends_at)}` : "off"}</span></li>
+        ))}</List>
+      )}
+      <ChangeForm label="Save code" onSubmit={async (reason, _requestId, form) => {
+        const { error } = await supabase.rpc("support_save_free_credit_code", {
+          _code: String(form.get("code")), _quantity: Number(form.get("quantity")), _max_uses: Number(form.get("uses")),
+          _ends_at: `${form.get("ends")}T23:59:59+05:30`, _enabled: form.get("on") === "on", _reason: reason,
+        });
+        if (error) throw error;
+        return "Saved.";
+      }}>
+        <Input name="code" required minLength={3} maxLength={32} pattern="[A-Za-z0-9_\-]+" aria-label="Code" placeholder="Code" autoComplete="off" className="w-36 uppercase" />
+        <select name="quantity" aria-label="Credits" className={selectStyle}>{creditPacks.map((pack) => <option key={pack.quantity} value={pack.quantity}>{pack.name}, {pack.quantity.toLocaleString("en-IN")} credits</option>)}</select>
+        <Input name="uses" type="number" required min={1} max={1000} aria-label="How many accounts can use it" placeholder="Uses" className="w-24" />
+        <Input name="ends" type="date" required aria-label="Last day" className="w-40" />
+        <select name="on" aria-label="On or off" className={selectStyle}><option value="on">On</option><option value="off">Off</option></select>
+      </ChangeForm>
     </Panel>
   );
 }
