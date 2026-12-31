@@ -1,10 +1,10 @@
-import JSZip from "jszip";
 import Papa from "papaparse";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { certificateFileName, getCertificatePdf, saveCertificateFile } from "./certificate-download";
 import type { CertificateRenderer, GenerationConfig } from "./certificate-generator";
 import { certificateShareLink, verifyOrigin } from "./verify-link";
+import { createZip, MAX_ZIP_BYTES } from "./zip-file";
 
 export type CertificateRecord = Pick<Tables<"certificates">,
   "batch_id" | "template_id" | "serial_number" | "recipient_name" | "recipient_data" | "verification_token" | "pdf_url">;
@@ -12,8 +12,8 @@ export const certificateRecordColumns =
   "batch_id, template_id, serial_number, recipient_name, recipient_data, verification_token, pdf_url" as const;
 
 export const CERTIFICATES_PER_ZIP = 500;
-// Large uploaded artwork is copied into every PDF. Save early instead of filling the device's memory.
-const MAX_ZIP_BYTES = 200 * 1024 * 1024;
+// One PDF for a printer is built in memory, so a large one continues in a second PDF inside the same ZIP.
+const MAX_PRINT_BYTES = 200 * 1024 * 1024;
 
 type LoadDesign = (batchId: string, templateId: string) => Promise<GenerationConfig>;
 
@@ -107,7 +107,7 @@ async function printPack(format: ZipOptions["format"]) {
       for (const page of await pack.copyPages(source, source.getPageIndices())) pack.addPage(page);
       return first;
     },
-    finish: () => pack.save(),
+    finish: async () => new Blob([await pack.save()], { type: "application/pdf" }),
   };
 }
 
@@ -115,9 +115,12 @@ async function printPack(format: ZipOptions["format"]) {
 export async function saveCertificatesZip(certificates: CertificateRecord[], name: string, onProgress: Progress, first = 1,
   { format = "pdf", folder, draw = certificatePdfSource() }: ZipOptions = {}) {
   const failed: CertificateRecord[] = [];
-  let zip = new JSZip();
+  let zip = createZip();
   let list: Record<string, string>[] = [];
   let print = await printPack(format);
+  let printFile = 1;
+  let printBytes = 0;
+  const printName = () => printFile > 1 ? `print-${printFile}.pdf` : "print.pdf";
   let bytes = 0;
   let start = 0;
   for (const [index, certificate] of certificates.entries()) {
@@ -127,13 +130,14 @@ export async function saveCertificatesZip(certificates: CertificateRecord[], nam
       let file = (place ? `${place}/` : "") + certificateFileName(certificate.recipient_name, certificate.serial_number);
       let saved = pdf;
       if (print) {
-        file = `print.pdf, page ${await print.add(pdf)}`;
+        file = `${printName()}, page ${await print.add(pdf)}`;
+        printBytes += pdf.size;
       } else {
         if (format === "png") {
           saved = await pdfToPng(pdf);
           file = file.replace(/\.pdf$/, ".png");
         }
-        zip.file(file, saved);
+        await zip.add(file, saved);
       }
       list.push({ Name: certificate.recipient_name, "Certificate number": certificate.serial_number,
         "Verification link": certificateShareLink(verifyOrigin(), certificate.verification_token), File: file });
@@ -143,14 +147,19 @@ export async function saveCertificatesZip(certificates: CertificateRecord[], nam
       if (failed.length === certificates.length) throw error;
     }
     onProgress(index + 1, certificates.length);
-    if (bytes && (bytes >= MAX_ZIP_BYTES || index === certificates.length - 1)) {
-      if (print) zip.file("print.pdf", await print.finish());
-      zip.file("list.csv", "\ufeff" + Papa.unparse(list, { escapeFormulae: true }));
-      saveCertificateFile(await zip.generateAsync({ type: "blob" }),
-        `${name.replace(/\s+/g, "_")}_${first + start}-${first + index}.zip`);
-      zip = new JSZip();
-      list = [];
+    const last = index === certificates.length - 1;
+    if (print && printBytes && (last || printBytes >= MAX_PRINT_BYTES)) {
+      await zip.add(printName(), await print.finish());
       print = await printPack(format);
+      printFile++;
+      printBytes = 0;
+    }
+    if (bytes && (last || (bytes >= MAX_ZIP_BYTES && !printBytes))) {
+      await zip.add("list.csv", new Blob(["\ufeff" + Papa.unparse(list, { escapeFormulae: true })], { type: "text/csv" }));
+      saveCertificateFile(zip.finish(), `${name.replace(/\s+/g, "_")}_${first + start}-${first + index}.zip`);
+      zip = createZip();
+      list = [];
+      printFile = 1;
       bytes = 0;
       start = index + 1;
     } else if (index % 5 === 4) {

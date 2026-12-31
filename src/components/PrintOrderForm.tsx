@@ -53,7 +53,7 @@ export function PrintOrderForm({ order, organizationId, vendorName, onSaved, onC
       const checked: PrintDetails = { ...details, event_name: details.event_name.trim(), organizer: details.organizer.trim(), title: details.title.trim() };
       if (file) {
         checked.artwork_path = printAssetPath({ id, organization_id: organizationId }, "artwork", check.extension);
-        await uploadPrintFile(checked.artwork_path, new Blob([file], { type: check.extension === "pdf" ? "application/pdf" : "image/png" }));
+        await uploadPrintFile(checked.artwork_path, new Blob([file], { type: { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg" }[check.extension] }));
       }
       await savePrintOrder(id, organizationId, order?.revision ?? 0, checked);
       onSaved(id);
@@ -90,11 +90,11 @@ export function PrintOrderForm({ order, organizationId, vendorName, onSaved, onC
         </div>
         <div className="border-t pt-5">
           <h2 className="text-xl font-bold">Artwork and print settings</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Upload one landscape PDF or PNG with space for the name and lower-right QR. Use 3 mm bleed for edge-to-edge artwork.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Upload one landscape PDF, PNG or JPEG with space for the name and lower-right QR. Use 3 mm bleed for edge-to-edge artwork.</p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <Label className="block space-y-2">
               <span>{order ? "Replace artwork (optional)" : "Artwork"}</span>
-              <Input type="file" accept=".pdf,.png,application/pdf,image/png" required={!order}
+              <Input type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required={!order}
                 onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null);
                   setConfirmed(false);

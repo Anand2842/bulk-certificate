@@ -17,6 +17,16 @@ const record: CertificateRecord = {
   recipient_data: { course: "Design" }, verification_token: "token", pdf_url: null,
 };
 
+// jsdom's Blob has no arrayBuffer of its own.
+Blob.prototype.arrayBuffer ??= function (this: Blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(this);
+  });
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.design.mockResolvedValue({ data: { render_config: { width: 842 } }, error: null });
@@ -62,6 +72,23 @@ describe("certificate PDFs", () => {
     const list = await zip.file("list.csv")!.async("string");
     expect(list.trim().split("\r\n")).toHaveLength(3);
     expect(list).toMatch(/One,One,https?:\/\/[^,]+\/verify\/token,[^,]+\.pdf/);
+  });
+
+  it("keeps certificates with large artwork in one ZIP, and splits only the PDF for a printer", async () => {
+    const rows = ["A", "B", "C"].map((serial_number) => ({ ...record, serial_number }));
+    const { PDFDocument } = await import("pdf-lib");
+    const page = await PDFDocument.create();
+    page.addPage([842, 595]);
+    const draw = async () => Object.defineProperty(new Blob([await page.save()]), "size", { value: 150 * 1024 * 1024 });
+    await saveCertificatesZip(rows, "Batch", vi.fn(), 1, { draw });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls[0][1]).toBe("Batch_1-3.zip");
+
+    await saveCertificatesZip(rows, "Batch", vi.fn(), 1, { format: "print", draw });
+    expect(mocks.save).toHaveBeenCalledTimes(2);
+    const pack = await JSZip.loadAsync(mocks.save.mock.calls[1][0]);
+    expect(Object.keys(pack.files)).toEqual(["print.pdf", "print-2.pdf", "list.csv"]);
+    expect(await pack.file("list.csv")!.async("string")).toContain('"print-2.pdf, page 1"');
   });
 
   it("saves nothing and explains why when every certificate fails", async () => {

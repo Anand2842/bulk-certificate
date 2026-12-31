@@ -15,6 +15,14 @@ const options: PrintDetails = {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Print Desk PDF", () => {
+  it("takes JPEG artwork and measures its sharpness", async () => {
+    vi.stubGlobal("Blob", NodeBlob);
+    // The start of a 3508 x 2480 JPEG: the size is all this check reads.
+    const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0x09, 0xb0, 0x0d, 0xb4, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1);
+    expect(await preflightPrintArtwork(new Blob([jpeg]), "a4")).toEqual({ extension: "jpg", dpi: 299, bleed: false });
+    await expect(preflightPrintArtwork(new Blob(["GIF89a"]), "a4")).rejects.toThrow("PDF, PNG or JPEG");
+  });
+
   it("embeds the print font and preserves page boxes when extracting a reprint", async () => {
     vi.stubGlobal("Blob", NodeBlob);
     const fontBytes = readFileSync("public/fonts/noto-sans-print.ttf");

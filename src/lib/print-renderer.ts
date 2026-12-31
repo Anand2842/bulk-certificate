@@ -1,11 +1,11 @@
 import { PDFDocument, degrees, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
 import Papa from "papaparse";
-import JSZip from "jszip";
 import { certificateFileName } from "./certificate-file-name";
 import { PRINT_SERVER_BATCH_LIMIT } from "./print-limits";
 import type { Paper, PrintDetails, PrintRecipient } from "./print-types";
 import { indicFamilies } from "./certificate-text";
+import { createZip, MAX_ZIP_BYTES } from "./zip-file";
 
 const point = (mm: number) => mm * 72 / 25.4;
 const PAPER: Record<Paper, readonly [number, number]> = { a4: [297, 210], letter: [279.4, 215.9] };
@@ -32,8 +32,13 @@ async function inspectArtwork(file: Blob) {
     const image = await pdf.embedPng(bytes);
     return { format: "png" as const, bytes, width: image.width, height: image.height, trim: null };
   }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    const pdf = await PDFDocument.create();
+    const image = await pdf.embedJpg(bytes);
+    return { format: "jpg" as const, bytes, width: image.width, height: image.height, trim: null };
+  }
   if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") {
-    throw new Error("Choose a single-page PDF or PNG.");
+    throw new Error("Choose a single-page PDF, PNG or JPEG.");
   }
   const pdf = await PDFDocument.load(bytes);
   if (pdf.getPageCount() !== 1 || pdf.getPage(0).getRotation().angle % 360 !== 0) {
@@ -81,7 +86,7 @@ function artworkPlacement(art: Awaited<ReturnType<typeof inspectArtwork>>, paper
   if (Math.abs(imageRatio / (targetWidth / targetHeight) - 1) > 0.01) {
     throw new Error("Artwork aspect ratio must match the selected landscape paper, with up to 3 mm bleed.");
   }
-  const dpi = art.format === "png" ? Math.floor(Math.min(art.width / targetWidth, art.height / targetHeight) * 72) : null;
+  const dpi = art.format !== "pdf" ? Math.floor(Math.min(art.width / targetWidth, art.height / targetHeight) * 72) : null;
   const box = art.format === "pdf"
     ? { left: art.crop.x, bottom: art.crop.y, right: art.crop.x + art.crop.width, top: art.crop.y + art.crop.height }
     : undefined;
@@ -225,8 +230,8 @@ export async function renderPrintPdf(
   const g = printGeometry(options.paper);
   const placement = artworkPlacement(art, options.paper);
   const { x, y, width, height } = placement;
-  const artwork = art.format === "png"
-    ? await pdf.embedPng(art.bytes)
+  const artwork = art.format === "png" ? await pdf.embedPng(art.bytes)
+    : art.format === "jpg" ? await pdf.embedJpg(art.bytes)
     : await pdf.embedPage(art.page, placement.box);
   const safe = point(options.safe_mm);
   const qrSize = point(QR_MM);
@@ -244,7 +249,7 @@ export async function renderPrintPdf(
     const page = pdf.addPage([g.pageWidth, g.pageHeight]);
     page.setTrimBox(g.left, g.bottom, g.width, g.height);
     page.setBleedBox(g.left - g.bleed, g.bottom - g.bleed, g.width + 2 * g.bleed, g.height + 2 * g.bleed);
-    if (art.format === "png") page.drawImage(artwork as Awaited<ReturnType<PDFDocument["embedPng"]>>, { x, y, width, height });
+    if (art.format !== "pdf") page.drawImage(artwork as Awaited<ReturnType<PDFDocument["embedPng"]>>, { x, y, width, height });
     else page.drawPage(artwork as Awaited<ReturnType<PDFDocument["embedPage"]>>, { x, y, width, height });
     cropMarks(page, g);
     await drawText(pdf, page, embedded, row.recipient_name, printLabelX,
@@ -297,20 +302,20 @@ export function printManifest(rows: PrintRecipient[]) {
 export async function createPrintZip(file: Blob, rows: PrintRecipient[], onProgress: (done: number) => void) {
   const pdf = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()));
   if (pdf.getPageCount() !== rows.length) throw new Error("Press file and manifest do not match.");
-  const zip = new JSZip();
-  zip.file("print.pdf", await file.arrayBuffer());
-  zip.file("manifest.csv", printManifest(rows));
-  let individualBytes = 0;
+  const zip = createZip();
+  await zip.add("print.pdf", file);
+  await zip.add("manifest.csv", new Blob([printManifest(rows)], { type: "text/csv" }));
+  let zipBytes = file.size;
   for (const [index, row] of rows.entries()) {
     const bytes = await copyPrintPage(pdf, index);
-    individualBytes += bytes.length;
-    if (individualBytes > 500 * 1024 * 1024) throw new Error("Individual PDFs exceed 500 MB. Download the press PDF and manifest.");
-    zip.file("certificates/" + certificateFileName(row.recipient_name, row.serial_number), bytes);
+    zipBytes += bytes.length;
+    if (zipBytes > MAX_ZIP_BYTES) throw new Error("Individual PDFs exceed 3.8 GB. Download the press PDF and manifest.");
+    await zip.add("certificates/" + certificateFileName(row.recipient_name, row.serial_number), pdfBlob(bytes));
     if (index % 5 === 0 || index === rows.length - 1) {
       onProgress(index + 1);
       await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     }
   }
-  return zip.generateAsync({ type: "blob", streamFiles: true });
+  return zip.finish();
 }
 

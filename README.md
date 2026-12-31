@@ -83,7 +83,7 @@ Use a separate Supabase project. Never point staging at `bynzdodoqpandvfjfyrr`. 
 
 Apply database migrations before deploying the Print Desk frontend. The Print Desk migration adds private proof and press storage and puts legacy certificate PDFs behind workspace access.
 
-Open **Print Desk** in the workspace. Create an event order with landscape PDF or PNG artwork, map attendee IDs and names, and share the organizer proof link. The link expires after three days. Release the approved proof to get the press PDF, individual PDFs, and manifest. Reprints use the released page and preserve its verification code. New certificates use workspace credits. Record the offline quote or invoice reference on the order.
+Open **Print Desk** in the workspace. Create an event order with landscape PDF, PNG or JPEG artwork, map attendee IDs and names, and share the organizer proof link. The link expires after three days. Release the approved proof to get the press PDF, individual PDFs, and manifest. Reprints use the released page and preserve its verification code. New certificates use workspace credits. Record the offline quote or invoice reference on the order.
 
 Print Desk keeps the artwork, names, and codes. Apply `20261227120000_clear_unneeded_print_files.sql` to clear the rest when a workspace admin opens the job board: replaced artwork and samples, samples whose link has ended, and press PDFs 30 days after the order is closed. Files under a day old and PDF/X-4 exports are never cleared. A cleared sample, press PDF, or reprint is drawn again on the device for no credits. Closed orders over 1,000 pages come back in parts of 1,000.
 
