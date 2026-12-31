@@ -13,8 +13,8 @@ BEGIN
   END LOOP;
   PERFORM t.fails(format('UPDATE public.certificates SET status = ''draft'' WHERE id = %L', cert.id), 'P0001');
   PERFORM t.fails(format('DELETE FROM public.certificate_batches WHERE id = %L', batch), 'PT409');
-  PERFORM t.fails(format('DELETE FROM public.organizations WHERE id = %L', org), 'PT409');
-  PERFORM t.fails(format('DELETE FROM auth.users WHERE id = %L', a), '23503');
+  PERFORM t.fails(format('DELETE FROM public.organizations WHERE id = %L', org), 'PT409 or 23503');
+  PERFORM t.fails(format('DELETE FROM auth.users WHERE id = %L', a), 'PT409 or 23503'); -- whichever link is checked first
   PERFORM t.is((SELECT count(*)::int FROM public.certificates WHERE batch_id = batch), 3, 'all kept');
 
   INSERT INTO public.print_orders (id, organization_id, created_by, event_name, organizer, vendor_name, title, event_date, due_date, paper, stock, quote, artwork_path, safe_mm, name_y, name_size, name_color, roster)
@@ -31,7 +31,7 @@ BEGIN
 
   -- Closing the account takes the personal details and leaves the proof.
   UPDATE auth.users SET phone = '919999999999', raw_user_meta_data = '{"full_name": "Owner Person"}', encrypted_password = 'x' WHERE id = a;
-  INSERT INTO auth.sessions (user_id) VALUES (a);
+  INSERT INTO auth.sessions (id, user_id) VALUES (gen_random_uuid(), a);
   PERFORM public.queue_certificate_emails(_batch_id => batch);
   other := t.org(a, 'Second Academy');
   PERFORM t.fails(format('SELECT public.support_close_account(%L, ''Asked by owner'', %L)', org, press), '42501');
