@@ -256,7 +256,7 @@ const Dashboard = () => {
         .eq("id", deleteBatchId);
       if (batchErr) throw batchErr;
 
-      toast({ title: "Batch deleted", description: `"${deleteBatchName}" and its certificates have been removed.` });
+      toast({ title: "Batch deleted", description: `"${deleteBatchName}" has been removed.` });
       setBatchPage(0);
       setCertPage(0);
       await Promise.all([batchResults.refetch(), certResults.refetch()]);
@@ -497,7 +497,7 @@ const Dashboard = () => {
                   <span className="mr-2 rounded-full bg-muted px-2.5 py-1 text-xs font-medium capitalize">{batch.status}</span>
                   <Button variant="outline" size="sm" aria-label={`Activity for ${batch.name}`} onClick={() => setOpenBatch(batch)}><Activity /> Activity</Button>
                   <BatchZipButton batchId={batch.id} name={batch.name} total={batch.generated_count} label="ZIP" variant="outline" size="sm" />
-                  <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>
+                  {batch.generated_count === 0 && <Button variant="ghost" size="icon" aria-label={`Delete ${batch.name}`} onClick={() => { setDeleteBatchId(batch.id); setDeleteBatchName(batch.name); }}><Trash2 /></Button>}
                 </div>
               </div>
             ))}
@@ -511,7 +511,7 @@ const Dashboard = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete batch "{deleteBatchName}"?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete this batch and all its certificates. This action cannot be undone.
+              This batch issued no certificates. Deleting it cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
