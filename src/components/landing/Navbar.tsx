@@ -12,6 +12,7 @@ const sectionLinks = [
   { id: "bulk", label: "Bulk QR" },
   { id: "verification", label: "Verification" },
   { id: "print-desk", label: "Print Desk" },
+  { id: "features", label: "Features" },
   { id: "pricing", label: "Pricing" },
   { id: "faq", label: "FAQ" },
 ];
@@ -32,18 +33,18 @@ export default function Navbar() {
       scrolled ? "bg-background/95 backdrop-blur" : "border-transparent bg-brand-ink text-brand-paper")}>
       <div className="page-width flex min-h-[4.5rem] items-center justify-between gap-2 [&>a]:shrink-0">
         <Brand />
-        <nav aria-label="Main navigation" className="hidden items-center gap-6 text-[0.95rem] font-bold lg:flex">
+        <nav aria-label="Main navigation" className="hidden items-center gap-6 text-[0.95rem] font-bold xl:flex">
           {sectionLinks.map(({ id, label }) => (
             <a key={id} href={`#${id}`} className="inline-flex items-center rounded-sm underline-offset-8 hover:underline">{label}</a>
           ))}
         </nav>
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <Button variant="ghost" asChild className="hidden lg:inline-flex"><Link to="/verify">Verify a certificate</Link></Button>
-          <Button variant="ghost" asChild className="hidden lg:inline-flex"><Link to="/login">Sign in</Link></Button>
+          <Button variant="ghost" asChild className="hidden xl:inline-flex"><Link to="/verify">Verify a certificate</Link></Button>
+          <Button variant="ghost" asChild className="hidden xl:inline-flex"><Link to="/login">Sign in</Link></Button>
           <Button asChild><Link to="/login?mode=signup">Start free</Link></Button>
           <Sheet>
             <SheetTrigger asChild>
-              <Button size="icon" variant="ghost" className="lg:hidden [&_svg]:size-5" aria-label="Open navigation menu">
+              <Button size="icon" variant="ghost" className="xl:hidden [&_svg]:size-5" aria-label="Open navigation menu">
                 <Menu aria-hidden="true" />
               </Button>
             </SheetTrigger>

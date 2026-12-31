@@ -54,8 +54,16 @@ const faqs = [
     answer: "The original QR code still opens the record. The verification page marks the certificate as revoked, so someone checking an earlier PDF can see its current status.",
   },
   {
+    question: "What if a name is spelled wrong?",
+    answer: "Correct it from your workspace. The QR code stays the same and shows the new name, and no credit is used. To change anything else, reissue the certificate.",
+  },
+  {
     question: "Can recipients add a certificate to LinkedIn?",
     answer: "Yes. The verification page has buttons to share the certificate on LinkedIn, and the details to copy into the certifications section of a profile.",
+  },
+  {
+    question: "What is coming soon?",
+    answer: "Sending by email and WhatsApp, a private page where recipients can ask for a correction, automatic emails, end date reminders, offers on the verification page, API and Zoho CRM connections, alerts and comparisons, the verification page in Indian languages, and designs in Tamil, Telugu, Kannada and Malayalam. These are not available yet.",
   },
   {
     question: "How do I pronounce Qertiva?",

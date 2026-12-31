@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
+import Features from "@/components/landing/Features";
 import UseCases from "@/components/landing/UseCases";
 import { DesignLibrary } from "@/components/DesignGallery";
 import { designLanguages } from "@/lib/certificate-designs";
@@ -83,6 +84,7 @@ export default function Index() {
         <Verification />
         <Traceability />
         <PrintDeskSection />
+        <Features />
         <UseCases />
         <Pricing />
         <FAQ />

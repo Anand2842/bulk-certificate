@@ -60,13 +60,13 @@ export default function Hero() {
             ))}
           </ol>
         </div>
-        <div className="mx-auto w-full max-w-[36rem]">
+        <div className="mx-auto w-full min-w-0 max-w-[36rem]">
           <div className="relative">
             <DesignArtwork design={featuredDesign} qrDataUrl={sampleQr} instant className="-rotate-2 rounded-lg shadow-[0_50px_110px_#0009]" />
             <Seal />
           </div>
           <div className="mt-7 flex flex-wrap items-center justify-end gap-x-4 text-sm">
-            <span className="text-brand-stone">Sample · scan it</span>
+            <span className="text-brand-stone">Sample certificate</span>
             <Link to={designSignupPath(featuredDesign.id)} className="inline-flex items-center gap-1 rounded-sm font-bold hover:underline">
               Use this template <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>
