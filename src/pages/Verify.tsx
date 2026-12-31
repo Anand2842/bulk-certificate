@@ -41,7 +41,13 @@ type DigitalVerification = Database["public"]["Functions"]["get_certificate_veri
 
 const toKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 const lifecycleRefreshMs = 30_000;
-const failure = (error: unknown) => (error as { code?: string } | null)?.code === "PT429" ? "too-many" as const : "network-error" as const;
+const TOO_MANY = new Error("Too many typed codes");
+const failure = (error: unknown) => error === TOO_MANY ? "too-many" as const : "network-error" as const;
+/** After too many wrong typed codes the reply is a 429 with nothing in it, which must not be shown as "no record". */
+const check = (error: unknown, httpStatus: number) => {
+  if (httpStatus === 429) throw TOO_MANY;
+  if (error) throw error;
+};
 
 const Verify = () => {
   const { id: tokenFromUrl } = useParams<{ id: string }>();
@@ -83,8 +89,8 @@ const Verify = () => {
     if (/^print-/i.test(token)) {
       const printToken = /^print-[a-f0-9]{8}-/i.test(token) ? token.toLowerCase() : token.toUpperCase();
       try {
-        const { data, error } = await supabase.rpc("verify_print_certificate", { _token: printToken });
-        if (error) throw error;
+        const { data, error, status: httpStatus } = await supabase.rpc("verify_print_certificate", { _token: printToken });
+        check(error, httpStatus);
         if (request !== lookup.current) return;
         const result = data as unknown as (CertificateResult & { branding: OrgBranding; show_qertiva: boolean }) | null;
         setCertificate(result);
@@ -102,9 +108,9 @@ const Verify = () => {
     try {
       // The page may already be looking this code up. See src/early-verify.ts.
       const early = window.earlyLookup?.token === token ? window.earlyLookup.answer : undefined;
-      const { data, error } = await (early ?? supabase.rpc("get_certificate_verification_page", { _token: token }));
+      const { data, error, status: httpStatus } = await (early ?? supabase.rpc("get_certificate_verification_page", { _token: token }));
       window.earlyLookup = undefined;
-      if (error) throw error;
+      check(error, httpStatus);
       if (request !== lookup.current) return;
       const result = data?.[0];
       showDigitalResult(result, token);
@@ -129,9 +135,9 @@ const Verify = () => {
       inFlight = controller;
       const timeout = window.setTimeout(() => controller.abort(), 8_000);
       try {
-        const { data, error } = await supabase.rpc("get_certificate_verification_page", { _token: liveToken })
+        const { data, error, status: httpStatus } = await supabase.rpc("get_certificate_verification_page", { _token: liveToken })
           .abortSignal(controller.signal);
-        if (error) throw error;
+        check(error, httpStatus);
         if (active && request === lookup.current) showDigitalResult(data?.[0], liveToken);
       } catch (error) {
         if (!active || request !== lookup.current) return;
@@ -322,7 +328,7 @@ const Verify = () => {
           <p className="text-center text-xs text-muted-foreground">{fillText(text.problem, { issuer: displayName })}</p>
         )}
         {status === "found" && !issuerOnly && (
-          <p className="text-center text-xs text-muted-foreground">{text.verifiedBy} <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
+          <VerifiedBy text={text} />
         )}
       </div>
     </PublicLayout>
@@ -341,7 +347,13 @@ const Row = ({ label, value }: { label: string; value: string }) => (
 const card = "rounded-[20px] border bg-card p-6 animate-fade-up";
 const badge = "mb-3 flex h-14 w-14 items-center justify-center rounded-full";
 
-const ResultCard = ({ certificate, displayName, language, visibleFields = [] }: {
+/** Free and Starter only. */
+export const VerifiedBy = ({ text }: { text: VerifyText }) => (
+  <p className="text-center text-xs text-muted-foreground">{text.verifiedBy} <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>
+);
+
+/** Also drawn in the branding preview, so that shows what a visitor sees. */
+export const ResultCard = ({ certificate, displayName, language, visibleFields = [] }: {
   certificate: CertificateResult;
   displayName: string;
   language: LanguageCode;

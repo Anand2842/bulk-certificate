@@ -1,8 +1,10 @@
 import { ArrowRight, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
+import { BrandingByPlan } from "@/components/BrandingByPlan";
 import { Button } from "@/components/ui/button";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
 import {
+  BRANDING_NOTE,
   creditPacks,
   ENTERPRISE_EMAIL,
   formatRupees,
@@ -55,15 +57,14 @@ export function Pricing() {
           })}
           <li className={row}>
             <h3 className={amount}>Enterprise</h3>
-            <p className="text-muted-foreground">10,000 or more certificates at a custom ₹4–₹5 each, with everything in Growth. Tell us your batch size.</p>
+            <p className="text-muted-foreground">For programmes of 10,000 or more certificates. Everything in Institute, with the scope and support agreed with you. Custom price, ₹4–₹5 each.</p>
             <Button variant="outline" asChild className="justify-self-start sm:justify-self-end">
               <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`}><Mail aria-hidden="true" /> Contact sales</a>
             </Button>
           </li>
         </ul>
-        <p className="mt-6 max-w-[44rem] text-muted-foreground">
-          <strong className="text-foreground">Branding.</strong> On Free and Starter, Qertiva’s name appears in small print under the QR code and on the verification page. From Growth upwards, only yours does.
-        </p>
+        <p className="mb-4 mt-6 max-w-[44rem] text-muted-foreground"><strong className="text-foreground">Branding.</strong> {BRANDING_NOTE}</p>
+        <BrandingByPlan />
         <p className="mt-6 max-w-[44rem] text-muted-foreground"><strong className="text-foreground">GST.</strong> {GST_NOTE}</p>
         <p className="mt-6 max-w-[44rem] text-muted-foreground">
           <strong className="text-foreground">Lifetime QR verification, no renewal fees.</strong> Every certificate, free or paid, stays verifiable for as long as Qertiva operates.

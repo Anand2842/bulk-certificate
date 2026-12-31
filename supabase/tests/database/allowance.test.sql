@@ -90,6 +90,89 @@ BEGIN
   PERFORM t.is(public.get_certificate_usage(org1)->>'state', 'open', 'the first account is not affected');
 END $$;
 
+-- The edge of the free allowance: 99, 100 and 101.
+DO $$
+DECLARE a uuid; org uuid; one uuid; print_job uuid := gen_random_uuid();
+BEGIN
+  a := t.person('head@edge.in'); org := t.org(a, 'Edge Institute'); PERFORM t.login(a);
+  PERFORM t.fails(format('SELECT t.issue(%L, 101)', org), 'PT402');
+  PERFORM t.is((SELECT count(*)::int FROM public.certificates WHERE organization_id = org), 0, '101 at once: none are issued');
+  PERFORM t.issue(org, 99);
+  PERFORM t.is((public.get_certificate_usage(org)->>'free_left')::int, 1, 'after 99');
+  one := t.issue(org, 1);
+  PERFORM t.is((public.get_certificate_usage(org)->>'free_left')::int, 0, 'after 100');
+  PERFORM t.is((SELECT r.status FROM public.certificates AS c, public.get_certificate_verification_page(c.verification_token::text) AS r WHERE c.batch_id = one), 'active', 'the 100th has a working QR code');
+  PERFORM t.fails(format('SELECT t.issue(%L, 1)', org), 'PT402');
+  PERFORM t.fails(format('SELECT public.charge_certificates(%L, 1, ''print'', %L)', org, print_job), 'PT402');
+  PERFORM t.is((SELECT count(*)::int FROM public.certificates WHERE organization_id = org), 100, 'the 101st is refused');
+  PERFORM t.is((SELECT count(*)::int FROM public.certificates WHERE organization_id = org AND verification_token IS NOT NULL AND serial_number IS NOT NULL), 100, 'every free one has a QR code and number');
+
+  -- With one bought credit the 101st is issued, and only that one is charged.
+  INSERT INTO public.certificate_credit_accounts VALUES (a, 1);
+  PERFORM t.issue(org, 1);
+  PERFORM t.is((SELECT balance FROM public.certificate_credit_accounts WHERE account_id = a), 0, 'the 101st uses the bought credit');
+
+  -- Free ones go first, even when there are enough bought credits for the whole batch.
+  a := t.person('head@mixed.in'); org := t.org(a, 'Mixed Institute'); PERFORM t.login(a);
+  INSERT INTO public.certificate_credit_accounts VALUES (a, 500);
+  PERFORM t.issue(org, 100);
+  PERFORM t.is((SELECT balance FROM public.certificate_credit_accounts WHERE account_id = a), 500, 'the first 100 leave bought credits alone');
+  PERFORM t.issue(org, 1);
+  PERFORM t.is((SELECT balance FROM public.certificate_credit_accounts WHERE account_id = a), 499, 'then bought credits');
+
+  -- Unused free certificates end with the year, however many years pass.
+  a := t.person('head@quiet.in'); org := t.org(a, 'Quiet Institute'); PERFORM t.login(a);
+  PERFORM t.issue(org, 40);
+  UPDATE public.free_allowances SET started_at = now() - interval '1 year' + interval '1 minute' WHERE allowance_key = 'domain:quiet.in';
+  PERFORM t.is(public.certificate_credit_balance(org), 60, 'the last minute of the year');
+  UPDATE public.free_allowances SET started_at = now() - interval '1 year' WHERE allowance_key = 'domain:quiet.in';
+  PERFORM t.is(public.certificate_credit_balance(org), 100, 'a new year is 100, not 160');
+  UPDATE public.free_allowances SET started_at = now() - interval '3 years 1 day' WHERE allowance_key = 'domain:quiet.in';
+  PERFORM t.fails(format('SELECT t.issue(%L, 101)', org), 'PT402');
+  PERFORM t.is(public.certificate_credit_balance(org), 100, 'three quiet years are still 100');
+END $$;
+
+-- The checks stop a second free allowance without punishing honest institutes.
+DO $$
+DECLARE a uuid; b uuid; org uuid; org_b uuid; n integer; usage jsonb;
+BEGIN
+  -- Six colleagues sign up on one day from the office. They share one allowance and count once.
+  FOR n IN 1..6 LOOP
+    b := t.person('staff' || n || '@honest.in');
+    a := coalesce(a, b);
+    INSERT INTO public.signup_attempts (user_id, network_hash, created_at) VALUES (b, 'office', now() - make_interval(mins => 60 - n));
+  END LOOP;
+  org := t.org(a, 'Honest Institute'); PERFORM t.login(a); PERFORM t.issue(org, 30);
+  org_b := t.org(b, 'Honest Institute Pune'); PERFORM t.login(b);
+  PERFORM t.is(public.get_certificate_usage(org_b)->>'state', 'open', 'the sixth colleague');
+  PERFORM t.login(a);
+  PERFORM t.is((public.get_certificate_usage(org)->>'free_left')::int, 70, 'the institute keeps its free certificates');
+
+  -- Five separate mailboxes on that network are still checked, and told the 25 they can use.
+  FOR n IN 1..4 LOOP
+    b := t.person('box' || n || '@gmail.com');
+    INSERT INTO public.signup_attempts (user_id, network_hash, created_at) VALUES (b, 'office', now() - make_interval(mins => 40 - n));
+  END LOOP;
+  org_b := t.org(b, 'Fourth Box'); PERFORM t.login(b);
+  usage := public.get_certificate_usage(org_b);
+  PERFORM t.is(usage->>'state', 'review', 'the fifth allowance on a network');
+  PERFORM t.is((usage->>'free_limit')::int, 25, 'told the real limit');
+  PERFORM t.is((usage->>'free_left')::int, 25, 'can use 25');
+
+  -- Two institutes that both try it out as "Test" have nothing to do with each other.
+  a := t.person('a@alphaclasses.in'); org := t.org(a, 'Test'); PERFORM t.login(a); PERFORM t.issue(org, 1);
+  b := t.person('b@betaclasses.in'); org_b := t.org(b, 'Test Institute'); PERFORM t.login(b); PERFORM t.issue(org_b, 1);
+  PERFORM t.is(public.certificate_credit_balance(org_b), 99, 'a placeholder name');
+  PERFORM t.is(public.issuer_name_key('ABC Institute 1'), NULL::text, 'names nobody');
+  PERFORM t.is(public.issuer_name_key('Newton Academy'), 'newtonacademy', 'a real name');
+
+  -- A first certificate under another name does not hide the real one.
+  a := t.person('kumar1@gmail.com'); org := t.org(a, 'My Organization'); PERFORM t.login(a);
+  PERFORM t.issue(org, 1, 'Rehearsal'); PERFORM t.issue(org, 99, 'Kumar Classes Zedpur');
+  b := t.person('kumar2@gmail.com'); org_b := t.org(b, 'My Organization'); PERFORM t.login(b);
+  PERFORM t.is(public.get_certificate_usage(org_b, 'Kumar Classes Zedpur')->>'state', 'review', 'same issuer behind another first name');
+END $$;
+
 -- The sign-up hook.
 DO $$
 DECLARE result jsonb; n integer; ids uuid[] := '{}'; id uuid;
@@ -117,6 +200,7 @@ BEGIN
   EXECUTE 'SET LOCAL ROLE authenticated';
   PERFORM t.fails(format('UPDATE public.organizations SET owner_id = %L WHERE id = %L', victim, org), '42501');
   PERFORM t.fails('SELECT * FROM public.free_allowances', '42501');
+  PERFORM t.fails('SELECT * FROM public.free_allowance_issuers', '42501');
   PERFORM t.fails('UPDATE public.certificate_credit_accounts SET balance = 999', '42501');
   PERFORM t.fails(format('SELECT public.charge_certificates(%L, 1, ''issue'')', org), '42501');
   PERFORM t.fails(format('SELECT * FROM public.free_allowance_state(%L)', victim), '42501');

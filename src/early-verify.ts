@@ -5,7 +5,7 @@ import { certificateVerdict, compareDetails, longDate, lookupCode } from "@/lib/
 import { shownLanguage } from "../supabase/functions/_shared/languages.ts";
 
 type Found = Database["public"]["Functions"]["get_certificate_verification_page"]["Returns"];
-export interface EarlyLookup { token: string; answer: Promise<{ data: Found | null; error: unknown }> }
+export interface EarlyLookup { token: string; answer: Promise<{ data: Found | null; error: unknown; status: number }> }
 declare global { interface Window { earlyLookup?: EarlyLookup } }
 
 function show(certificate: Found[number]) {
@@ -45,8 +45,8 @@ if (token && !/^print-/i.test(token)) {
     method: "POST", headers: { apikey: key, "content-type": "application/json" }, body: JSON.stringify({ _token: token }),
   }).then(async (response) => {
     const body = await response.json();
-    return response.ok ? { data: body as Found, error: null } : { data: null, error: body };
-  }).catch((error: unknown) => ({ data: null, error }));
+    return response.ok ? { data: body as Found, error: null, status: response.status } : { data: null, error: body, status: response.status };
+  }).catch((error: unknown) => ({ data: null, error, status: 0 }));
   window.earlyLookup = { token, answer };
   // Anything but a found certificate in English is left to the app, which has the other languages and can offer another try.
   void answer.then(({ data }) => { if (data?.[0] && shownLanguage(data[0].language) === "en") show(data[0]); });

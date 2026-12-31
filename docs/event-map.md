@@ -19,7 +19,7 @@ Dates and months are counted from midnight to midnight, India time. No event row
 | `delivery_sent`, `delivered`, `bounced` | `certificate_emails.status` and `certificate_whatsapp.status` |
 | `whatsapp_opt_out` | `whatsapp_opt_outs` |
 | `verification_viewed` | `certificate_verifications`, `event_type` `verification`, with `outcome`. One opened result counts once. Pressing Verify again, typing the number of the certificate just scanned, or the page updating itself adds nothing. Opening the page again is a new check |
-| `code_lookup` that found nothing, `verification_rate_limited` | `code_lookup_misses`. The network is stored as a one-way code, not an address |
+| `code_lookup` that found nothing, `verification_rate_limited` | `code_lookup_misses`, typed codes only: `misses` found nothing, `held` were turned away after 60 misses in ten minutes. One row for each network and minute, kept for 30 days. The network is stored as a one-way code, not an address |
 | `recipient_portal_viewed` | `certificate_verifications`, `certificate_view` |
 | `share_completed` | `certificate_verifications`, `linkedin` and `share` |
 | Recipient downloads | `certificate_verifications`, `certificate_download` |

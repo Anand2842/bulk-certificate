@@ -25,9 +25,11 @@ const printed = (status: string) => ({ ...digital(status), id: `print-id-${statu
 
 // Answers like the database: a digital certificate by its QR code or its number, a Print Desk one the same way.
 let offline = false;
+let limited = false; // The network has typed too many wrong codes. Only QR codes are answered: an empty 429 for the rest.
 const answer = (name: string, token: string) => {
   if (name === "log_certificate_verification") return { data: null, error: null };
   if (offline) return { data: null, error: { message: "offline" } };
+  if (limited && !token.endsWith("-qr")) return { data: null, error: name === "verify_print_certificate" ? null : [], status: 429 };
   if (name === "verify_print_certificate") return { data: states.map(([s]) => s).filter((s) => [`PRINT-${s.toUpperCase()}`, `print-0000000${states.findIndex(([x]) => x === s)}-qr`].includes(token)).map(printed)[0] ?? null, error: null };
   return { data: states.map(([s]) => s).filter((s) => [qr(s), number(s)].includes(token)).map(digital), error: null };
 };
@@ -38,6 +40,7 @@ const counted = () => rpc.mock.calls.filter(([name]) => name === "log_certificat
 
 beforeEach(() => {
   offline = false;
+  limited = false;
   rpc.mockReset().mockImplementation((name: string, { _token }: { _token: string }) => {
     const reply = Promise.resolve(answer(name, _token));
     return Object.assign(reply, { abortSignal: () => reply });
@@ -126,5 +129,32 @@ describe("opening a result counts once", () => {
     fireEvent.click(screen.getByRole("button", { name: verifyText("en").retry }));
     expect(await result()).toContain("Validity ended");
     await waitFor(() => expect(counted()).toEqual([[qr("ended"), false]]));
+  });
+});
+
+describe("after too many wrong typed codes", () => {
+  const { title, text } = verifyText("en").results.tooMany;
+
+  it.each([["a right code", number("active")], ["a wrong code", "QRT-2026-NOPE"], ["a Print Desk code", "PRINT-ACTIVE"]])("%s gets the calm message, not an answer", async (_, code) => {
+    limited = true;
+    page("/verify");
+    type(code);
+    const shown = await result(2);
+    expect(shown).toBe(title + text);
+    expect(shown).toContain("scan the QR code on the certificate, which still works");
+    expect(counted()).toEqual([]); // no result was opened
+  });
+
+  it.each([["digital", qr("active")], ["Print Desk", "print-00000000-qr"]])("a %s QR code still opens its record", async (_, code) => {
+    limited = true;
+    page(`/verify/${code}`);
+    expect(await result()).toContain("Asha Rao");
+    expect(screen.queryByText(title)).toBeNull();
+  });
+
+  it("the first, quick lookup is understood too", async () => {
+    window.earlyLookup = { token: number("active"), answer: Promise.resolve({ data: null, error: [], status: 429 }) };
+    page(`/verify/${number("active")}`);
+    expect(await result(2)).toBe(title + text);
   });
 });

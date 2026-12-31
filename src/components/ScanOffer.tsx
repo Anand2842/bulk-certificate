@@ -61,14 +61,7 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
   if (!offer || !visible) return null;
   const hide = () => { localStorage.setItem(key!, "1"); setHidden(true); log("hidden"); };
   if (offer.type === "introduction") {
-    return (
-      <p className="flex items-center justify-between gap-2 rounded-xl border px-4 py-2 text-sm">
-        <a href={`/?utm_source=certificate&utm_medium=verification_page&utm_campaign=${certificateId}`} onClick={() => log("pressed")} className="underline-offset-2 hover:underline">
-          {fillText(offer.branded ? text.introduction : text.introductionPlain, { count: "100" })}
-        </a>
-        <Button variant="ghost" size="icon" aria-label={text.hide} onClick={hide}><X /></Button>
-      </p>
-    );
+    return <IntroductionLine branded={offer.branded} language={language} campaign={certificateId} onPress={() => log("pressed")} onHide={hide} />;
   }
   return (
     <OfferCard offer={offer} issuer={offer.issuer} language={language} onHide={hide} onPress={() => log("pressed")}
@@ -81,6 +74,21 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
         const { error } = await supabase.rpc("report_scan_offer", { _certificate_id: certificateId, _offer_id: offer.id, _reason: reason, _detail: detail });
         if (error) throw error;
       }} />
+  );
+}
+
+/** Qertiva's own line, where the issuer has no offer. From Growth upwards it does not name Qertiva, and the issuer can hide it. */
+export function IntroductionLine({ branded, language = "en", campaign, onPress, onHide }: {
+  branded: boolean; language?: LanguageCode; campaign: string; onPress?: () => void; onHide?: () => void;
+}) {
+  const text = verifyText(language).offer;
+  return (
+    <p className="flex items-center justify-between gap-2 rounded-xl border px-4 py-2 text-sm">
+      <a href={`/?utm_source=certificate&utm_medium=verification_page&utm_campaign=${campaign}`} onClick={onPress} className="underline-offset-2 hover:underline">
+        {fillText(branded ? text.introduction : text.introductionPlain, { count: "100" })}
+      </a>
+      <Button variant="ghost" size="icon" aria-label={text.hide} onClick={onHide}><X /></Button>
+    </p>
   );
 }
 

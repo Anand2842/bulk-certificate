@@ -83,16 +83,25 @@ BEGIN
   PERFORM t.login(a); batch := t.issue(org, 1);
   SELECT * INTO cert FROM public.certificates WHERE batch_id = batch;
   PERFORM set_config('request.headers', '{"cf-connecting-ip":"198.51.100.7"}', true);
+  -- A crowd scanning QR codes that find nothing uses up none of the limit.
+  FOR n IN 1..70 LOOP PERFORM public.get_certificate_verification_page(md5('unknown' || n)); PERFORM public.verify_print_certificate('print-' || md5('unknown' || n)::uuid); END LOOP;
+  PERFORM t.is((SELECT count(*)::int FROM public.code_lookup_misses WHERE network_hash = public.request_network()), 0, 'QR scans are not counted');
   FOR n IN 1..59 LOOP PERFORM public.get_certificate_verification_page('QRT-2026-GUESS' || n); END LOOP;
   PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.serial_number)), 1, 'still allowed at 59');
   PERFORM public.verify_print_certificate('PRINT-GUESS');
-  PERFORM t.fails(format('SELECT * FROM public.get_certificate_verification_page(%L)', cert.serial_number), 'PT429');
-  PERFORM t.fails('SELECT public.verify_print_certificate(''PRINT-2'')', 'PT429');
-  PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.verification_token)), 1, 'a QR scan still works');
+  PERFORM t.is(coalesce(current_setting('response.status', true), ''), '', 'the 60th wrong code still gets an ordinary answer');
+  PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.serial_number)), 0, 'a right code waits too');
+  PERFORM t.is(current_setting('response.status', true), '429', 'and the reply says so');
+  PERFORM public.verify_print_certificate('PRINT-2');
+  PERFORM t.is((SELECT sum(misses) || ' wrong, ' || sum(held) || ' turned away' FROM public.code_lookup_misses WHERE network_hash = public.request_network()), '60 wrong, 2 turned away', 'every attempt is logged');
+  PERFORM set_config('response.status', '', true);
+  FOR n IN 1..100 LOOP PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.verification_token)), 1, 'a QR scan still works'); END LOOP;
+  PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(md5('unknown'))), 0, 'and an unknown QR code is still answered');
+  PERFORM t.is(current_setting('response.status', true), '', 'no scan is held back');
   PERFORM set_config('request.headers', '{"cf-connecting-ip":"198.51.100.8"}', true);
   PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.serial_number)), 1, 'another network is not affected');
   PERFORM set_config('request.headers', '{"cf-connecting-ip":"198.51.100.7"}', true);
-  UPDATE public.code_lookup_misses SET slot = slot - interval '11 minutes';
+  UPDATE public.code_lookup_misses SET slot = slot - interval '11 minutes' WHERE network_hash = public.request_network();
   PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.serial_number)), 1, 'the wait ends');
   PERFORM set_config('request.headers', '', true);
   EXECUTE 'SET LOCAL ROLE anon';
@@ -101,6 +110,21 @@ BEGIN
   PERFORM t.fails('SELECT public.find_print_certificate(''PRINT-1'')', '42501');
   EXECUTE 'RESET ROLE';
 END $$;
+
+-- A GET request runs read-only, so its misses could not be counted. It gets the same refusal for a right code and a wrong one.
+SAVEPOINT get_request;
+SET TRANSACTION READ ONLY;
+DO $$
+DECLARE cert public.certificates;
+BEGIN
+  SELECT c.* INTO cert FROM public.certificates AS c JOIN public.organizations AS o ON o.id = c.organization_id WHERE o.name = 'Limit Institute';
+  PERFORM t.fails(format('SELECT * FROM public.get_certificate_verification_page(%L)', cert.serial_number), 'PT405');
+  PERFORM t.fails('SELECT public.verify_print_certificate(''PRINT-1'')', 'PT405');
+  PERFORM t.fails(format('SELECT public.log_certificate_verification(%L, ''x'')', cert.serial_number), 'PT405');
+  PERFORM t.fails('SELECT public.log_certificate_verification(''QRT-NOPE'', ''x'')', 'PT405');
+  PERFORM t.is((SELECT count(*)::int FROM public.get_certificate_verification_page(cert.verification_token)), 1, 'a QR code is answered either way');
+END $$;
+ROLLBACK TO SAVEPOINT get_request;
 
 -- 1.12 The recipient's route for wrong details.
 DO $$

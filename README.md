@@ -10,7 +10,7 @@
 - **🎨 Template Builder** — Drag-and-drop certificate designer with custom backgrounds, logos, signatures, seals, and dynamic text fields
 - **📄 Bulk Certificate Generation** — Upload a CSV, map fields, issue up to 10,000 certificates at once, and make the PDFs on your own device
 - **🔍 QR Verification** — Every certificate gets a unique QR code linking to a public verification page — no login required
-- **🏷️ White-Label Branding** — Verification pages display the issuing organization's name and logo
+- **🏷️ Your Branding** — Verification pages show the issuer's name. From the Growth plan upwards, Qertiva's name comes off certificates, verification pages and emails
 - **📦 Batch Management** — Track generation progress, download batches as ZIP, and manage certificate lifecycle
 - **🔐 Authentication** — Email/password signup with email confirmation. Google sign-in is available when configured.
 - **📱 Responsive Design** — Fully functional on desktop and mobile devices

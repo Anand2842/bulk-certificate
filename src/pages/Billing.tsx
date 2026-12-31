@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Coins, Loader2, RefreshCw } from "lucide-react";
+import { BrandingByPlan } from "@/components/BrandingByPlan";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -181,7 +182,7 @@ const Billing = () => {
           {creditPacks.map((pack) => (
             <label key={pack.quantity} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-secondary/60">
               <input type="radio" name="pack" checked={quantity === pack.quantity} onChange={() => setQuantity(pack.quantity)} />
-              <span className="flex-1"><span className="font-semibold">{pack.name}</span> <span className="block text-muted-foreground">{pack.quantity.toLocaleString("en-IN")} credits{pack.quantity >= 500 && ". Only your branding, full analytics"}</span></span>
+              <span className="flex-1"><span className="font-semibold">{pack.name}</span> <span className="block text-muted-foreground">{pack.quantity.toLocaleString("en-IN")} credits{pack.quantity >= 500 && ". Qertiva’s name comes off, full analytics"}</span></span>
               <span className="text-right">
                 {offer && <><span className="sr-only">Full price </span><s className="mr-2 text-muted-foreground">{formatRupees(pack.pricePaise)}</s><span className="sr-only">Launch price </span></>}
                 <strong>{formatRupees(offer ? pack.launchPaise : pack.pricePaise)}</strong>
@@ -241,7 +242,8 @@ const Billing = () => {
         </section>
       )}
       <PermittedQuotes />
-      <p className="mt-6 text-sm text-muted-foreground">Issuing 10,000 or more certificates?{" "}
+      <BrandingByPlan />
+      <p className="mt-6 text-sm text-muted-foreground">Issuing 10,000 or more certificates? We agree the scope and support with you.{" "}
         <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`} className="font-medium text-foreground underline">Contact sales</a>
       </p>
     </div>

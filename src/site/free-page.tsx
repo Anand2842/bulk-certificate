@@ -1,4 +1,4 @@
-import { creditPacks, formatRupees, FREE_CERTIFICATES } from "@/lib/pricing";
+import { BRANDING_NOTE, creditPacks, formatRupees, FREE_CERTIFICATES } from "@/lib/pricing";
 import { Block, Faqs, Generator, Intro, Samples, StartButton, Steps, type SitePage } from "./site";
 
 /** Where adverts and the social profiles point. Unlisted, so it does not compete with the home page in search. */
@@ -20,7 +20,7 @@ export const freePage: SitePage = {
     </Block>
     <Faqs faqs={[
       { question: "What happens after the free certificates?", answer: `You can stop there, or buy credits. ${creditPacks[0].quantity} certificates cost ${formatRupees(creditPacks[0].launchPaise)} until 18 February 2027, and ${formatRupees(creditPacks[0].pricePaise)} after that.` },
-      { question: "Do the free certificates have a watermark?", answer: "No. They have the same QR code and lifetime verification as paid ones. Qertiva’s name appears in small print under the QR code and on the verification page. From the Growth pack upwards, only your name shows." },
+      { question: "Do the free certificates have a watermark?", answer: `No. They have the same QR code and lifetime verification as paid ones. ${BRANDING_NOTE}` },
       { question: "How long does the QR code work?", answer: "For the lifetime of the certificate, for as long as Qertiva operates. There is no renewal fee." },
     ]} />
     <Generator title="Issue proof." />
