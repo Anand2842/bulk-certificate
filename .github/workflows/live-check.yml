@@ -1,0 +1,15 @@
+# Every 15 minutes, checks the live site. When it fails, GitHub emails the person who last changed the schedule below.
+name: Live check
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/live-check.mjs "${{ vars.LIVE_SITE || 'https://qertiva.vercel.app' }}"
