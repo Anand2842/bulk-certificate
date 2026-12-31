@@ -3,7 +3,8 @@ import type { GenerationConfig } from "./certificate-generator";
 import { sanitizeText } from "./certificate-layout";
 import { certificatePage } from "./certificate-page";
 
-export type IssuanceTemplate = PreviewTemplate & { name: string };
+/** `title` is what the certificate itself says, for designs whose name is only a style. */
+export type IssuanceTemplate = PreviewTemplate & { name: string; title?: string };
 export type RecipientRow = Record<string, string>;
 
 export const MAX_CERTIFICATE_BATCH_SIZE = 10_000;
@@ -66,7 +67,7 @@ export function certificateGenerationConfig(
   issueDate: Date,
 ): GenerationConfig {
   return {
-    templateName: template.name,
+    templateName: template.title ?? template.name,
     organizationName,
     organizationColor,
     ...certificatePage(template.width_px, template.height_px),

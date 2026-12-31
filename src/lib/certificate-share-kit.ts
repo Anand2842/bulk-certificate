@@ -2,6 +2,7 @@ import QRCode from "qrcode";
 import type { Tables } from "@/integrations/supabase/types";
 import { brandTextOn, isBrandColor } from "./certificate-brand";
 import { sanitizeText } from "./certificate-layout";
+import { indicFamilies } from "./certificate-text";
 
 export type CertificateShareIssuer = Pick<Tables<"organizations">,
   "name" | "logo_url" | "brand_primary_color" | "brand_accent_color">;
@@ -18,7 +19,7 @@ export function certificateBadgeFileName(issuer: string) {
   return `verified-by-${name || "issuer"}.png`;
 }
 
-function pngFile(canvas: HTMLCanvasElement) {
+export function pngFile(canvas: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob);
@@ -69,13 +70,13 @@ function loadBadgeLogo(source: string | null, signal: AbortSignal): Promise<HTML
   });
 }
 
-export async function createCertificateShareBadge(issuer: CertificateShareIssuer, qrCanvas: HTMLCanvasElement, signal: AbortSignal) {
+export async function createCertificateShareBadge(issuer: CertificateShareIssuer, qrCanvas: HTMLCanvasElement, showQertiva: boolean, signal: AbortSignal) {
   const name = sanitizeText(issuer.name) || "Issuer";
   const logo = await loadBadgeLogo(issuer.logo_url, signal);
   const primary = isBrandColor(issuer.brand_primary_color) ? issuer.brand_primary_color : "#121216";
   const accent = isBrandColor(issuer.brand_accent_color) ? issuer.brand_accent_color : "#E4002B";
 
-  await document.fonts?.load('700 46px "DM Sans", "Noto Sans Devanagari"', name).catch(() => {});
+  await document.fonts?.load(`700 46px "DM Sans", ${indicFamilies}`, name).catch(() => {});
   if (signal.aborted) throw new DOMException("Badge preparation was cancelled.", "AbortError");
   const canvas = document.createElement("canvas");
   canvas.width = 960;
@@ -110,10 +111,10 @@ export async function createCertificateShareBadge(issuer: CertificateShareIssuer
   context.fillStyle = brandTextOn(primary);
   context.font = '600 27px "DM Sans", sans-serif';
   context.fillText("Verified by", 181, 113);
-  context.font = '700 46px "DM Sans", "Noto Sans Devanagari", sans-serif';
+  context.font = `700 46px "DM Sans", ${indicFamilies}, sans-serif`;
   context.fillText(name, 181, 174, 506);
   context.font = '500 23px "DM Sans", sans-serif';
-  context.fillText("Scan to check live status", 181, 218);
+  context.fillText(`Scan to check live status${showQertiva ? " · Qertiva" : ""}`, 181, 218);
   context.imageSmoothingEnabled = false;
   context.drawImage(qrCanvas, 717, 41, 208, 208);
 

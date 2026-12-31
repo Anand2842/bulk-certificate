@@ -12,9 +12,12 @@ const launchOfferEnds = Date.parse("2027-02-19T00:00:00+05:30");
 
 export const creditPacks = [
   { name: "Starter", quantity: 100, pricePaise: 99_900, launchPaise: 49_900, detail: "Workshops and small events." },
-  { name: "Growth", quantity: 500, pricePaise: 399_900, launchPaise: 199_900, detail: "Training centres issuing every month." },
-  { name: "Institute", quantity: 2000, pricePaise: 1_199_900, launchPaise: 599_900, detail: "Institutes and companies issuing at scale." },
+  { name: "Growth", quantity: 500, pricePaise: 399_900, launchPaise: 199_900, detail: "Training centres issuing every month. Only your branding shows, with full analytics and monthly reports." },
+  { name: "Institute", quantity: 2000, pricePaise: 1_199_900, launchPaise: 599_900, detail: "Institutes and companies issuing at scale. Everything in Growth." },
 ] as const;
+
+/** The announcement on the home page takes itself down when launch day starts in India. */
+export const beforeLaunch = (now = Date.now()) => now < Date.parse("2027-01-19T00:00:00+05:30");
 
 export const launchOfferActive = (now = Date.now()) => now < launchOfferEnds;
 

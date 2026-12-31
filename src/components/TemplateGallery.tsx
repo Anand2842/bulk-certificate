@@ -3,6 +3,7 @@ import { DesignArtwork } from "@/components/DesignGallery";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { certificateDesigns, type CertificateDesign } from "@/lib/certificate-designs";
+import { backgroundTypes } from "@/lib/certificate-page";
 import { cn } from "@/lib/utils";
 
 interface TemplateGalleryProps {
@@ -38,7 +39,7 @@ export function TemplateGallery({ query, onSearch, selectedDesign, onChoose, onU
             (!canUpload || uploading) && "cursor-default opacity-50")}>
             {uploading ? <Loader2 className="size-4 animate-spin" /> : <ImageUp className="size-4 shrink-0 lg:hidden xl:block" />}
             {uploading ? "Uploading…" : "Upload background"}
-            <input type="file" accept="image/*" className="sr-only" disabled={!canUpload || uploading}
+            <input type="file" accept={backgroundTypes} className="sr-only" disabled={!canUpload || uploading}
               aria-label="Upload background"
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];

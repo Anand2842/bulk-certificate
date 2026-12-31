@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
+import { fontAssets } from "./certificate-worker-browser.mjs";
 
 const project = new URL("../", import.meta.url);
 const origin = "http://127.0.0.1";
@@ -9,15 +10,14 @@ const fonts = [
   ["/fonts/noto-sans-print.ttf", "public/fonts/noto-sans-print.ttf", "font/ttf"],
   ["/fonts/dm-sans-latin.woff2", "public/fonts/dm-sans-latin.woff2", "font/woff2"],
   ["/fonts/dm-sans-latin-ext.woff2", "public/fonts/dm-sans-latin-ext.woff2", "font/woff2"],
-  ["/fonts/noto-sans-devanagari.woff2", "src/assets/noto-sans-devanagari.woff2", "font/woff2"],
+  ...fontAssets,
 ];
 const pageHtml = [
   "<!doctype html><meta charset=utf-8><title>Print renderer</title>",
   "<style>",
   '@font-face{font-family:"DM Sans";font-weight:100 1000;src:url("/fonts/dm-sans-latin.woff2")}',
   '@font-face{font-family:"DM Sans";font-weight:100 1000;src:url("/fonts/dm-sans-latin-ext.woff2");unicode-range:U+0100-02FF,U+1D00-1EFF}',
-  '@font-face{font-family:"Noto Sans Devanagari";font-weight:100 900;src:url("/fonts/noto-sans-devanagari.woff2");unicode-range:U+0900-097F,U+1CD0-1CFF,U+200C-200D,U+A8E0-A8FF}',
-  "</style><script src=/renderer.js></script>",
+  "</style><link rel=stylesheet href=/certificate-fonts.css><script src=/renderer.js></script>",
 ].join("");
 
 export async function createPrintWorkerRenderer({ channel } = {}) {

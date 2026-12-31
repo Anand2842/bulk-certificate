@@ -1,10 +1,9 @@
-import { database } from "../_shared/razorpay.ts";
+import { database, razorpaySetup } from "../_shared/razorpay.ts";
 import { json, readableError, serveSignedIn } from "../_shared/http.ts";
 
 serveSignedIn(async (input, caller) => {
-  const keyId = Deno.env.get("RAZORPAY_KEY_ID");
-  const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET");
-  if (!keyId || !keySecret) return json({ error: "Refunds are unavailable until Razorpay is set up." }, 503);
+  const setup = razorpaySetup();
+  if (!setup) return json({ error: "Refunds are unavailable until Razorpay is set up." }, 503);
 
   // Checks that the caller is support staff and takes the unused credits out of the balance.
   const { data: refund, error } = await caller.rpc("begin_credit_refund", {
@@ -27,15 +26,11 @@ serveSignedIn(async (input, caller) => {
 
   try {
     // The refund's own ID is the idempotency key, so pressing Refund again cannot pay twice.
-    const response = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(refund.payment_id)}/refund`, {
+    const response = await setup.request(`payments/${encodeURIComponent(refund.payment_id)}/refund`, {
       method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`${keyId}:${keySecret}`)}`,
-        "Content-Type": "application/json",
-        "X-Refund-Idempotency": refund.id,
-      },
+      headers: { "X-Refund-Idempotency": refund.id },
       body: JSON.stringify({ amount: refund.amount_paise, speed: "normal", receipt: refund.id, notes: { refund_id: refund.id } }),
-      signal: AbortSignal.timeout(20_000),
+      timeout: 20_000,
     });
     if (response.ok) {
       const result = await response.json();

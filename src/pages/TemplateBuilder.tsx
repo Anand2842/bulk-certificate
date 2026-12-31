@@ -29,22 +29,27 @@ import CertificatePreview, { type PreviewField } from "@/components/CertificateP
 import { TemplateGallery } from "@/components/TemplateGallery";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { useCertificateUsage } from "@/components/UsageMeter";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
+import { hasGrowthPlan } from "@/lib/usage";
 import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/certificate-layout";
 import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
 import {
-  certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
-  isCertificatePageSide, maxCertificatePageSide, minCertificatePageSide,
+  artworkTypes, backgroundTypes, certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
+  backgroundPictureNote, isCertificatePageSide, maxArtworkBytes, maxCertificatePageSide, minCertificatePageSide,
 } from "@/lib/certificate-page";
 import { buildQrDataUrl } from "@/lib/certificate-html-renderer";
 import {
   certificateTextAnchorStyle, certificateTextDefaults, createCertificateTextSvg, layoutCertificateText,
-  loadCertificateTextFonts, type CertificateTextLayout,
+  loadCertificateTextFonts, scriptFontsFor, type CertificateTextLayout,
 } from "@/lib/certificate-text";
-import { resolveWorkspace } from "@/lib/workspace";
+import { defaultWorkspaceName, resolveWorkspace } from "@/lib/workspace";
+import { languages } from "@/lib/verify-languages";
 import { emptyIssuerProfile, isBrandColor, issuerColorFields, issuerProfileColumns, verificationCtaUrl, type IssuerProfile } from "@/lib/certificate-brand";
 import { cn, errorMessage } from "@/lib/utils";
+
+const signedOffLanguages = languages.filter(({ signedOff }) => signedOff);
 
 interface FieldItem {
   id: string;
@@ -191,9 +196,11 @@ const TemplateBuilder = () => {
   const [replacement, setReplacement] = useState<CanvasReplacement | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [sampleQr, setSampleQr] = useState<string>();
-  const [textFontsReady, setTextFontsReady] = useState(false);
+  const [loadedFonts, setLoadedFonts] = useState<string | null>(null);
+  const textFontsReady = loadedFonts !== null;
   const [uploading, setUploading] = useState<ImageKind | null>(null);
   const [uploadError, setUploadError] = useState("");
+  const [backgroundPixels, setBackgroundPixels] = useState<{ url: string; width: number; height: number } | null>(null);
   const [nameError, setNameError] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(!isEditMode);
   const [workspaceError, setWorkspaceError] = useState("");
@@ -207,6 +214,7 @@ const TemplateBuilder = () => {
   const { width: canvasWidth, height: canvasHeight } = certificatePage(Number(pageWidth), Number(pageHeight));
   const landscape = canvasWidth >= canvasHeight;
   const [backgroundUrl, setBackgroundUrl] = useState<string | null>(null);
+  const backgroundNote = backgroundPixels && backgroundPixels.url === backgroundUrl ? backgroundPictureNote(backgroundPixels, { width: canvasWidth, height: canvasHeight }) : "";
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [signatureUrl, setSignatureUrl] = useState<string | null>(null);
   const [sealUrl, setSealUrl] = useState<string | null>(null);
@@ -246,6 +254,7 @@ const TemplateBuilder = () => {
   const canvasBaseline = useRef<string | null>(null);
   const issuerEdited = useRef({ name: false, logo: false });
   const [orgId, setOrgId] = useState<string | null>(null);
+  const usage = useCertificateUsage(orgId);
   const [orgName, setOrgName] = useState<string>("");
   const [orgLogoUrl, setOrgLogoUrl] = useState<string | null>(null);
   const [savedIssuerProfile, setSavedIssuerProfile] = useState<IssuerProfile>(emptyIssuerProfile);
@@ -288,7 +297,7 @@ const TemplateBuilder = () => {
         if (!active) return;
         const { logo_url, ...profile } = data;
         setOrgId(org.id);
-        if (!issuerEdited.current.name) setOrgName(org.name);
+        if (!issuerEdited.current.name) setOrgName(org.name === defaultWorkspaceName ? "" : org.name);
         if (!issuerEdited.current.logo) setOrgLogoUrl(logo_url);
         setSavedIssuerProfile(profile);
         const color = profile.brand_primary_color;
@@ -308,15 +317,17 @@ const TemplateBuilder = () => {
     void buildQrDataUrl(new URL("/verify", window.location.origin).href).then(setSampleQr, () => {});
   }, [previewing, sampleQr, showQrCode]);
 
+  const example = certificateDesigns.find((design) => design.artwork === backgroundUrl);
+  const canvasText = JSON.stringify([orgName, fields.map(({ label }) => label), example?.sampleName, example?.sampleData]);
   useEffect(() => {
     let active = true;
-    void loadCertificateTextFonts().then(() => {
-      if (active) setTextFontsReady(true);
+    void loadCertificateTextFonts(canvasText).then(() => {
+      if (active) setLoadedFonts(scriptFontsFor(canvasText)); // a newly loaded font measures the text again
     }).catch((error) => {
       if (active) console.error("Could not load certificate editor fonts", error);
     });
     return () => { active = false; };
-  }, []);
+  }, [canvasText]);
 
   // Load existing template for edit mode
   useEffect(() => {
@@ -342,7 +353,7 @@ const TemplateBuilder = () => {
         if (!active) return;
         const { name: issuerName, logo_url, ...profile } = issuer;
         setOrgId(t.organization_id);
-        setOrgName(issuerName);
+        setOrgName(issuerName === defaultWorkspaceName ? "" : issuerName);
         setOrgLogoUrl(logo_url);
         setSavedIssuerProfile(profile);
         setIssuerProfileChanges({});
@@ -445,19 +456,32 @@ const TemplateBuilder = () => {
       setUploadError("Your workspace is unavailable. Try again before uploading.");
       return;
     }
-    if (file.type && !file.type.startsWith("image/")) {
-      setUploadError("Choose an image file, such as PNG or JPEG.");
+    if (!(type === "background" ? backgroundTypes : artworkTypes).split(",").includes(file.type) || file.size > maxArtworkBytes) {
+      setUploadError(`Choose a ${type === "background" ? "PDF, " : ""}PNG, JPEG or WebP picture up to 10 MB.`);
       return;
     }
 
     setUploading(type);
     try {
+      if (file.type === "application/pdf") {
+        try {
+          file = await (await import("@/lib/pdf-picture")).pdfPicture(file);
+        } catch {
+          setUploadError("This PDF could not be used. It must have one page and no password. You can also save it as a PNG and upload that.");
+          return;
+        }
+      }
+      // A renamed or damaged file is refused here, before it is stored.
+      const picture = await createImageBitmap(file);
+      const { width, height } = picture;
+      picture.close();
       const ext = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "") || "image";
       const path = `${orgId}/${type}-${crypto.randomUUID()}.${ext}`;
       const bucket = supabase.storage.from("certificate-templates");
       const { error } = await bucket.upload(path, file);
       if (error) throw error;
       const url = bucket.getPublicUrl(path).data.publicUrl;
+      if (type === "background") setBackgroundPixels({ url, width, height });
 
       if (startWithUpload) {
         startDesign(undefined, url);
@@ -851,7 +875,6 @@ const TemplateBuilder = () => {
     signature: [signatureSize, setSignatureSize],
     seal: [sealSize, setSealSize],
   } as const;
-  const example = certificateDesigns.find((design) => design.artwork === backgroundUrl);
   const sampleData = { ...SAMPLE_VALUES, ...example?.sampleData };
   const recipientName = example?.sampleName ?? "Avery Patel";
   const { qrCaption, certificateId, issuer } = certificateTextDefaults;
@@ -913,7 +936,7 @@ const TemplateBuilder = () => {
                   (!orgId || uploading) && "cursor-default opacity-60")}>
                   {uploading === type ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
                   {uploading === type ? "Uploading…" : url ? "Replace" : "Upload"}
-                  <input type="file" accept="image/*" className="sr-only" disabled={!orgId || uploading !== null}
+                  <input type="file" accept={type === "background" ? backgroundTypes : artworkTypes} className="sr-only" disabled={!orgId || uploading !== null}
                     aria-label={`${url ? "Replace" : "Upload"} ${label.toLowerCase()}`}
                     onChange={(event) => {
                       const file = event.currentTarget.files?.[0];
@@ -978,6 +1001,17 @@ const TemplateBuilder = () => {
               </div>
             </div>
           ))}
+          {signedOffLanguages.length > 1 && (
+            <div className="space-y-1.5">
+              <Label htmlFor="editor-issuer-language" className="text-xs">Language for recipients</Label>
+              <select id="editor-issuer-language" className="h-10 w-full rounded-lg border border-input bg-card px-2 text-sm"
+                value={issuerProfile.language ?? "en"}
+                onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, language: event.target.value }))}>
+                {signedOffLanguages.map(({ code, nativeName }) => <option key={code} value={code}>{nativeName}</option>)}
+              </select>
+              <p className="text-xs text-muted-foreground">Used on the verification page and in emails, for certificates you issue from now on.</p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="editor-issuer-description" className="text-xs">Public issuer description</Label>
             <textarea id="editor-issuer-description" rows={3} maxLength={500}
@@ -1040,7 +1074,7 @@ const TemplateBuilder = () => {
         <div className="space-y-1.5">
           <Label htmlFor="editor-color-hex">Text colour</Label>
           <div className="flex gap-1.5">
-            <input type="color" aria-label="Choose text color" className="h-10 w-8 shrink-0 cursor-pointer rounded-lg border bg-card"
+            <input type="color" aria-label="Choose text colour" className="h-10 w-8 shrink-0 cursor-pointer rounded-lg border bg-card"
               value={/^#[0-9a-f]{6}$/i.test(selectedFieldData.fontColor) ? selectedFieldData.fontColor : "#000000"}
               onChange={(event) => updateField(selectedFieldData.id, { fontColor: event.target.value })} />
             <Input id="editor-color-hex" className="min-w-0 px-2" value={selectedFieldData.fontColor}
@@ -1074,7 +1108,7 @@ const TemplateBuilder = () => {
           {["left", "center", "right"].map((align) => (
             <Button key={align} variant={selectedFieldData.textAlign === align ? "secondary" : "outline"} size="sm"
               className="px-1 capitalize" aria-pressed={selectedFieldData.textAlign === align}
-              onClick={() => updateField(selectedFieldData.id, { textAlign: align })}>{align}</Button>
+              onClick={() => updateField(selectedFieldData.id, { textAlign: align })}>{align === "center" ? "centre" : align}</Button>
           ))}
         </div>
       </div>
@@ -1200,6 +1234,7 @@ const TemplateBuilder = () => {
           </Button>
         </div>
         {nameError && <p role="alert" id="editor-name-error" className="px-4 pb-2 text-sm text-destructive sm:ml-12">{nameError}</p>}
+        {backgroundNote && !mobilePanel && <p role="status" className="px-4 pb-2 text-sm text-warning">{backgroundNote}</p>}
         {uploadError && !mobilePanel && <p role="alert" className="px-4 pb-2 text-sm text-destructive">{uploadError}</p>}
         {workspaceError && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 border-t bg-destructive/5 px-4 py-2 text-sm">
@@ -1266,7 +1301,7 @@ const TemplateBuilder = () => {
               {previewing ? (
                 <CertificatePreview template={documentSettings} fields={fields.map(toPreviewField)}
                   recipientData={sampleData} recipientName={recipientName} orgName={orgName || "Example issuer"} orgColor={issuerColor}
-                  certificateId="QRT-2026-SAMPLE" qrDataUrl={sampleQr} />
+                  certificateId="QRT-2026-SAMPLE" qrDataUrl={sampleQr} showQertiva={usage.data && !hasGrowthPlan(usage.data)} />
               ) : (
           <div
             ref={canvasRef}
@@ -1494,6 +1529,7 @@ const TemplateBuilder = () => {
           <SheetTitle ref={sheetTitle} tabIndex={-1} className="mb-4 pr-7 outline-none">
             {mobilePanel === "properties" ? selectedAsset ? "Edit artwork" : "Edit field" : editorTools.find(([panel]) => panel === mobilePanel)?.[1]}
           </SheetTitle>
+          {backgroundNote && <p role="status" className="mb-3 text-sm text-warning">{backgroundNote}</p>}
           {uploadError && <p role="alert" className="mb-3 text-sm text-destructive">{uploadError}</p>}
           {mobilePanel && <fieldset disabled={editorDisabled} className="min-w-0">{tools[mobilePanel]}</fieldset>}
         </SheetContent>

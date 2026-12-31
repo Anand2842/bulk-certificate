@@ -1,0 +1,109 @@
+import { useQuery } from "@tanstack/react-query";
+import { OfferCard } from "@/components/ScanOffer";
+import { ChangeForm, List, Loading, Panel, Problem, selectStyle } from "@/components/support-ui";
+import { Button } from "@/components/ui/button";
+import { supabase } from "@/integrations/supabase/client";
+import type { Feature } from "@/lib/features";
+import { offerReasons, type PublicOffer } from "@/lib/scan-offer";
+
+type QueuedOffer = PublicOffer & { id: string; organization_id: string; org_name: string; status: string; headline_b: string | null; line_b: string | null; removed_reason: string | null; appeal: string | null; removed_before: number;
+  reports: { reason: keyof typeof offerReasons; detail: string | null }[] };
+
+/** Offers that wait for a first check, were reported by a visitor, or whose issuer asked for another look. */
+export function OfferQueue({ onOpen }: { onOpen: (id: string) => void }) {
+  const queue = useQuery({
+    queryKey: ["support-offers"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("support_offer_queue");
+      if (error) throw error;
+      return data as unknown as QueuedOffer[];
+    },
+  });
+  return (
+    <Panel title="Offers to check">
+      {queue.isPending ? <Loading /> : queue.isError ? <Problem error={queue.error} /> : !queue.data.length ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p> : (
+        <ul className="divide-y text-sm">{queue.data.map((offer) => (
+          <li key={offer.id} className="grid gap-4 py-4 sm:grid-cols-[18rem_minmax(0,1fr)]">
+            <OfferCard offer={offer} issuer={offer.org_name} />
+            <div className="min-w-0 space-y-2">
+              <p><span className="break-words font-semibold">{offer.org_name}</span> · {offer.status === "review" ? "waiting for a first check" : offer.status} · {offer.removed_before} removed before</p>
+              {(offer.url || offer.phone) && <p className="break-all text-muted-foreground">{offer.url ?? offer.phone}</p>}
+              {(offer.headline_b || offer.line_b) && <p className="break-words">Second wording: {[offer.headline_b, offer.line_b].filter(Boolean).join(" · ")}</p>}
+              {offer.reports.map((report, index) => <p key={index} className="break-words">Reported: {offerReasons[report.reason]}{report.detail && `. ${report.detail}`}</p>)}
+              {offer.removed_reason && <p className="break-words">Removed: {offer.removed_reason}</p>}
+              {offer.appeal && <p className="break-words">The issuer says: {offer.appeal}</p>}
+              <ChangeForm label="Decide" onSubmit={async (reason, _requestId, form) => {
+                const { error } = await supabase.rpc("support_decide_offer", { _id: offer.id, _allow: form.get("decision") === "allow", _reason: reason });
+                if (error) throw error;
+                return "Saved.";
+              }}>
+                <select name="decision" aria-label="Decision" className={selectStyle}><option value="allow">Allow</option><option value="remove">Remove</option></select>
+              </ChangeForm>
+              <p className="text-xs text-muted-foreground">The issuer reads the reason for a removal. Three removals end offers for that workspace.</p>
+              <Button size="sm" variant="outline" onClick={() => onOpen(offer.organization_id)}>Open organisation</Button>
+            </div>
+          </li>
+        ))}</ul>
+      )}
+    </Panel>
+  );
+}
+
+const switches: Record<Feature, string> = {
+  identity_check: "Refuse a correction to a different person’s name", scan_offers: "Offers and enquiries", scan_offer_prices: "Offer limits and prices (needs approved prices)", scan_offer_trial: "30-day offer trial",
+  email_automations: "Automatic emails and reports", email_senders: "Sending from the issuer’s own address", end_date_reminders: "End date reminders and renewal requests", export_links: "Download links",
+  extra_pages: "Extra pages behind the certificate", connections: "Webhooks, API and CRM", comparisons: "Comparisons and other issuers’ averages", alerts: "Alerts about scans and delivery",
+  feedback: "Asking issuers for feedback and permission to quote them",
+};
+
+/** What Qertiva has switched on for everyone. */
+export function SwitchesPanel() {
+  const features = useQuery({
+    queryKey: ["support-features"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_features");
+      if (error) throw error;
+      return data as Record<Feature, boolean>;
+    },
+  });
+  return (
+    <Panel title="Features">
+      <p className="text-sm text-muted-foreground">A change applies to every customer. People with a page already open see it within five minutes.</p>
+      {features.isPending ? <Loading /> : features.isError ? <Problem error={features.error} /> : (
+        <>
+          <ul className="grid gap-x-6 text-sm sm:grid-cols-2">{(Object.keys(switches) as Feature[]).map((name) => <li key={name} className="flex justify-between gap-3 border-b py-1.5"><span>{switches[name]}</span><strong>{features.data[name] ? "On" : "Off"}</strong></li>)}</ul>
+          <ChangeForm label="Save" onSubmit={async (reason, _requestId, form) => {
+            const { error } = await supabase.rpc("support_set_feature", { _name: String(form.get("name")), _on: form.get("on") === "on", _reason: reason });
+            if (error) throw error;
+            return "Saved.";
+          }}>
+            <select name="name" aria-label="Feature" className={`${selectStyle} max-w-72`}>{Object.entries(switches).map(([name, label]) => <option key={name} value={name}>{label}</option>)}</select>
+            <select name="on" aria-label="On or off" className={selectStyle}><option value="on">Turn on</option><option value="off">Turn off</option></select>
+          </ChangeForm>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+/** What the stand-ins for email, WhatsApp and webhooks would have sent. Hidden where there is none. */
+export function TestMessages() {
+  const { data } = useQuery({
+    queryKey: ["support-test-messages"],
+    queryFn: async () => {
+      const { data: messages, error } = await supabase.rpc("support_test_messages");
+      if (error) throw error;
+      return messages as unknown as { id: string; channel: string; recipient: string; payload: unknown; created_at: string }[];
+    },
+  });
+  if (!data?.length) return null;
+  return (
+    <Panel title="Test messages">
+      <p className="text-sm text-muted-foreground">Kept here instead of being sent.</p>
+      <List empty="">{data.map((message) => (
+        <li key={message.id} className="py-2"><details><summary className="cursor-pointer break-all">{message.channel} · {message.recipient} · {new Date(message.created_at).toLocaleString("en-IN")}</summary>
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-muted p-2 text-xs">{JSON.stringify(message.payload, null, 2)}</pre></details></li>
+      ))}</List>
+    </Panel>
+  );
+}

@@ -1,7 +1,7 @@
 import { PDFDocument, rgb, StandardFonts, type PDFImage } from "pdf-lib";
 import { buildQrDataUrl } from "./certificate-html-renderer";
 import { certificateFieldWidth, isCertificatePageSide } from "./certificate-page";
-import { isBrandColor } from "./certificate-brand";
+import { certificateArtwork, isBrandColor } from "./certificate-brand";
 import {
   computeCoverDimensions,
   computePdfBaselineY,
@@ -15,6 +15,9 @@ import {
   certificateCanvasFont, certificateTextDefaults, layoutCertificateText, loadCertificateTextFonts,
   type CertificateTextSettings,
 } from "./certificate-text";
+import { pageHeadings, type ExtraPage } from "./extra-pages";
+import { drawPageContent, drawPageFrame, extraPageSize, pageWriter, type ShapedText } from "./extra-pages-pdf";
+import { longDate } from "./verdict";
 
 export interface CertificateData {
   recipientName: string;
@@ -70,6 +73,10 @@ export interface GenerationConfig {
   }[];
   assets?: TemplateAssets;
   displayToggles?: DisplayToggles;
+  /** The database sets this from the issuer's plan. Certificates issued before plans leave it out. */
+  showQertiva?: boolean;
+  /** A marksheet, letter or other page after the certificate. */
+  pages?: ExtraPage[];
 }
 
 // Helper to convert hex color to pdf-lib rgb
@@ -127,7 +134,8 @@ export const prepareCertificateRenderer = async (
   }
   await loadCertificateTextFonts();
   const assets = config.assets || {};
-  if (!(assets.backgroundUrl || assets.logoUrl || assets.signatureUrl || assets.sealUrl)) {
+  const pages = config.pages ?? [];
+  if (!(assets.backgroundUrl || assets.logoUrl || assets.signatureUrl || assets.sealUrl || pages.length)) {
     return (data) => renderCertificate(data, config, verifyBaseUrl);
   }
 
@@ -146,7 +154,7 @@ export const prepareCertificateRenderer = async (
     return request;
   };
   const [background, logo, signature, seal] = await Promise.all([
-    load(assets.backgroundUrl, "background"),
+    load(certificateArtwork(assets.backgroundUrl, config.showQertiva), "background"),
     load(assets.logoUrl, "logo"),
     load(assets.signatureUrl, "signature"),
     load(assets.sealUrl, "seal"),
@@ -170,9 +178,20 @@ export const prepareCertificateRenderer = async (
   drawOverlay(logo, assets.logoX ?? 50, assets.logoY ?? 5, assets.logoWidth ?? 0, assets.logoHeight ?? 0, 50);
   drawOverlay(signature, assets.signatureX ?? 25, assets.signatureY ?? 85, assets.signatureWidth ?? 0, assets.signatureHeight ?? 0, 40);
   drawOverlay(seal, assets.sealX ?? 80, assets.sealY ?? 82, assets.sealWidth ?? 0, assets.sealHeight ?? 0, 60);
+  const shaped: ShapedText = new Map();
+  if (pages.length) {
+    await loadCertificateTextFonts(JSON.stringify([config.organizationName, pages, pages.map(({ language }) => language && pageHeadings[language])]));
+    const writer = pageWriter(template, { regular: await template.embedFont(StandardFonts.Helvetica), bold: await template.embedFont(StandardFonts.HelveticaBold) }, shaped);
+    for (const extra of pages) {
+      await drawPageFrame(template.addPage([extraPageSize.width, extraPageSize.height]), extra, writer,
+        { issuer: sanitizeText(config.organizationName), color: pageColor(config), logo, signature, seal });
+    }
+  }
   await template.flush();
-  return (data) => renderCertificate(data, config, verifyBaseUrl, template);
+  return (data) => renderCertificate(data, config, verifyBaseUrl, template, shaped);
 };
+
+const pageColor = (config: GenerationConfig) => isBrandColor(config.organizationColor) ? config.organizationColor : "#141E32";
 
 /**
  * Generate a certificate PDF. Text supported by Helvetica stays selectable.
@@ -183,11 +202,13 @@ const renderCertificate = async (
   config: GenerationConfig,
   verifyBaseUrl: string,
   template?: PDFDocument,
+  shaped: ShapedText = new Map(),
 ): Promise<Uint8Array> => {
+  await loadCertificateTextFonts(JSON.stringify([data.recipientName, data.recipientData, config.organizationName, config.fields.map(({ label }) => label)]));
   const pdfDoc = await PDFDocument.create();
-  const page = template
-    ? pdfDoc.addPage((await pdfDoc.copyPages(template, [0]))[0])
-    : pdfDoc.addPage([config.width, config.height]);
+  const [page, ...extraPages] = template
+    ? (await pdfDoc.copyPages(template, template.getPageIndices())).map((copy) => pdfDoc.addPage(copy))
+    : [pdfDoc.addPage([config.width, config.height])];
   
   const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
@@ -241,18 +262,20 @@ const renderCertificate = async (
   const t = config.displayToggles || {};
 
   // Draw the recipient-specific QR code.
-  if (t.showQrCode !== false) {
+  let qrImg: PDFImage | undefined;
+  if (t.showQrCode !== false || extraPages.length) {
     const qrUrl = await buildQrDataUrl(`${verifyBaseUrl}/verify/${data.verificationToken}`);
     const qrBytes = Uint8Array.from(atob(qrUrl.split(",")[1]), (c) => c.charCodeAt(0));
-    const qrImg = await pdfDoc.embedPng(qrBytes);
-    
+    qrImg = await pdfDoc.embedPng(qrBytes);
+  }
+  if (t.showQrCode !== false && qrImg) {
     const qrSize = Math.max(24, Math.min(240, t.qrSize ?? 80));
     const qx = ((t.qrCodeX ?? 90) / 100) * config.width - qrSize / 2;
     // Remember PDF is bottom-up
     const qy = config.height - (((t.qrCodeY ?? 90) / 100) * config.height) - qrSize / 2;
     page.drawImage(qrImg, { x: qx, y: qy, width: qrSize, height: qrSize });
     
-    const caption = certificateTextDefaults.qrCaption;
+    const caption = config.showQertiva ? certificateTextDefaults.brandedQrCaption : certificateTextDefaults.qrCaption;
     await drawText(caption.text, caption, "#808080", t.qrCodeX ?? 90,
       (config.height - qy + caption.gap) * 100 / config.height, "center", "top");
   }
@@ -279,6 +302,22 @@ const renderCertificate = async (
       ...f,
       maxWidth: certificateFieldWidth(f.maxWidth, config.width),
     }, f.fontColor || "#000000", f.xPosition, f.yPosition, f.textAlign, f.verticalAlign);
+  }
+
+  // 7. The pages behind the certificate. The same QR code verifies all of them.
+  if (extraPages.length && qrImg) {
+    const writer = pageWriter(pdfDoc, { regular: helvetica, bold: helveticaBold }, shaped);
+    const issuer = sanitizeText(config.organizationName);
+    const caption = config.showQertiva ? certificateTextDefaults.brandedQrCaption : certificateTextDefaults.qrCaption;
+    for (const [index, extra] of (config.pages ?? []).entries()) {
+      await drawPageContent(extraPages[index], extra, writer, {
+        name: sanitizeText(data.recipientName), code: sanitizeText(data.serialNumber), issuer, data: data.recipientData,
+        issuedOn: longDate(config.issueDate ?? new Date().toISOString()),
+      }, pageColor(config));
+      extraPages[index].drawImage(qrImg, { x: 477, y: 72, width: 70, height: 70 });
+      await writer.text(extraPages[index], caption.text, 452, 772, 120, { size: caption.fontSize, color: "#808080", align: "center" });
+      await writer.text(extraPages[index], `Page ${index + 2} of ${extraPages.length + 1}`, 48, 800, 499, { size: 8, color: "#808080", align: "center" });
+    }
   }
 
   return pdfDoc.save();

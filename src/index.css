@@ -1,4 +1,5 @@
 @import './lib/certificate-fonts.css';
+@import './lib/interface-fonts.css';
 
 /* DM Sans is drawn into Print Desk PDFs and issuer badges. The interface uses Satoshi and Clash Display. */
 @font-face {
@@ -124,6 +125,11 @@
 
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-heading);
+  }
+  /* Tight letter spacing is drawn for Latin letters. In Indian scripts it runs the words together. */
+  :is(h1, h2, h3):not(:lang(en)) {
+    letter-spacing: normal;
+    word-spacing: 0.1em;
   }
 
   ::selection {

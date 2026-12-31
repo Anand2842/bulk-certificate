@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION t.login(_user uuid) RETURNS void LANGUAGE sql AS $$
   SELECT set_config('request.jwt.claim.sub', coalesce(_user::text, ''), true);
 $$;
 CREATE OR REPLACE FUNCTION t.person(_email text, _confirmed boolean DEFAULT true) RETURNS uuid LANGUAGE sql AS $$
-  INSERT INTO auth.users (email, email_confirmed_at) VALUES (_email, CASE WHEN _confirmed THEN now() END) RETURNING id;
+  INSERT INTO auth.users (id, email, email_confirmed_at) VALUES (gen_random_uuid(), _email, CASE WHEN _confirmed THEN now() END) RETURNING id;
 $$;
 CREATE OR REPLACE FUNCTION t.org(_owner uuid, _name text) RETURNS uuid LANGUAGE sql AS $$
   INSERT INTO public.organizations (name, slug, owner_id) VALUES (_name, gen_random_uuid()::text, _owner) RETURNING id;
@@ -30,12 +30,12 @@ BEGIN
     _request);
 END;
 $$;
--- Runs a statement that must fail with this SQLSTATE.
+-- Runs a statement that must fail with this SQLSTATE, or one of several.
 CREATE OR REPLACE FUNCTION t.fails(_sql text, _code text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   BEGIN EXECUTE _sql;
   EXCEPTION WHEN OTHERS THEN
-    IF SQLSTATE = _code THEN RETURN; END IF;
+    IF position(SQLSTATE IN _code) > 0 THEN RETURN; END IF;
     RAISE EXCEPTION 'Expected % but got % (%) from: %', _code, SQLSTATE, SQLERRM, _sql;
   END;
   RAISE EXCEPTION 'Expected % but it succeeded: %', _code, _sql;

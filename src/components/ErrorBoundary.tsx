@@ -4,6 +4,8 @@ import { AlertCircle } from "lucide-react";
 
 interface Props {
   children: ReactNode;
+  /** Shown in place of the full error page, for a part the rest of the page can do without. */
+  fallback?: ReactNode;
 }
 
 interface State {
@@ -27,6 +29,7 @@ class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (this.state.hasError) {
+      if (this.props.fallback !== undefined) return this.props.fallback;
       return (
         <div className="min-h-screen bg-background flex items-center justify-center p-6">
           <div className="text-center max-w-md space-y-4">

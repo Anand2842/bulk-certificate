@@ -22,6 +22,8 @@ interface IssueArgs {
   designs: BatchDesign[];
   organizationId: string;
   batchName: string;
+  /** When the issuer ends validity. Leave it out for a certificate that stays valid for life. */
+  validUntil?: string;
 }
 
 export const useCertificateGeneration = () => {
@@ -29,10 +31,10 @@ export const useCertificateGeneration = () => {
   const submission = useRef<{ key: string; requestId: string } | null>(null);
 
   /** Charge the credits and save every record in one step. Returns the batch ID. */
-  const issueBatch = useCallback(async ({ rows, designs, organizationId, batchName }: IssueArgs): Promise<string> => {
+  const issueBatch = useCallback(async ({ rows, designs, organizationId, batchName, validUntil }: IssueArgs): Promise<string> => {
     setGenerating(true);
     try {
-      const key = JSON.stringify({ organizationId, batchName, designs, rows });
+      const key = JSON.stringify({ organizationId, batchName, designs, rows, validUntil });
       if (submission.current && submission.current.key !== key) {
         throw new Error("A previous submission may already be issued. Restore the previous review settings or check Batches before issuing again.");
       }
@@ -53,6 +55,7 @@ export const useCertificateGeneration = () => {
           verification_fields: design.verificationFields,
         })),
         _request_id: attempt.requestId,
+        ...(validUntil && { _valid_until: validUntil }),
       });
       if (error || !data) {
         // A rejected request issued nothing. Anything else may have gone through, so a retry reuses the request ID.

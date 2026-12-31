@@ -5,6 +5,7 @@ import JSZip from "jszip";
 import { certificateFileName } from "./certificate-file-name";
 import { PRINT_SERVER_BATCH_LIMIT } from "./print-limits";
 import type { Paper, PrintDetails, PrintRecipient } from "./print-types";
+import { indicFamilies } from "./certificate-text";
 
 const point = (mm: number) => mm * 72 / 25.4;
 const PAPER: Record<Paper, readonly [number, number]> = { a4: [297, 210], letter: [279.4, 215.9] };
@@ -117,7 +118,7 @@ function fitText(text: string, size: number, maximumWidth: number, measured: num
 }
 
 const browserFont = (weight: string, size: number) =>
-  weight + " " + size + 'px "DM Sans", "Noto Sans Devanagari", system-ui, sans-serif';
+  `${weight} ${size}px "DM Sans", ${indicFamilies}, system-ui, sans-serif`;
 
 async function drawText(
   pdf: PDFDocument, page: PDFPage, embedded: { font: PDFFont; characters: Set<number> },

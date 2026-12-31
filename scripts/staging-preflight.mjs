@@ -78,8 +78,8 @@ if (!existsSync(vercelConfigPath)) {
   try {
     const config = JSON.parse(readFileSync(vercelConfigPath, "utf8"));
     const hasSpaFallback = Array.isArray(config.rewrites)
-      && config.rewrites.some((rewrite) => rewrite.destination === "/index.html");
-    if (!hasSpaFallback) fail("vercel.json must rewrite unknown routes to /index.html.");
+      && config.rewrites.some((rewrite) => rewrite.destination === "/app.html");
+    if (!hasSpaFallback) fail("vercel.json must send app pages to /app.html.");
   } catch {
     fail("vercel.json is not valid JSON.");
   }

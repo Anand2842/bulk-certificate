@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 /** What an account can issue now: this year's free certificates first, then bought credits. */
 export interface CertificateUsage {
+  plan: "free" | "starter" | "growth" | "institute" | "enterprise";
   state: "open" | "review" | "held" | "confirm_email" | "disposable_email" | "confirm_phone";
   free_limit: number;
   free_used: number;
@@ -10,6 +11,9 @@ export interface CertificateUsage {
   paid_left: number;
   available: number;
 }
+
+/** Growth upwards: only the issuer's name shows, and the full analytics open. The database decides; this only picks what to show. */
+export const hasGrowthPlan = (usage?: CertificateUsage) => Boolean(usage && usage.plan !== "free" && usage.plan !== "starter");
 
 /** Leave out the workspace to ask about the signed-in account. The issuer is the name that will be printed. */
 export async function loadCertificateUsage(organizationId?: string, issuer?: string) {
@@ -23,7 +27,13 @@ export const usageKey = "certificate-usage";
 export const count = (value: number, noun = "certificate") => `${value.toLocaleString("en-IN")} ${noun}${value === 1 ? "" : "s"}`;
 
 export const longDate = (value: string) =>
-  new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+
+/** What issuing this many takes, and what is left after it. Free certificates go first, as in the database. */
+export function creditUse({ free_left, paid_left }: CertificateUsage, quantity: number) {
+  const free = Math.min(quantity, free_left);
+  return { free, paid: quantity - free, freeAfter: free_left - free, paidAfter: paid_left - (quantity - free) };
+}
 
 /** The upgrade prompt, from 80% of the free certificates. Nothing is shown to someone who has bought enough. */
 export function usagePrompt({ state, free_limit, free_used, paid_left, resets_at }: CertificateUsage) {

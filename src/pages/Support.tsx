@@ -1,7 +1,10 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Loader2, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { FeedbackPanel } from "@/components/Feedback";
+import { SwitchesPanel, OfferQueue, TestMessages } from "@/components/SupportPanels";
+import { ChangeForm, List, Loading, Panel, Problem, selectStyle } from "@/components/support-ui";
 import { EmailCertificate } from "@/components/CertificateLifecycleDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +23,8 @@ type OrganisationView = {
   owner: { email: string | null; confirmed: boolean; last_sign_in_at: string | null };
   usage: { allowance_key: string | null; state: string; review_reason: string | null; yearly_limit: number; used: number; remaining: number; resets_at: string | null };
   paid_left: number;
+  plan: string;
+  plan_set: boolean;
   orders: CreditOrder[];
   batches: { id: string; name: string; total_count: number; status: string; created_at: string; emails_delivered: number; emails_failed: number }[];
   print_orders: { id: string; event_name: string; status: string; quantity: number; created_at: string }[];
@@ -103,63 +108,16 @@ const Support = () => {
               </ul>
             )}
           </Panel>
-        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /></>}
+        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><OfferQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /><SwitchesPanel /><FeedbackPanel /><TestMessages /></>}
     </div>
   );
 };
 
-const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section aria-label={title} className="workspace-panel space-y-3 p-4 sm:p-5"><h2 className="text-lg font-extrabold">{title}</h2>{children}</section>
-);
-const Loading = () => <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
-const Problem = ({ error }: { error: unknown }) => <p role="alert" className="text-sm text-destructive">{errorMessage(error, "Could not load this. Try again.")}</p>;
 const Facts = ({ items }: { items: [string, ReactNode][] }) => (
   <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
     {items.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-muted-foreground">{label}</dt><dd className="break-words font-semibold tabular-nums">{value}</dd></div>)}
   </dl>
 );
-const List = ({ empty, children }: { empty: string; children: ReactNode[] }) =>
-  children.length ? <ul className="max-h-80 divide-y overflow-auto text-sm">{children}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>;
-
-/** Every change asks for a reason. A repeated press reuses the request ID, so it counts once. */
-function ChangeForm({ label, danger, children, onSubmit }: {
-  label: string;
-  danger?: boolean;
-  children?: ReactNode;
-  onSubmit: (reason: string, requestId: string, form: FormData) => Promise<string>;
-}) {
-  const request = useRef(crypto.randomUUID());
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const element = event.currentTarget;
-    const form = new FormData(element);
-    setBusy(true);
-    try {
-      setMessage({ text: await onSubmit(String(form.get("reason")), request.current, form) });
-      request.current = crypto.randomUUID();
-      element.reset();
-      await queryClient.invalidateQueries({ predicate: ({ queryKey }) => String(queryKey[0]).startsWith("support-") });
-    } catch (error) {
-      setMessage({ text: errorMessage(error, "Could not save this change."), error: true });
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <form onSubmit={(event) => void submit(event)} className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {children}
-        <Input name="reason" aria-label="Reason" placeholder="Reason" minLength={3} maxLength={500} required className="min-w-48 flex-1" />
-        <Button type="submit" variant={danger ? "destructive" : "outline"} disabled={busy}>{busy && <Loader2 className="animate-spin" />} {label}</Button>
-      </div>
-      {message && <p role={message.error ? "alert" : "status"} className={`text-sm ${message.error ? "text-destructive" : "text-muted-foreground"}`}>{message.text}</p>}
-    </form>
-  );
-}
-const selectStyle = "h-11 rounded-lg border bg-card px-3 text-sm";
 
 function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (code: string) => void }) {
   const organisation = useQuery({
@@ -174,13 +132,13 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
   if (organisation.isPending) return <Loading />;
   if (organisation.isError) return <Problem error={organisation.error} />;
   if (!organisation.data) return <p>Organisation not found.</p>;
-  const { name, created_at, owner, usage, paid_left, orders, batches, print_orders, entries, actions } = organisation.data;
+  const { name, created_at, owner, usage, paid_left, plan, plan_set, orders, batches, print_orders, entries, actions } = organisation.data;
 
   return (
     <>
       <Panel title={name}>
         <Facts items={[["Owner", owner.email ?? "—"], ["Email confirmed", owner.confirmed ? "Yes" : "No"], ["Last sign-in", when(owner.last_sign_in_at)], ["Created", when(created_at)],
-          ["Free this year", `${number(usage.used)} of ${number(usage.yearly_limit)}`], ["Bought credits", number(paid_left)], ["Allowance", words(usage.state) + (usage.review_reason ? ` (${words(usage.review_reason)})` : "")], ["Resets", when(usage.resets_at)]]} />
+          ["Free this year", `${number(usage.used)} of ${number(usage.yearly_limit)}`], ["Bought credits", number(paid_left)], ["Plan", `${words(plan)}${plan_set ? " (set by support)" : ""}`], ["Allowance", words(usage.state) + (usage.review_reason ? ` (${words(usage.review_reason)})` : "")], ["Resets", when(usage.resets_at)]]} />
         <form className="flex gap-2 border-t pt-3" onSubmit={(event) => { event.preventDefault(); onCertificate(code.trim()); }}>
           <Input aria-label="Certificate code" placeholder="Certificate code" required value={code} onChange={(event) => setCode(event.target.value)} />
           <Button type="submit" variant="outline">Open certificate</Button>
@@ -203,6 +161,28 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
           <select name="status" aria-label="Free allowance check" className={selectStyle}><option value="cleared">Clear for full use</option><option value="held">Hold free certificates</option></select>
         </ChangeForm>
       </Panel>
+      <Panel title="Change the plan">
+        <p className="text-sm text-muted-foreground">The plan follows the largest pack bought. Set it here for an Enterprise contract. It covers all of this owner’s organisations.</p>
+        <ChangeForm label="Set plan" onSubmit={async (reason, requestId, form) => {
+          const { error } = await supabase.rpc("support_set_plan", { _organization_id: id, _plan: String(form.get("plan")) || null, _reason: reason, _request_id: requestId });
+          if (error) throw error;
+          return "Plan saved.";
+        }}>
+          <select name="plan" aria-label="Plan" className={selectStyle}><option value="">From purchases</option><option value="growth">Growth</option><option value="institute">Institute</option><option value="enterprise">Enterprise</option></select>
+        </ChangeForm>
+      </Panel>
+      <Panel title="Offers, email and testing">
+        <ChangeForm label="Apply" onSubmit={async (reason, _requestId, form) => {
+          const change = String(form.get("change"));
+          const { error } = change === "resume" ? await supabase.rpc("support_resume_email", { _organization_id: id, _reason: reason })
+            : change === "unblock" ? await supabase.rpc("support_unblock_offers", { _organization_id: id, _reason: reason })
+            : await supabase.rpc("support_set_test_organization", { _organization_id: id, _on: change === "test", _reason: reason });
+          if (error) throw error;
+          return "Saved.";
+        }}>
+          <select name="change" aria-label="What to change" className={selectStyle}><option value="resume">Start sending email again</option><option value="unblock">Allow offers again</option><option value="test">Mark as a test organisation</option><option value="real">Mark as a real organisation</option></select>
+        </ChangeForm>
+      </Panel>
       <Panel title="Payments">
         <List empty="No payments.">{orders.map((order) => <OrderItem key={order.id} order={order} />)}</List>
       </Panel>
@@ -214,6 +194,15 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
       </Panel>
       <Panel title="Balance history">
         <List empty="No changes.">{entries.map((entry) => <li key={entry.id} className="py-2">{when(entry.created_at)} · {words(entry.reason)}{entry.free_change ? ` · free ${entry.free_change > 0 ? "+" : ""}${number(entry.free_change)}` : ""}{entry.paid_change ? ` · bought ${entry.paid_change > 0 ? "+" : ""}${number(entry.paid_change)}` : ""}</li>)}</List>
+      </Panel>
+      <Panel title="Close this account">
+        <p className="text-sm text-muted-foreground">Use this when the owner asks for their account to be deleted. It removes the owner’s sign-in and contact details, and every recipient’s email address and phone number, from all of their organisations. Issued certificates keep working. Unused credits are lost, so refund them first. This cannot be undone.</p>
+        <ChangeForm danger label="Close account" onSubmit={async (reason, requestId, form) => {
+          if (String(form.get("confirm")).trim() !== name.trim()) throw new Error("Type the organisation’s name exactly as shown to close the account.");
+          const { error } = await supabase.rpc("support_close_account", { _organization_id: id, _reason: reason, _request_id: requestId });
+          if (error) throw error;
+          return "Account closed. Its certificates still verify.";
+        }}><Input name="confirm" aria-label={`Type ${name} to confirm`} placeholder="Organisation name" required className="w-56" /></ChangeForm>
       </Panel>
       <Panel title="Support actions">
         <List empty="No support actions.">{actions.map((action) => <li key={action.id} className="py-2"><span className="font-semibold">{words(action.action)}</span> · {action.reason}<span className="block break-all text-xs text-muted-foreground">{when(action.created_at)} · {action.actor ?? "Former staff"} · {Object.entries(action.detail).map(([key, value]) => `${words(key)} ${String(value)}`).join(", ")}</span></li>)}</List>
@@ -281,6 +270,13 @@ function CertificatePanel({ code, onOrganisation }: { code: string; onOrganisati
       </Panel>
       {view.kind === "certificate" ? (
         <Panel title="Change this certificate">
+          {view.status === "active" && (
+            <ChangeForm label="Correct name" onSubmit={async (reason, requestId, form) => {
+              const { error } = await supabase.rpc("support_manage_certificate", { _certificate_id: view.id, _action: "correct", _reason: reason, _request_id: requestId, _recipient_name: String(form.get("name")) });
+              if (error) throw error;
+              return "Corrected. The code and QR code are the same. Email it to the recipient again.";
+            }}><Input name="name" aria-label="Correct name" required defaultValue={view.recipient_name} className="w-64" /></ChangeForm>
+          )}
           {view.status !== "reissued" && (
             <ChangeForm label="Reissue" onSubmit={async (reason, requestId, form) => {
               const { error } = await supabase.rpc("support_manage_certificate", { _certificate_id: view.id, _action: "reissue", _reason: reason, _request_id: requestId, _recipient_name: String(form.get("name")) });

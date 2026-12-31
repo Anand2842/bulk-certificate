@@ -1,0 +1,25 @@
+# Font licences
+
+Every font Qertiva ships, and what its licence allows. Add a line here before adding a font.
+
+| Font | Used for | Licence | Licence file | May be in the public repository |
+|---|---|---|---|---|
+| Noto Sans Devanagari | Hindi and Marathi names on certificates | SIL Open Font License 1.1 | `public/fonts/noto-sans-devanagari-OFL.txt` | Yes |
+| Noto Sans Tamil | Tamil names on certificates | SIL Open Font License 1.1 | `public/fonts/noto-sans-tamil-OFL.txt` | Yes |
+| Noto Sans Telugu | Telugu names on certificates | SIL Open Font License 1.1 | `public/fonts/noto-sans-telugu-OFL.txt` | Yes |
+| Noto Sans Kannada | Kannada names on certificates | SIL Open Font License 1.1 | `public/fonts/noto-sans-kannada-OFL.txt` | Yes |
+| Noto Sans Malayalam | Malayalam names on certificates | SIL Open Font License 1.1 | `public/fonts/noto-sans-malayalam-OFL.txt` | Yes |
+| Noto Sans (print) | Print Desk files | SIL Open Font License 1.1 | `public/fonts/noto-sans-print-OFL.txt` | Yes |
+| Cormorant Garamond | Headings | SIL Open Font License 1.1 | `public/fonts/cormorant-garamond-OFL.txt` | Yes |
+| DM Sans | Website text | SIL Open Font License 1.1 | `public/fonts/dm-sans-OFL.txt` | Yes |
+| IBM Plex Mono | Codes | SIL Open Font License 1.1 | `public/fonts/ibm-plex-mono-OFL.txt` | Yes |
+| Satoshi, Clash Display | Website text and headings | Fontshare licence | Not kept here | **No.** `scripts/fetch-fonts.mjs` downloads them at build time |
+
+`scripts/render-sector-designs.mjs` also uses Tiro Devanagari Hindi and the Noto Serif fonts for Tamil, Telugu, Kannada and Malayalam. They come from Google Fonts when the artwork is drawn. Only the finished pictures are shipped, not those fonts.
+
+# Adding or signing off a language
+
+1. Run `node scripts/language-review.mjs`. It writes one page for each Indian language to `output/language-review`.
+2. Send the page to a native speaker. They check the designs, 50 names, the verification page, the emails, the WhatsApp message and the support replies.
+3. Put their corrections in `src/lib/sector-designs.json`, `src/lib/verify-languages.ts`, `supabase/functions/_shared/delivery-languages.ts` and `docs/support-replies.md`. The Hindi and Marathi designs are already public, so a changed one needs a new id. A changed design that was never public can keep its id: delete its picture in `public/designs/sectors` and its sample in `public/samples`, then run both drawing scripts again.
+4. Put the reviewer's name and the date in `supabase/functions/_shared/languages.ts`. That switches the language on. The test in `src/lib/languages.test.tsx` lists the languages that are switched on, so update it too.

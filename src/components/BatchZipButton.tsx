@@ -14,6 +14,7 @@ export function BatchZipButton({ batchId, name, total, label, ...button }: {
   const [done, setDone] = useState<string | null>(null);
   const [result, setResult] = useState<{ total: number; failed: CertificateRecord[] } | null>(null);
   const failed = result?.failed ?? [];
+  const partLabel = parts > 1 ? ` ${part + 1} of ${parts}` : "";
 
   async function download(retry?: CertificateRecord[]) {
     setDone("Preparing…");
@@ -48,8 +49,8 @@ export function BatchZipButton({ batchId, name, total, label, ...button }: {
           ))}
         </select>
       )}
-      <Button {...button} disabled={done !== null || total === 0} aria-label={`Download ZIP for ${name}`} onClick={() => void download()}>
-        {done ? <Loader2 className="animate-spin" /> : <Download />} {done ?? label}
+      <Button {...button} disabled={done !== null || total === 0} aria-label={`Download ZIP${partLabel} for ${name}`} onClick={() => void download()}>
+        {done ? <Loader2 className="animate-spin" /> : <Download />} {done ?? `${label}${partLabel}`}
       </Button>
       {result && failed.length > 0 && (
         <span role="alert" className="flex w-full flex-wrap items-center gap-2 text-left text-sm text-destructive">

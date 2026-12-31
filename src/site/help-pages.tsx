@@ -27,8 +27,8 @@ const articles: Article[] = [
           <>{strong("Spelling:")} names print exactly as typed, so check them before you upload.</>,
         ]} />
       </Block>
-      <Block title="Hindi and other Devanagari names">
-        <p>Type them in Unicode, for example with Google Input Tools. Text in an old font such as Kruti Dev will not print correctly. If you save a CSV from Excel, choose “CSV UTF-8”. If names look like boxes or random letters in the preview, that is the reason.</p>
+      <Block title="Names in Indian languages">
+        <p>Names can be in Hindi, Marathi, Tamil, Telugu, Kannada or Malayalam, and one sheet can mix them with English. Check a few in the preview before you issue. Type them in Unicode, for example with Google Input Tools. Text in an old font such as Kruti Dev will not print correctly. If you save a CSV from Excel, choose “CSV UTF-8”. If names look like boxes or random letters in the preview, that is the reason.</p>
       </Block>
       <Block title="Numbers that start with zero">
         <p>Excel turns 00124 into 124. Select the column, set its format to Text, and then type the numbers.</p>
@@ -46,7 +46,7 @@ const articles: Article[] = [
     body: <>
       <Block title="Prepare the image">
         <Bullets items={[
-          <>{strong("Type:")} PNG or JPEG. If your design is a PDF, a Canva file or a Word file, export it as PNG first.</>,
+          <>{strong("Type:")} PNG, JPEG or a one-page PDF. If your design is a Canva or Word file, export it as one of these first.</>,
           <>{strong("Size for printing:")} 3508 × 2480 pixels for A4 landscape. Smaller images look soft on paper.</>,
           <>{strong("Space:")} leave a clear area for the name, and a plain corner for the QR code.</>,
         ]} />
@@ -76,7 +76,7 @@ const articles: Article[] = [
           ["Verified", "The certificate is genuine."],
           ["Validity ended", "You issued it, and later marked it as expired."],
           ["Revoked", "You cancelled it."],
-          ["Replaced", "You reissued it, for example to correct a name."],
+          ["Replaced", "You issued a new certificate in its place."],
           ["Not recognised", "The code does not match any certificate we hold."],
         ]} />
       </Block>
@@ -128,7 +128,7 @@ const articles: Article[] = [
         <p>The refund is worked out from what you paid per credit. If you bought 500 credits for {formatRupees(creditPacks[1].launchPaise)} and used 100, the refund for the other 400 is {formatRupees(Math.floor(creditPacks[1].launchPaise * 400 / 500))}.</p>
       </Block>
       <Block title="When the money arrives"><p>Within 7 to 10 business days of approval. Your bank may take longer to show it. Your credits page shows when a refund is on its way and when it is complete.</p></Block>
-      <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Reissue the certificate with the correct details. It uses one credit, and the old code then shows that it was replaced.</p></Block>
+      <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Open Manage beside the certificate and choose Correct name. The QR code stays the same and no credit is used. To change anything else, reissue the certificate. That uses one credit, and the old code then shows that it was replaced.</p></Block>
     </>,
   },
 ];

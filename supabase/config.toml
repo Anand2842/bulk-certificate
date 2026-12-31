@@ -9,6 +9,15 @@ verify_jwt = false
 [functions.whatsapp-webhook]
 verify_jwt = false
 
+[functions.scheduled-work]
+verify_jwt = false
+
+[functions.api]
+verify_jwt = false
+
+[functions.crm-connect]
+verify_jwt = false
+
 # These match the live project, so `supabase config push` does not undo them.
 [auth]
 site_url = "https://qertiva.vercel.app"

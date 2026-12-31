@@ -13,7 +13,7 @@ const GRIEVANCE_OFFICER = "Anand, Manager (Operations)";
 const GRIEVANCE_EMAIL = "aanand.ak15@gmail.com";
 
 // The policy wording was supplied on 30 December 2026. Change it only with the approval of whoever signed it off.
-const dates = "Effective date: 30 December 2026. Last updated: 30 December 2026.";
+const dates = "Effective date: 30 December 2026. Last updated: 31 December 2026.";
 const support = `${SUPPORT_EMAIL} · ${SUPPORT_PHONE}`;
 const officer = `${GRIEVANCE_OFFICER} · ${GRIEVANCE_EMAIL} · ${SUPPORT_PHONE}`;
 
@@ -68,7 +68,7 @@ const terms: Section[] = [
   ["6. QR verification and validity",
     "6.1 Every certificate generated on Qertiva, free or paid, carries a unique QR code and code number. QR verification is provided for the lifetime of the certificate, for as long as Qertiva operates, at no additional or renewal fee. There is no yearly rent on issued certificates.",
     "6.2 Scanning the QR code or entering the code number shows the recipient name, issuer, issue date, code number, current status, and only the additional fields you chose to publish. Verification is free and requires no account.",
-    "6.3 By default, certificates do not expire. If you expire a certificate, the record remains and a scan shows that validity has ended. You may revoke, expire and reissue certificates from your dashboard; the original code always shows current status.",
+    "6.3 By default, certificates do not expire. You may optionally set a validity/expiry period for certificates that should expire (for example compliance or safety training). After an issuer-set expiry, the record remains and a scan shows that validity has ended. You may revoke, expire and reissue certificates from your dashboard; the original code always shows current status.",
     "6.4 “Lifetime” means the operating life of the Qertiva service. If we ever discontinue Qertiva, we will give reasonable advance notice and provide account holders a data export of their certificate records so verification history is not lost without warning. We do not guarantee verification after the service is discontinued following such notice and export.",
     "6.5 Verification availability depends on internet connectivity and third-party infrastructure. We work to keep verification continuously available but do not guarantee uninterrupted access; temporary unavailability does not invalidate a certificate."],
   ["7. Credits, pricing and payment",
@@ -124,7 +124,7 @@ const privacy: Section[] = [
     ]} />,
     "We collect only data needed for these purposes. Where we ask for consent (for example optional marketing messages), you may withdraw it as easily as you gave it, without affecting processing already done or processing required to provide the service or meet legal duties."],
   ["3. Public verification — important",
-    "Scanning a certificate QR code or entering its code number displays the recipient name, issuer name, issue date, code number and current status (valid, validity ended where the issuer expired the certificate, revoked, replaced, or not recognised), plus only the additional fields the issuer chose to publish. Other spreadsheet columns are not displayed.",
+    "Scanning a certificate QR code or entering its code number displays the recipient name, issuer name, issue date, code number and current status (valid, validity ended where the issuer set an expiry, revoked, replaced, or not recognised), plus only the additional fields the issuer chose to publish. Other spreadsheet columns are not displayed.",
     "Issuing organisations must not place sensitive personal data (such as Aadhaar numbers, financial details or health information) on certificates or in published fields. Recipients who believe a certificate about them is wrong should first contact the issuing organisation; we will assist and act on the issuer’s instructions or as required by law."],
   ["4. How we share data",
     "We do not sell personal data. We share it only:",
@@ -172,7 +172,7 @@ const refunds: Section[] = [
   ["5. What is not refundable",
     ["Credits already consumed to generate certificates, except under §4.",
       "Free-tier certificates or free allowance (no monetary value; not transferable or exchangeable).",
-      "Purchases where certificates were generated with incorrect names/details supplied by you; corrections are by reissue using credits, unless the error was ours.",
+      "Purchases where certificates were generated with incorrect names/details supplied by you; you can correct a recipient’s name up to 3 times without using credits, and other corrections are by reissue using credits, unless the error was ours.",
       "Accounts suspended or closed for breach of Terms, free-tier abuse or fraud, in respect of credits obtained or used in connection with that breach, to the extent permitted by law.",
       "Enterprise/custom orders after work has begun, except as agreed in writing for that order."]],
   ["6. Launch-offer purchases",

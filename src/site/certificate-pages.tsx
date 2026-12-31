@@ -134,7 +134,7 @@ const pages: CertificatePage[] = [
     faqs: [
       { question: "Is there one official format in India?", answer: "No single format covers all training. Government schemes and some regulated trades have their own. For your own programmes, you decide the layout." },
       { question: "Will an employee ID such as 00124 keep its zeros?", answer: "Yes in a CSV file, if the zeros are in the file. In Excel, format the column as Text before typing, or Excel removes them." },
-      { question: "What if someone’s name is wrong?", answer: "Reissue the certificate with the correct name. The old code then shows that it was replaced." },
+      { question: "What if someone’s name is wrong?", answer: "Correct the name on the issued certificate. The QR code stays the same and shows the new name." },
     ],
     related: ["computer-course-certificate-format", "employee-appreciation-certificate-format", "workshop-certificate-template"],
   },

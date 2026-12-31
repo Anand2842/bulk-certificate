@@ -5,27 +5,51 @@ import {
 } from "./certificate-layout";
 
 const vectorFamily = "Arial, Helvetica, sans-serif";
-const shapedFamily = `"Noto Sans Devanagari", ${vectorFamily}`;
+/** South Indian scripts. Each font is large, so it is fetched only when the text needs it. */
+const scriptFonts = [
+  { family: "Noto Sans Kannada", letters: /[\u0C80-\u0CFF]/, sample: "ಕನ್ನಡ" },
+  { family: "Noto Sans Malayalam", letters: /[\u0D00-\u0D7F]/, sample: "മലയാളം" },
+  { family: "Noto Sans Tamil", letters: /[\u0B80-\u0BFF]/, sample: "தமிழ்" },
+  { family: "Noto Sans Telugu", letters: /[\u0C00-\u0C7F]/, sample: "తెలుగు" },
+];
+/** Fonts for every Indian script a certificate can print, in CSS order. */
+export const indicFamilies = ["Noto Sans Devanagari", ...scriptFonts.map(({ family }) => family)].map((family) => `"${family}"`).join(", ");
+const shapedFamily = `${indicFamilies}, ${vectorFamily}`;
 export const certificateTextDefaults = {
   qrCaption: { text: "Scan to verify", fontSize: 7, gap: 2 },
+  brandedQrCaption: { text: "Scan to verify · Qertiva", fontSize: 7, gap: 2 },
   certificateId: { fontSize: 9 },
   issuer: { fontSize: 10, fontWeight: "bold" },
 } as const;
 
-let fontsReady: Promise<void> | undefined;
+const fontsReady = new Map<string, Promise<void>>();
 let measureContext: CanvasRenderingContext2D | null = null;
 
-export function loadCertificateTextFonts() {
-  if (typeof document === "undefined" || !document.fonts) return Promise.resolve();
-  return fontsReady ??= Promise.all([
-    document.fonts.load('400 24px "Noto Sans Devanagari"', "प्रज्ञा"),
-    document.fonts.load('700 24px "Noto Sans Devanagari"', "प्रज्ञा"),
+function loadFont(family: string, sample: string) {
+  const loaded = fontsReady.get(family) ?? Promise.all([
+    document.fonts.load(`400 24px "${family}"`, sample),
+    document.fonts.load(`700 24px "${family}"`, sample),
   ]).then((faces) => {
-    if (faces.some((matches) => !matches.length)) throw new Error("Certificate Devanagari font is unavailable.");
+    if (faces.some((matches) => !matches.length)) throw new Error(`Certificate font ${family} is unavailable.`);
   }).catch((error) => {
-    fontsReady = undefined;
+    fontsReady.delete(family);
     throw error;
   });
+  fontsReady.set(family, loaded);
+  return loaded;
+}
+
+/** The South Indian fonts this text needs, as a stable string. */
+export const scriptFontsFor = (text: string) =>
+  scriptFonts.filter(({ letters }) => letters.test(text)).map(({ family }) => family).join();
+
+/** Call with everything about to be drawn: text is measured, so its font must be ready first. */
+export async function loadCertificateTextFonts(text = "") {
+  if (typeof document === "undefined" || !document.fonts) return;
+  await Promise.all([
+    loadFont("Noto Sans Devanagari", "प्रज्ञा"),
+    ...scriptFonts.filter(({ letters }) => letters.test(text)).map(({ family, sample }) => loadFont(family, sample)),
+  ]);
 }
 
 export function certificateCanvasFont(fontSize: number, isBold: boolean) {

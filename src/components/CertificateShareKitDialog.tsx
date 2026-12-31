@@ -11,7 +11,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import {
   certificateBadgeFileName, certificateShareText, createCertificateShareBadge, createCertificateShareQr,
 } from "@/lib/certificate-share-kit";
-import { certificateShareLink } from "@/lib/verify-link";
+import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 
 export type ShareableCertificate = Pick<Tables<"certificates">, "id" | "organization_id">;
 
@@ -50,18 +50,19 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
     queryKey: ["certificate-share-issuer", certificate.id],
     enabled: verifiedActive,
     queryFn: async ({ signal }) => {
-      const [workspace, issued] = await Promise.all([
+      const [workspace, issued, ownBrand] = await Promise.all([
         supabase.from("organizations").select("name, logo_url, brand_primary_color, brand_accent_color")
           .eq("id", certificate.organization_id).abortSignal(signal).single(),
         supabase.rpc("get_org_branding_for_certificate", { _cert_id: certificate.id }).abortSignal(signal),
+        supabase.rpc("has_growth_plan", { _organization_id: certificate.organization_id }).abortSignal(signal),
       ]);
-      if (workspace.error || issued.error) throw workspace.error ?? issued.error;
-      return { ...workspace.data, name: issued.data[0]?.org_name ?? workspace.data.name };
+      if (workspace.error || issued.error || ownBrand.error) throw workspace.error ?? issued.error ?? ownBrand.error;
+      return { ...workspace.data, showQertiva: !ownBrand.data, name: issued.data[0]?.org_name ?? workspace.data.name };
     },
   });
 
   const link = verifiedActive && certificateQuery.data?.verification_token
-    ? certificateShareLink(window.location.origin, certificateQuery.data.verification_token) : "";
+    ? certificateShareLink(verifyOrigin(), certificateQuery.data.verification_token) : "";
   const issuer = issuerQuery.isFetchedAfterMount && !issuerQuery.isError ? issuerQuery.data : undefined;
   const shareText = link && issuer ? certificateShareText(issuer.name, link) : "";
   const filesKey = link && issuer ? JSON.stringify([link, issuer, retryFiles]) : "";
@@ -85,7 +86,7 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
       const prepared = { key: filesKey, qrPng: makeUrl(qr.png), qrSvg: makeUrl(qr.svg) };
       setFiles(prepared);
       try {
-        const badge = await createCertificateShareBadge(brand, qr.canvas, controller.signal);
+        const badge = await createCertificateShareBadge(brand, qr.canvas, brand.showQertiva, controller.signal);
         if (!controller.signal.aborted) setFiles({ ...prepared, badge: makeUrl(badge.png), logoMissing: badge.logoMissing });
       } catch {
         if (!controller.signal.aborted) setFileError({ key: filesKey, message: "Could not create the issuer badge." });

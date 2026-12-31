@@ -1,15 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
 import { Link, useParams } from "react-router-dom";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { LinkedInShare } from "@/components/LinkedInShare";
-import { PublicLayout } from "@/components/PublicLayout";
+import { IssuerBrand, PublicLayout } from "@/components/PublicLayout";
+import { RecipientShare } from "@/components/RecipientShare";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { certificateFileName, saveCertificateFile } from "@/lib/certificate-download";
 import type { GenerationConfig } from "@/lib/certificate-generator";
 import { longDate } from "@/lib/usage";
+import { errorMessage } from "@/lib/utils";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 
 interface RecipientView {
@@ -19,8 +23,10 @@ interface RecipientView {
   recipient_data: Record<string, string>;
   status: string;
   issued_at: string;
+  valid_until: string | null;
   org_name: string;
   org_logo_url: string | null;
+  show_qertiva: boolean;
   title: string;
   config: GenerationConfig | null;
 }
@@ -53,17 +59,22 @@ const RecipientCertificate = () => {
     if (loaded) void supabase.rpc("log_recipient_event", { _token: token, _event: "certificate_view" }).then(() => {});
   }, [loaded, token]);
 
+  async function makePdf() {
+    if (!view?.config) throw new Error("Ask the issuer for this certificate.");
+    const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
+    const render = await prepareCertificateRenderer(view.config, verifyOrigin());
+    return render({
+      recipientName: view.recipient_name, recipientData: view.recipient_data,
+      serialNumber: view.serial_number, verificationToken: view.verification_token,
+    });
+  }
+
   async function download() {
     if (!view?.config) return;
     setBusy(true);
     setError("");
     try {
-      const { prepareCertificateRenderer } = await import("@/lib/certificate-generator");
-      const render = await prepareCertificateRenderer(view.config, verifyOrigin());
-      const bytes = await render({
-        recipientName: view.recipient_name, recipientData: view.recipient_data,
-        serialNumber: view.serial_number, verificationToken: view.verification_token,
-      });
+      const bytes = await makePdf();
       saveCertificateFile(new Blob([bytes], { type: "application/pdf" }), certificateFileName(view.recipient_name, view.serial_number));
       log("certificate_download");
     } catch {
@@ -75,9 +86,10 @@ const RecipientCertificate = () => {
 
   const valid = view?.status === "active" || view?.status === "ended";
   return (
-    <PublicLayout>
+    <PublicLayout brand={certificate.isPending ? <span /> : view?.show_qertiva === false ? <IssuerBrand name={view.org_name} /> : undefined}>
       <Helmet>
-        <title>{view ? `Your certificate from ${view.org_name}` : "Your certificate · Qertiva"}</title>
+        <title>{view ? `Your certificate from ${view.org_name}` : certificate.isPending ? "Your certificate" : "Your certificate · Qertiva"}</title>
+        {view?.show_qertiva === false && <link rel="icon" href={view.org_logo_url || "data:,"} />}
         {/* This address is private to the recipient. */}
         <meta name="robots" content="noindex" />
         <meta name="referrer" content="no-referrer" />
@@ -101,7 +113,7 @@ const RecipientCertificate = () => {
               <p className="mt-2 break-words text-muted-foreground">{valid ? `${view.title}, issued by ${view.org_name}` : `${view.org_name} ${statusText[view.status] ?? "has changed this certificate."}`}</p>
             </div>
             <dl className="divide-y text-sm">
-              {[["Issued on", longDate(view.issued_at)], ["Code number", view.serial_number]].map(([label, value]) => (
+              {[["Issued on", longDate(view.issued_at)], ...(view.valid_until ? [["Valid until", longDate(view.valid_until)]] : []), ["Code number", view.serial_number]].map(([label, value]) => (
                 <div key={label} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="break-all text-right font-medium">{value}</dd></div>
               ))}
             </dl>
@@ -112,18 +124,55 @@ const RecipientCertificate = () => {
             {view.status === "active" && (
               <section aria-labelledby="share-heading" className="space-y-3 border-t pt-5">
                 <h2 id="share-heading" className="font-bold">Share it</h2>
-                <LinkedInShare onUse={log} certificate={{
-                  title: view.title, issuer: view.org_name, issuedAt: view.issued_at, code: view.serial_number,
-                  link: certificateShareLink(verifyOrigin(), view.verification_token),
-                }} />
+                <RecipientShare token={token} makePdf={view.config ? makePdf : undefined} color={view.config?.organizationColor} showQertiva={view.show_qertiva !== false}
+                  certificate={{
+                    title: view.title, issuer: view.org_name, issuedAt: view.issued_at, code: view.serial_number,
+                    link: certificateShareLink(verifyOrigin(), view.verification_token),
+                  }} />
                 <p className="text-xs text-muted-foreground">Sharing uses the public verification page. This page stays private to you.</p>
               </section>
             )}
             <Link to={`/verify/${view.verification_token}`} className="inline-block text-sm font-semibold text-primary underline-offset-2 hover:underline">Open the verification page</Link>
+            {valid && <WrongDetails token={token} issuer={view.org_name} currentName={view.recipient_name} />}
+            {view.show_qertiva !== false && <p className="text-center text-xs text-muted-foreground">Issued with <Link to="/" className="font-semibold underline-offset-2 hover:underline">Qertiva</Link></p>}
           </div>
         )}
     </PublicLayout>
   );
 };
+
+function WrongDetails({ token, issuer, currentName }: { token: string; issuer: string; currentName: string }) {
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = useState("");
+
+  async function send(event: FormEvent) {
+    event.preventDefault();
+    setState("sending");
+    setError("");
+    const { error: failure } = await supabase.rpc("request_correction", { _token: token, _name: name, _message: message });
+    if (failure) setError(errorMessage(failure, "Could not send your message. Try again."));
+    else { setMessage(""); setName(""); }
+    setState(failure ? "idle" : "sent");
+  }
+
+  return (
+    <details className="border-t pt-5">
+      <summary className="cursor-pointer text-sm font-bold">Is something wrong on this certificate?</summary>
+      {state === "sent" ? <p role="status" className="mt-3 text-sm text-muted-foreground">Sent to {issuer}. They will approve or decline it. If they approve, this same page and QR code will show the change.</p> : (
+        <form className="mt-3 space-y-2" onSubmit={(event) => void send(event)}>
+          <Label htmlFor="correct-name">Correct spelling of your name</Label>
+          <Input id="correct-name" maxLength={200} value={name} placeholder={currentName} autoComplete="name" onChange={(event) => setName(event.target.value)} />
+          <Label htmlFor="wrong-details">Anything else for {issuer}</Label>
+          <Textarea id="wrong-details" maxLength={500} value={message}
+            onChange={(event) => setMessage(event.target.value)} />
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <Button type="submit" variant="outline" disabled={state === "sending" || !(message.trim() || name.trim())}>{state === "sending" ? "Sending…" : "Send to the issuer"}</Button>
+        </form>
+      )}
+    </details>
+  );
+}
 
 export default RecipientCertificate;

@@ -3,6 +3,7 @@ import { downloadPrintFile, PRINT_BUCKET, unwrap } from "./print-desk";
 import { PRINT_BROWSER_BATCH_LIMIT } from "./print-limits";
 import { extractPrintPage, printSampleRows, renderPrintPdf } from "./print-renderer";
 import type { PrintIssuance, PrintOrder, PrintProof, PrintRecipient } from "./print-types";
+import { verifyOrigin } from "./verify-link";
 
 /** Press files are cleared 30 days after an order closes. A closed order is never updated again. */
 export const pressFilesCleared = (order: PrintOrder) =>
@@ -10,7 +11,7 @@ export const pressFilesCleared = (order: PrintOrder) =>
 
 // Artwork and details are locked after release, so a cleared file can be drawn again exactly.
 const draw = async (order: PrintOrder, rows: PrintRecipient[], settings = {}) =>
-  renderPrintPdf(order, await downloadPrintFile(order.artwork_path), rows, window.location.origin, settings);
+  renderPrintPdf(order, await downloadPrintFile(order.artwork_path), rows, verifyOrigin(), settings);
 
 const stored = (path: string) => downloadPrintFile(path).catch(() => null);
 

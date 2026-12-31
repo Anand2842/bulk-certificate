@@ -8,6 +8,7 @@ import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import UseCases from "@/components/landing/UseCases";
 import { DesignLibrary } from "@/components/DesignGallery";
+import { designLanguages } from "@/lib/certificate-designs";
 import HowItWorks from "@/components/landing/HowItWorks";
 import Idea from "@/components/landing/Idea";
 import { SectionMark } from "@/components/landing/SectionMark";
@@ -74,7 +75,7 @@ export default function Index() {
               <SectionMark>Certificate templates</SectionMark>
               <h2 id="templates" tabIndex={-1} className="landing-title">Beautiful first. <em>Verifiable always.</em></h2>
             </div>
-            <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing, in English, Hindi or Marathi. Or bring your own blank template. Your identity stays yours.</p>
+            <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing, in {designLanguages}. Or bring your own blank template. Your identity stays yours.</p>
           </div>
           <DesignLibrary publicSite />
         </section>

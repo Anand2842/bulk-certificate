@@ -16,6 +16,7 @@ import {
   printAssetPath, saveRoster, unwrap, uploadPrintFile,
 } from "@/lib/print-desk";
 import { clearUnneededPrintFiles, eachPressFile, pressFilesCleared, proofSample, reprintPage } from "@/lib/print-files";
+import { issuingOrigin, verifyOrigin } from "@/lib/verify-link";
 import { checkPrintNames, createPrintZip, printManifest, printSampleRows, renderPrintPdf } from "@/lib/print-renderer";
 import { PRINT_BROWSER_BATCH_LIMIT } from "@/lib/print-limits";
 import type { PrintGeneration, PrintIssuance, PrintOrderView, PrintProof, PrintStatus } from "@/lib/print-types";
@@ -160,7 +161,7 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
   const sample = async () => {
     await checkPrintNames(order, newRows);
     return renderPrintPdf(order, await downloadPrintFile(order.artwork_path),
-      printSampleRows(newRows), window.location.origin, { proof: true });
+      printSampleRows(newRows), verifyOrigin(), { proof: true });
   };
   const sendProof = () => run("Preparing proof", async () => {
     const path = printAssetPath(order, "proof", "pdf");
@@ -171,6 +172,7 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
   });
   const release = () => run(useWorker ? "Queueing press PDF" : "Generating press PDF", async () => {
     if (!currentProof || view.print_rows.length > view.balance) throw new Error("Add credits before releasing this proof.");
+    const origin = issuingOrigin();
     if (useWorker) {
       unwrap(await supabase.rpc("queue_print_generation", {
         _id: order.id, _revision: order.revision, _proof_id: currentProof.id,
@@ -180,7 +182,7 @@ function OrderWorkspace({ view, refresh }: { view: PrintOrderView; refresh: () =
     }
     const path = printAssetPath(order, "press", "pdf");
     const file = await renderPrintPdf(order, await downloadPrintFile(order.artwork_path), view.print_rows,
-      window.location.origin, { onProgress: (done) => setProgress(done + " / " + view.print_rows.length) });
+      origin, { onProgress: (done) => setProgress(done + " / " + view.print_rows.length) });
     await uploadPrintFile(path, file);
     unwrap(await supabase.rpc("release_print_order", {
       _id: order.id, _revision: order.revision, _proof_id: currentProof.id, _path: path,

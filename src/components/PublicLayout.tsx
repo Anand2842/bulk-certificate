@@ -5,7 +5,8 @@ import { Brand } from "@/components/Brand";
 // Kept out of the verification page, which has to open quickly on a phone.
 const PublicArtwork = lazy(() => import("@/components/PublicArtwork"));
 
-export function PublicLayout({ children, artwork = false }: { children: ReactNode; artwork?: boolean }) {
+/** `brand` replaces Qertiva's logo in the header, for issuers whose plan shows only their own name. */
+export function PublicLayout({ children, artwork = false, brand = <Brand />, verifyLabel = "Verify a certificate" }: { children: ReactNode; artwork?: boolean; brand?: ReactNode; verifyLabel?: string }) {
   const { state } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -22,8 +23,8 @@ export function PublicLayout({ children, artwork = false }: { children: ReactNod
     <div className="min-h-screen">
       <header className="border-b bg-card">
         <div className="page-width flex min-h-16 items-center justify-between gap-3">
-          <Brand />
-          <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">Verify a certificate</Link>
+          {brand}
+          <Link to="/verify" className="rounded-md px-2 py-2 text-sm font-semibold text-primary">{verifyLabel}</Link>
         </div>
       </header>
       <main ref={main} className={`page-width py-8 sm:py-14 ${artwork ? "lg:grid lg:grid-cols-[1fr_1.1fr] lg:items-stretch lg:gap-6" : ""}`}>
@@ -41,3 +42,10 @@ export function PublicLayout({ children, artwork = false }: { children: ReactNod
     </div>
   );
 }
+
+export const IssuerBrand = ({ name, logo }: { name: string; logo?: string | null }) => (
+  <span className="flex min-w-0 items-center gap-2 font-extrabold">
+    {logo && <img src={logo} alt="" className="size-8 shrink-0 rounded object-contain" />}
+    <span className="truncate">{name}</span>
+  </span>
+);

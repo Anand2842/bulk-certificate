@@ -1,0 +1,170 @@
+import type { offerReasons } from "./scan-offer";
+import type { LanguageCode } from "../../supabase/functions/_shared/languages.ts";
+
+export { fillText, isSignedOff, languages, shownLanguage, type LanguageCode } from "../../supabase/functions/_shared/languages.ts";
+
+type Message = { title: string; text: string };
+export type VerifyText = {
+  pageTitle: string; intro: string; codeLabel: string; verify: string; retry: string; linkedIn: string; problem: string; verifiedBy: string;
+  results: Record<"active" | "revoked" | "ended" | "expired" | "reissued" | "notFound" | "tooMany" | "offline", Message>;
+  rows: Record<"issuedTo" | "issuedBy" | "issuedOn" | "validUntil" | "codeNumber" | "status", string>;
+  states: Record<"active" | "revoked", string>;
+  offer: Record<"from" | "name" | "mobile" | "consent" | "send" | "sent" | "hide" | "report" | "details" | "more" | "call" | "starts" | "renew" | "renewLine"
+    | "introduction" | "introductionPlain" | "failed" | "wrong" | "anything" | "thanks", string> & { reasons: Record<keyof typeof offerReasons, string> };
+};
+
+/** `ended` and `expired` are one result to a visitor, so each language writes it once. */
+type Written = Omit<VerifyText, "results"> & { results: Omit<VerifyText["results"], "expired"> };
+
+const written: Record<LanguageCode, Written> = {
+  en: {
+    pageTitle: "Verify a certificate", codeLabel: "Code number or verification code", verify: "Verify", retry: "Retry",
+    intro: "Enter the code number, or scan the QR code on the certificate.",
+    linkedIn: "Is this your certificate? Add it to LinkedIn", verifiedBy: "Verified by",
+    problem: "Is something wrong on this certificate? Only {issuer} can change it, so please ask them.",
+    results: {
+      active: { title: "Verified genuine", text: "This certificate is genuine." },
+      revoked: { title: "Certificate revoked", text: "The issuer has withdrawn this certificate." },
+      ended: { title: "Validity ended", text: "This certificate was genuine. Its validity has ended. The record remains with the issuer." },
+      reissued: { title: "Certificate reissued", text: "This certificate was replaced. Ask the issuer for the current certificate." },
+      notFound: { title: "We cannot verify this certificate", text: "This code does not match a Qertiva record. Check the code and scan again, or ask the issuer to confirm the certificate directly." },
+      tooMany: { title: "Too many codes tried", text: "Many codes from this connection did not match a record. Wait ten minutes, or scan the QR code on the certificate, which still works." },
+      offline: { title: "Connection problem", text: "Check your connection and try again." },
+    },
+    rows: { issuedTo: "Issued to", issuedBy: "Issued by", issuedOn: "Issued on", validUntil: "Valid until", codeNumber: "Code number", status: "Status" },
+    states: { active: "Active", revoked: "Revoked" },
+    offer: { from: "From {issuer}", name: "Your name", mobile: "Mobile number", consent: "I agree that {issuer} may contact me about this", send: "Send", sent: "Sent", hide: "Hide", report: "Report this offer",
+      details: "Ask for details", more: "Find out more", call: "Call", starts: "Starts {date}", renew: "Request renewal", renewLine: "Ask {issuer} to renew this certificate. It stays verifiable either way.", introduction: "Issue certificates like this with Qertiva. {count} free every year, QR verification included.", introductionPlain: "Issue certificates like this. {count} free every year, QR verification included.", failed: "Could not send. Try again.", wrong: "What is wrong?", anything: "Anything to add?", thanks: "Thank you. We will look at it.",
+      reasons: { false_promise: "It promises something false", not_a_course: "It has nothing to do with this certificate", offensive: "It is offensive", pretends_to_be_someone: "It pretends to be someone else", other: "Something else" } },
+  },
+  hi: {
+    pageTitle: "प्रमाणपत्र सत्यापित करें", codeLabel: "कोड नंबर या सत्यापन कोड", verify: "सत्यापित करें", retry: "फिर कोशिश करें",
+    intro: "कोड नंबर डालें, या प्रमाणपत्र पर छपा QR कोड स्कैन करें।",
+    linkedIn: "क्या यह आपका प्रमाणपत्र है? इसे LinkedIn पर जोड़ें", verifiedBy: "सत्यापन:",
+    problem: "क्या इस प्रमाणपत्र में कुछ गलत है? इसे केवल {issuer} बदल सकता है, इसलिए कृपया उनसे पूछें।",
+    results: {
+      active: { title: "सत्यापित, असली प्रमाणपत्र", text: "यह प्रमाणपत्र असली है।" },
+      revoked: { title: "प्रमाणपत्र रद्द किया गया", text: "जारीकर्ता ने यह प्रमाणपत्र वापस ले लिया है।" },
+      ended: { title: "वैधता समाप्त", text: "यह प्रमाणपत्र असली था। इसकी वैधता समाप्त हो गई है। इसका रिकॉर्ड जारीकर्ता के पास है।" },
+      reissued: { title: "प्रमाणपत्र दोबारा जारी किया गया", text: "इस प्रमाणपत्र की जगह नया प्रमाणपत्र जारी हुआ है। नए प्रमाणपत्र के लिए जारीकर्ता से पूछें।" },
+      notFound: { title: "हम इस प्रमाणपत्र को सत्यापित नहीं कर सके", text: "यह कोड Qertiva के किसी रिकॉर्ड से मेल नहीं खाता। कोड जाँचकर फिर से स्कैन करें, या सीधे जारीकर्ता से पुष्टि करें।" },
+      tooMany: { title: "बहुत सारे कोड आज़माए गए", text: "इस कनेक्शन से डाले गए कई कोड किसी रिकॉर्ड से मेल नहीं खाए। दस मिनट रुकें, या प्रमाणपत्र का QR कोड स्कैन करें। वह अब भी काम करता है।" },
+      offline: { title: "कनेक्शन की समस्या", text: "अपना इंटरनेट कनेक्शन जाँचें और फिर कोशिश करें।" },
+    },
+    rows: { issuedTo: "किसे जारी किया गया", issuedBy: "जारीकर्ता", issuedOn: "जारी करने की तारीख", validUntil: "वैधता की अंतिम तारीख", codeNumber: "कोड नंबर", status: "स्थिति" },
+    states: { active: "मान्य", revoked: "रद्द" },
+    offer: { from: "{issuer} की ओर से", name: "आपका नाम", mobile: "मोबाइल नंबर", consent: "मैं सहमत हूँ कि {issuer} इस बारे में मुझसे संपर्क कर सकता है", send: "भेजें", sent: "भेज दिया गया", hide: "छिपाएँ", report: "इस ऑफ़र की शिकायत करें",
+      details: "जानकारी माँगें", more: "और जानें", call: "कॉल करें", starts: "शुरुआत: {date}", renew: "नवीनीकरण का अनुरोध करें", renewLine: "{issuer} से इस प्रमाणपत्र का नवीनीकरण करने को कहें। दोनों स्थितियों में इसे सत्यापित किया जा सकेगा।", introduction: "Qertiva से ऐसे प्रमाणपत्र जारी करें। हर साल {count} मुफ़्त, QR सत्यापन के साथ।", introductionPlain: "ऐसे प्रमाणपत्र जारी करें। हर साल {count} मुफ़्त, QR सत्यापन के साथ।", failed: "भेजा नहीं जा सका। फिर कोशिश करें।", wrong: "क्या गलत है?", anything: "कुछ और बताना चाहेंगे?", thanks: "धन्यवाद। हम इसे देखेंगे।",
+      reasons: { false_promise: "यह झूठा वादा करता है", not_a_course: "इसका इस प्रमाणपत्र से कोई संबंध नहीं है", offensive: "यह आपत्तिजनक है", pretends_to_be_someone: "यह किसी और के नाम का इस्तेमाल करता है", other: "कुछ और" } },
+  },
+  mr: {
+    pageTitle: "प्रमाणपत्र पडताळा", codeLabel: "कोड क्रमांक किंवा पडताळणी कोड", verify: "पडताळा", retry: "पुन्हा प्रयत्न करा",
+    intro: "कोड क्रमांक टाका, किंवा प्रमाणपत्रावरील QR कोड स्कॅन करा.",
+    linkedIn: "हे तुमचे प्रमाणपत्र आहे का? ते LinkedIn वर जोडा", verifiedBy: "पडताळणी:",
+    problem: "या प्रमाणपत्रात काही चूक आहे का? ते फक्त {issuer} बदलू शकतात, म्हणून कृपया त्यांना विचारा.",
+    results: {
+      active: { title: "पडताळणी झाली, प्रमाणपत्र खरे आहे", text: "हे प्रमाणपत्र खरे आहे." },
+      revoked: { title: "प्रमाणपत्र रद्द केले आहे", text: "जारीकर्त्याने हे प्रमाणपत्र मागे घेतले आहे." },
+      ended: { title: "वैधता संपली", text: "हे प्रमाणपत्र खरे होते. त्याची वैधता संपली आहे. त्याची नोंद जारीकर्त्याकडे आहे." },
+      reissued: { title: "प्रमाणपत्र पुन्हा जारी केले आहे", text: "या प्रमाणपत्राऐवजी नवीन प्रमाणपत्र दिले आहे. सध्याच्या प्रमाणपत्रासाठी जारीकर्त्याशी संपर्क साधा." },
+      notFound: { title: "आम्ही हे प्रमाणपत्र पडताळू शकलो नाही", text: "हा कोड Qertiva च्या कोणत्याही नोंदीशी जुळत नाही. कोड तपासून पुन्हा स्कॅन करा, किंवा थेट जारीकर्त्याकडे खात्री करा." },
+      tooMany: { title: "खूप कोड वापरून पाहिले", text: "या कनेक्शनवरून दिलेले अनेक कोड कोणत्याही नोंदीशी जुळले नाहीत. दहा मिनिटे थांबा, किंवा प्रमाणपत्रावरील QR कोड स्कॅन करा. तो अजूनही चालतो." },
+      offline: { title: "कनेक्शनमध्ये अडचण", text: "तुमचे इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा." },
+    },
+    rows: { issuedTo: "कोणाला दिले", issuedBy: "जारीकर्ता", issuedOn: "दिल्याची तारीख", validUntil: "वैधतेची अंतिम तारीख", codeNumber: "कोड क्रमांक", status: "स्थिती" },
+    states: { active: "वैध", revoked: "रद्द" },
+    offer: { from: "{issuer} यांच्याकडून", name: "तुमचे नाव", mobile: "मोबाईल नंबर", consent: "{issuer} यांनी याबाबत माझ्याशी संपर्क साधण्यास माझी संमती आहे", send: "पाठवा", sent: "पाठवले", hide: "लपवा", report: "या ऑफरची तक्रार करा",
+      details: "माहिती मागवा", more: "अधिक जाणून घ्या", call: "कॉल करा", starts: "सुरुवात: {date}", renew: "नूतनीकरणाची विनंती करा", renewLine: "{issuer} यांना या प्रमाणपत्राचे नूतनीकरण करण्यास सांगा. दोन्ही परिस्थितींत ते पडताळता येईल.", introduction: "Qertiva वापरून अशी प्रमाणपत्रे द्या. दरवर्षी {count} मोफत, QR पडताळणीसह.", introductionPlain: "अशी प्रमाणपत्रे द्या. दरवर्षी {count} मोफत, QR पडताळणीसह.", failed: "पाठवता आले नाही. पुन्हा प्रयत्न करा.", wrong: "काय चूक आहे?", anything: "आणखी काही सांगायचे आहे का?", thanks: "धन्यवाद. आम्ही ते पाहू.",
+      reasons: { false_promise: "यात खोटे आश्वासन आहे", not_a_course: "याचा या प्रमाणपत्राशी संबंध नाही", offensive: "हे आक्षेपार्ह आहे", pretends_to_be_someone: "हे दुसऱ्याच्या नावाचा वापर करते", other: "इतर काही" } },
+  },
+  ta: {
+    pageTitle: "சான்றிதழைச் சரிபார்க்கவும்", codeLabel: "குறியீட்டு எண் அல்லது சரிபார்ப்புக் குறியீடு", verify: "சரிபார்க்கவும்", retry: "மீண்டும் முயலவும்",
+    intro: "குறியீட்டு எண்ணை உள்ளிடவும், அல்லது சான்றிதழில் உள்ள QR குறியீட்டை ஸ்கேன் செய்யவும்.",
+    linkedIn: "இது உங்கள் சான்றிதழா? LinkedIn-இல் சேர்க்கவும்", verifiedBy: "சரிபார்ப்பு:",
+    problem: "இந்தச் சான்றிதழில் ஏதேனும் தவறு உள்ளதா? {issuer} மட்டுமே இதை மாற்ற முடியும். தயவுசெய்து அவர்களிடம் கேட்கவும்.",
+    results: {
+      active: { title: "சரிபார்க்கப்பட்டது, உண்மையான சான்றிதழ்", text: "இந்தச் சான்றிதழ் உண்மையானது." },
+      revoked: { title: "சான்றிதழ் ரத்து செய்யப்பட்டது", text: "வழங்கிய நிறுவனம் இந்தச் சான்றிதழைத் திரும்பப் பெற்றுள்ளது." },
+      ended: { title: "செல்லுபடிக்காலம் முடிந்தது", text: "இந்தச் சான்றிதழ் உண்மையானது. இதன் செல்லுபடிக்காலம் முடிந்துவிட்டது. இதன் பதிவு வழங்கிய நிறுவனத்திடம் உள்ளது." },
+      reissued: { title: "சான்றிதழ் மீண்டும் வழங்கப்பட்டது", text: "இதற்குப் பதிலாகப் புதிய சான்றிதழ் வழங்கப்பட்டுள்ளது. தற்போதைய சான்றிதழுக்கு, வழங்கிய நிறுவனத்தைத் தொடர்புகொள்ளவும்." },
+      notFound: { title: "இந்தச் சான்றிதழைச் சரிபார்க்க முடியவில்லை", text: "இந்தக் குறியீடு Qertiva பதிவு எதனுடனும் பொருந்தவில்லை. குறியீட்டைச் சரிபார்த்து மீண்டும் ஸ்கேன் செய்யவும், அல்லது வழங்கிய நிறுவனத்திடம் நேரடியாக உறுதிசெய்யவும்." },
+      tooMany: { title: "பல குறியீடுகள் முயலப்பட்டன", text: "இந்த இணைப்பிலிருந்து உள்ளிட்ட பல குறியீடுகள் எந்தப் பதிவுடனும் பொருந்தவில்லை. பத்து நிமிடங்கள் காத்திருக்கவும், அல்லது சான்றிதழில் உள்ள QR குறியீட்டை ஸ்கேன் செய்யவும். அது இப்போதும் வேலை செய்யும்." },
+      offline: { title: "இணைப்பில் சிக்கல்", text: "உங்கள் இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்." },
+    },
+    rows: { issuedTo: "பெறுபவர்", issuedBy: "வழங்கிய நிறுவனம்", issuedOn: "வழங்கிய தேதி", validUntil: "செல்லுபடியாகும் கடைசி தேதி", codeNumber: "குறியீட்டு எண்", status: "நிலை" },
+    states: { active: "செல்லுபடியாகும்", revoked: "ரத்து" },
+    offer: { from: "வழங்குபவர்: {issuer}", name: "உங்கள் பெயர்", mobile: "மொபைல் எண்", consent: "இது தொடர்பாக {issuer} என்னைத் தொடர்புகொள்ள ஒப்புக்கொள்கிறேன்", send: "அனுப்பவும்", sent: "அனுப்பப்பட்டது", hide: "மறைக்கவும்", report: "இந்தச் சலுகை குறித்துப் புகாரளிக்கவும்",
+      details: "விவரங்களைக் கேட்கவும்", more: "மேலும் அறியவும்", call: "அழைக்கவும்", starts: "தொடக்கம்: {date}", renew: "புதுப்பிக்கக் கோரவும்", renewLine: "இந்தச் சான்றிதழைப் புதுப்பிக்குமாறு கேட்கவும்: {issuer}. புதுப்பித்தாலும் இல்லாவிட்டாலும் இதைச் சரிபார்க்க முடியும்.", introduction: "Qertiva மூலம் இது போன்ற சான்றிதழ்களை வழங்கவும். ஆண்டுதோறும் {count} இலவசம், QR சரிபார்ப்புடன்.", introductionPlain: "இது போன்ற சான்றிதழ்களை வழங்கவும். ஆண்டுதோறும் {count} இலவசம், QR சரிபார்ப்புடன்.", failed: "அனுப்ப முடியவில்லை. மீண்டும் முயலவும்.", wrong: "என்ன தவறு?", anything: "வேறு ஏதேனும் சொல்ல வேண்டுமா?", thanks: "நன்றி. நாங்கள் இதைப் பார்க்கிறோம்.",
+      reasons: { false_promise: "பொய்யான வாக்குறுதி அளிக்கிறது", not_a_course: "இந்தச் சான்றிதழுடன் தொடர்பில்லாதது", offensive: "புண்படுத்தும் வகையில் உள்ளது", pretends_to_be_someone: "வேறொருவர் போல் நடிக்கிறது", other: "வேறு காரணம்" } },
+  },
+  te: {
+    pageTitle: "సర్టిఫికెట్‌ను ధ్రువీకరించండి", codeLabel: "కోడ్ నంబర్ లేదా ధ్రువీకరణ కోడ్", verify: "ధ్రువీకరించండి", retry: "మళ్లీ ప్రయత్నించండి",
+    intro: "కోడ్ నంబర్ ఇవ్వండి, లేదా సర్టిఫికెట్‌పై ఉన్న QR కోడ్‌ను స్కాన్ చేయండి.",
+    linkedIn: "ఇది మీ సర్టిఫికెట్టేనా? LinkedIn లో చేర్చండి", verifiedBy: "ధ్రువీకరణ:",
+    problem: "ఈ సర్టిఫికెట్‌లో ఏదైనా తప్పు ఉందా? {issuer} మాత్రమే దీన్ని మార్చగలదు, కాబట్టి దయచేసి వారిని అడగండి.",
+    results: {
+      active: { title: "ధ్రువీకరించబడింది, అసలైన సర్టిఫికెట్", text: "ఈ సర్టిఫికెట్ అసలైనది." },
+      revoked: { title: "సర్టిఫికెట్ రద్దు చేయబడింది", text: "జారీ చేసిన సంస్థ ఈ సర్టిఫికెట్‌ను ఉపసంహరించుకుంది." },
+      ended: { title: "చెల్లుబాటు ముగిసింది", text: "ఈ సర్టిఫికెట్ అసలైనదే. దీని చెల్లుబాటు ముగిసింది. దీని రికార్డు జారీ చేసిన సంస్థ వద్ద ఉంది." },
+      reissued: { title: "సర్టిఫికెట్ మళ్లీ జారీ చేయబడింది", text: "దీని స్థానంలో కొత్త సర్టిఫికెట్ జారీ చేయబడింది. ప్రస్తుత సర్టిఫికెట్ కోసం జారీ చేసిన సంస్థను అడగండి." },
+      notFound: { title: "ఈ సర్టిఫికెట్‌ను ధ్రువీకరించలేకపోయాము", text: "ఈ కోడ్ Qertiva లోని ఏ రికార్డుతోనూ సరిపోలలేదు. కోడ్‌ను సరిచూసి మళ్లీ స్కాన్ చేయండి, లేదా జారీ చేసిన సంస్థను నేరుగా సంప్రదించి నిర్ధారించుకోండి." },
+      tooMany: { title: "చాలా కోడ్‌లు ప్రయత్నించారు", text: "ఈ కనెక్షన్ నుండి ఇచ్చిన చాలా కోడ్‌లు ఏ రికార్డుతోనూ సరిపోలలేదు. పది నిమిషాలు వేచి ఉండండి, లేదా సర్టిఫికెట్‌పై ఉన్న QR కోడ్‌ను స్కాన్ చేయండి. అది ఇప్పటికీ పనిచేస్తుంది." },
+      offline: { title: "కనెక్షన్ సమస్య", text: "మీ ఇంటర్నెట్ కనెక్షన్‌ను సరిచూసి మళ్లీ ప్రయత్నించండి." },
+    },
+    rows: { issuedTo: "గ్రహీత", issuedBy: "జారీ చేసిన సంస్థ", issuedOn: "జారీ చేసిన తేదీ", validUntil: "చెల్లుబాటు చివరి తేదీ", codeNumber: "కోడ్ నంబర్", status: "స్థితి" },
+    states: { active: "చెల్లుతుంది", revoked: "రద్దు" },
+    offer: { from: "అందిస్తున్నవారు: {issuer}", name: "మీ పేరు", mobile: "మొబైల్ నంబర్", consent: "దీని గురించి {issuer} నన్ను సంప్రదించడానికి అంగీకరిస్తున్నాను", send: "పంపండి", sent: "పంపబడింది", hide: "దాచండి", report: "ఈ ఆఫర్‌పై ఫిర్యాదు చేయండి",
+      details: "వివరాలు అడగండి", more: "మరింత తెలుసుకోండి", call: "కాల్ చేయండి", starts: "ప్రారంభం: {date}", renew: "పునరుద్ధరణ కోరండి", renewLine: "ఈ సర్టిఫికెట్‌ను పునరుద్ధరించమని అడగండి: {issuer}. పునరుద్ధరించినా, లేకపోయినా దీన్ని ధ్రువీకరించవచ్చు.", introduction: "Qertiva తో ఇలాంటి సర్టిఫికెట్లు జారీ చేయండి. ప్రతి సంవత్సరం {count} ఉచితం, QR ధ్రువీకరణతో సహా.", introductionPlain: "ఇలాంటి సర్టిఫికెట్లు జారీ చేయండి. ప్రతి సంవత్సరం {count} ఉచితం, QR ధ్రువీకరణతో సహా.", failed: "పంపలేకపోయాము. మళ్లీ ప్రయత్నించండి.", wrong: "తప్పు ఏమిటి?", anything: "ఇంకేమైనా చెప్పాలా?", thanks: "ధన్యవాదాలు. మేము దీన్ని పరిశీలిస్తాము.",
+      reasons: { false_promise: "ఇది తప్పుడు వాగ్దానం చేస్తోంది", not_a_course: "దీనికి ఈ సర్టిఫికెట్‌తో సంబంధం లేదు", offensive: "ఇది అభ్యంతరకరంగా ఉంది", pretends_to_be_someone: "ఇది వేరొకరి పేరును వాడుతోంది", other: "వేరే కారణం" } },
+  },
+  kn: {
+    pageTitle: "ಪ್ರಮಾಣಪತ್ರವನ್ನು ಪರಿಶೀಲಿಸಿ", codeLabel: "ಕೋಡ್ ಸಂಖ್ಯೆ ಅಥವಾ ಪರಿಶೀಲನಾ ಕೋಡ್", verify: "ಪರಿಶೀಲಿಸಿ", retry: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    intro: "ಕೋಡ್ ಸಂಖ್ಯೆಯನ್ನು ನಮೂದಿಸಿ, ಅಥವಾ ಪ್ರಮಾಣಪತ್ರದ ಮೇಲಿನ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.",
+    linkedIn: "ಇದು ನಿಮ್ಮ ಪ್ರಮಾಣಪತ್ರವೇ? ಇದನ್ನು LinkedIn ಗೆ ಸೇರಿಸಿ", verifiedBy: "ಪರಿಶೀಲನೆ:",
+    problem: "ಈ ಪ್ರಮಾಣಪತ್ರದಲ್ಲಿ ಏನಾದರೂ ತಪ್ಪಿದೆಯೇ? {issuer} ಮಾತ್ರ ಇದನ್ನು ಬದಲಾಯಿಸಬಹುದು, ಆದ್ದರಿಂದ ದಯವಿಟ್ಟು ಅವರನ್ನು ಕೇಳಿ.",
+    results: {
+      active: { title: "ಪರಿಶೀಲಿಸಲಾಗಿದೆ, ಅಸಲಿ ಪ್ರಮಾಣಪತ್ರ", text: "ಈ ಪ್ರಮಾಣಪತ್ರ ಅಸಲಿಯಾಗಿದೆ." },
+      revoked: { title: "ಪ್ರಮಾಣಪತ್ರವನ್ನು ರದ್ದುಪಡಿಸಲಾಗಿದೆ", text: "ನೀಡಿದ ಸಂಸ್ಥೆಯು ಈ ಪ್ರಮಾಣಪತ್ರವನ್ನು ಹಿಂಪಡೆದಿದೆ." },
+      ended: { title: "ಮಾನ್ಯತೆ ಮುಗಿದಿದೆ", text: "ಈ ಪ್ರಮಾಣಪತ್ರ ಅಸಲಿಯಾಗಿತ್ತು. ಇದರ ಮಾನ್ಯತೆ ಮುಗಿದಿದೆ. ಇದರ ದಾಖಲೆ ನೀಡಿದ ಸಂಸ್ಥೆಯ ಬಳಿ ಇದೆ." },
+      reissued: { title: "ಪ್ರಮಾಣಪತ್ರವನ್ನು ಮರುನೀಡಲಾಗಿದೆ", text: "ಇದರ ಬದಲಿಗೆ ಹೊಸ ಪ್ರಮಾಣಪತ್ರ ನೀಡಲಾಗಿದೆ. ಪ್ರಸ್ತುತ ಪ್ರಮಾಣಪತ್ರಕ್ಕಾಗಿ ನೀಡಿದ ಸಂಸ್ಥೆಯನ್ನು ಕೇಳಿ." },
+      notFound: { title: "ಈ ಪ್ರಮಾಣಪತ್ರವನ್ನು ಪರಿಶೀಲಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ", text: "ಈ ಕೋಡ್ Qertiva ದ ಯಾವುದೇ ದಾಖಲೆಗೆ ಹೊಂದಿಕೆಯಾಗುತ್ತಿಲ್ಲ. ಕೋಡ್ ಸರಿಯಾಗಿದೆಯೇ ನೋಡಿ ಮತ್ತೆ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ, ಅಥವಾ ನೀಡಿದ ಸಂಸ್ಥೆಯನ್ನು ನೇರವಾಗಿ ಕೇಳಿ ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ." },
+      tooMany: { title: "ಹಲವು ಕೋಡ್‌ಗಳನ್ನು ಪ್ರಯತ್ನಿಸಲಾಗಿದೆ", text: "ಈ ಸಂಪರ್ಕದಿಂದ ನೀಡಿದ ಹಲವು ಕೋಡ್‌ಗಳು ಯಾವುದೇ ದಾಖಲೆಗೆ ಹೊಂದಿಕೆಯಾಗಲಿಲ್ಲ. ಹತ್ತು ನಿಮಿಷ ಕಾಯಿರಿ, ಅಥವಾ ಪ್ರಮಾಣಪತ್ರದ ಮೇಲಿನ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಿ. ಅದು ಈಗಲೂ ಕೆಲಸ ಮಾಡುತ್ತದೆ." },
+      offline: { title: "ಸಂಪರ್ಕದ ಸಮಸ್ಯೆ", text: "ನಿಮ್ಮ ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ." },
+    },
+    rows: { issuedTo: "ಪಡೆದವರು", issuedBy: "ನೀಡಿದ ಸಂಸ್ಥೆ", issuedOn: "ನೀಡಿದ ದಿನಾಂಕ", validUntil: "ಮಾನ್ಯತೆಯ ಕೊನೆಯ ದಿನಾಂಕ", codeNumber: "ಕೋಡ್ ಸಂಖ್ಯೆ", status: "ಸ್ಥಿತಿ" },
+    states: { active: "ಮಾನ್ಯ", revoked: "ರದ್ದು" },
+    offer: { from: "ನೀಡುತ್ತಿರುವವರು: {issuer}", name: "ನಿಮ್ಮ ಹೆಸರು", mobile: "ಮೊಬೈಲ್ ಸಂಖ್ಯೆ", consent: "ಈ ಬಗ್ಗೆ {issuer} ನನ್ನನ್ನು ಸಂಪರ್ಕಿಸಲು ಒಪ್ಪುತ್ತೇನೆ", send: "ಕಳುಹಿಸಿ", sent: "ಕಳುಹಿಸಲಾಗಿದೆ", hide: "ಮರೆಮಾಡಿ", report: "ಈ ಆಫರ್ ಬಗ್ಗೆ ದೂರು ನೀಡಿ",
+      details: "ವಿವರಗಳನ್ನು ಕೇಳಿ", more: "ಇನ್ನಷ್ಟು ತಿಳಿಯಿರಿ", call: "ಕರೆ ಮಾಡಿ", starts: "ಪ್ರಾರಂಭ: {date}", renew: "ನವೀಕರಣಕ್ಕೆ ವಿನಂತಿಸಿ", renewLine: "ಈ ಪ್ರಮಾಣಪತ್ರವನ್ನು ನವೀಕರಿಸಲು ಕೇಳಿ: {issuer}. ನವೀಕರಿಸಿದರೂ, ಇಲ್ಲದಿದ್ದರೂ ಇದನ್ನು ಪರಿಶೀಲಿಸಬಹುದು.", introduction: "Qertiva ಮೂಲಕ ಇಂತಹ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ನೀಡಿ. ಪ್ರತಿ ವರ್ಷ {count} ಉಚಿತ, QR ಪರಿಶೀಲನೆ ಸೇರಿದೆ.", introductionPlain: "ಇಂತಹ ಪ್ರಮಾಣಪತ್ರಗಳನ್ನು ನೀಡಿ. ಪ್ರತಿ ವರ್ಷ {count} ಉಚಿತ, QR ಪರಿಶೀಲನೆ ಸೇರಿದೆ.", failed: "ಕಳುಹಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", wrong: "ಏನು ತಪ್ಪಾಗಿದೆ?", anything: "ಬೇರೇನಾದರೂ ಹೇಳಬೇಕೆ?", thanks: "ಧನ್ಯವಾದಗಳು. ನಾವು ಇದನ್ನು ನೋಡುತ್ತೇವೆ.",
+      reasons: { false_promise: "ಇದು ಸುಳ್ಳು ಭರವಸೆ ನೀಡುತ್ತದೆ", not_a_course: "ಇದಕ್ಕೂ ಈ ಪ್ರಮಾಣಪತ್ರಕ್ಕೂ ಸಂಬಂಧವಿಲ್ಲ", offensive: "ಇದು ಆಕ್ಷೇಪಾರ್ಹವಾಗಿದೆ", pretends_to_be_someone: "ಇದು ಬೇರೆಯವರ ಹೆಸರನ್ನು ಬಳಸುತ್ತಿದೆ", other: "ಬೇರೆ ಕಾರಣ" } },
+  },
+  ml: {
+    pageTitle: "സർട്ടിഫിക്കറ്റ് പരിശോധിക്കുക", codeLabel: "കോഡ് നമ്പർ അല്ലെങ്കിൽ പരിശോധനാ കോഡ്", verify: "പരിശോധിക്കുക", retry: "വീണ്ടും ശ്രമിക്കുക",
+    intro: "കോഡ് നമ്പർ നൽകുക, അല്ലെങ്കിൽ സർട്ടിഫിക്കറ്റിലെ QR കോഡ് സ്കാൻ ചെയ്യുക.",
+    linkedIn: "ഇത് നിങ്ങളുടെ സർട്ടിഫിക്കറ്റാണോ? LinkedIn-ൽ ചേർക്കുക", verifiedBy: "പരിശോധന:",
+    problem: "ഈ സർട്ടിഫിക്കറ്റിൽ എന്തെങ്കിലും തെറ്റുണ്ടോ? {issuer} മാത്രമേ ഇത് മാറ്റാൻ കഴിയൂ, അതിനാൽ ദയവായി അവരോട് ചോദിക്കുക.",
+    results: {
+      active: { title: "പരിശോധിച്ചു, യഥാർത്ഥ സർട്ടിഫിക്കറ്റ്", text: "ഈ സർട്ടിഫിക്കറ്റ് യഥാർത്ഥമാണ്." },
+      revoked: { title: "സർട്ടിഫിക്കറ്റ് റദ്ദാക്കി", text: "നൽകിയ സ്ഥാപനം ഈ സർട്ടിഫിക്കറ്റ് പിൻവലിച്ചിരിക്കുന്നു." },
+      ended: { title: "കാലാവധി കഴിഞ്ഞു", text: "ഈ സർട്ടിഫിക്കറ്റ് യഥാർത്ഥമായിരുന്നു. ഇതിന്റെ കാലാവധി കഴിഞ്ഞു. ഇതിന്റെ രേഖ നൽകിയ സ്ഥാപനത്തിന്റെ പക്കലുണ്ട്." },
+      reissued: { title: "സർട്ടിഫിക്കറ്റ് വീണ്ടും നൽകി", text: "ഇതിനു പകരം പുതിയ സർട്ടിഫിക്കറ്റ് നൽകിയിട്ടുണ്ട്. നിലവിലുള്ള സർട്ടിഫിക്കറ്റിനായി നൽകിയ സ്ഥാപനത്തോട് ചോദിക്കുക." },
+      notFound: { title: "ഈ സർട്ടിഫിക്കറ്റ് സ്ഥിരീകരിക്കാനായില്ല", text: "ഈ കോഡ് Qertiva-യിലെ ഒരു രേഖയുമായും യോജിക്കുന്നില്ല. കോഡ് പരിശോധിച്ച് വീണ്ടും സ്കാൻ ചെയ്യുക, അല്ലെങ്കിൽ നൽകിയ സ്ഥാപനത്തോട് നേരിട്ട് ചോദിച്ച് ഉറപ്പാക്കുക." },
+      tooMany: { title: "വളരെയധികം കോഡുകൾ പരീക്ഷിച്ചു", text: "ഈ കണക്ഷനിൽ നിന്ന് നൽകിയ പല കോഡുകളും ഒരു രേഖയുമായും യോജിച്ചില്ല. പത്ത് മിനിറ്റ് കാത്തിരിക്കുക, അല്ലെങ്കിൽ സർട്ടിഫിക്കറ്റിലെ QR കോഡ് സ്കാൻ ചെയ്യുക. അത് ഇപ്പോഴും പ്രവർത്തിക്കും." },
+      offline: { title: "കണക്ഷൻ പ്രശ്നം", text: "നിങ്ങളുടെ ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക." },
+    },
+    rows: { issuedTo: "ലഭിച്ചയാൾ", issuedBy: "നൽകിയ സ്ഥാപനം", issuedOn: "നൽകിയ തീയതി", validUntil: "കാലാവധി തീരുന്ന തീയതി", codeNumber: "കോഡ് നമ്പർ", status: "നില" },
+    states: { active: "സാധുവാണ്", revoked: "റദ്ദാക്കി" },
+    offer: { from: "നൽകുന്നത്: {issuer}", name: "നിങ്ങളുടെ പേര്", mobile: "മൊബൈൽ നമ്പർ", consent: "ഇതിനെക്കുറിച്ച് {issuer} എന്നെ ബന്ധപ്പെടുന്നതിന് ഞാൻ സമ്മതിക്കുന്നു", send: "അയയ്ക്കുക", sent: "അയച്ചു", hide: "മറയ്ക്കുക", report: "ഈ ഓഫറിനെക്കുറിച്ച് പരാതിപ്പെടുക",
+      details: "വിവരങ്ങൾ ചോദിക്കുക", more: "കൂടുതൽ അറിയുക", call: "വിളിക്കുക", starts: "ആരംഭം: {date}", renew: "പുതുക്കാൻ അഭ്യർത്ഥിക്കുക", renewLine: "ഈ സർട്ടിഫിക്കറ്റ് പുതുക്കാൻ ആവശ്യപ്പെടുക: {issuer}. പുതുക്കിയാലും ഇല്ലെങ്കിലും ഇത് പരിശോധിക്കാനാകും.", introduction: "Qertiva ഉപയോഗിച്ച് ഇതുപോലുള്ള സർട്ടിഫിക്കറ്റുകൾ നൽകുക. എല്ലാ വർഷവും {count} സൗജന്യം, QR പരിശോധന ഉൾപ്പെടെ.", introductionPlain: "ഇതുപോലുള്ള സർട്ടിഫിക്കറ്റുകൾ നൽകുക. എല്ലാ വർഷവും {count} സൗജന്യം, QR പരിശോധന ഉൾപ്പെടെ.", failed: "അയയ്ക്കാനായില്ല. വീണ്ടും ശ്രമിക്കുക.", wrong: "എന്താണ് തെറ്റ്?", anything: "മറ്റെന്തെങ്കിലും പറയാനുണ്ടോ?", thanks: "നന്ദി. ഞങ്ങൾ ഇത് പരിശോധിക്കാം.",
+      reasons: { false_promise: "ഇത് തെറ്റായ വാഗ്ദാനം നൽകുന്നു", not_a_course: "ഇതിന് ഈ സർട്ടിഫിക്കറ്റുമായി ബന്ധമില്ല", offensive: "ഇത് ആക്ഷേപകരമാണ്", pretends_to_be_someone: "ഇത് മറ്റൊരാളായി നടിക്കുന്നു", other: "മറ്റൊരു കാരണം" } },
+  },
+};
+
+/** The verification page's words. English for a language Qertiva does not have. Offer only signed-off languages. */
+export function verifyText(lang: string): VerifyText {
+  const text = written[lang as LanguageCode] ?? written.en;
+  return { ...text, results: { ...text.results, expired: text.results.ended } };
+}
+
+/** A date as the visitor's language writes it, in India's time zone and with ordinary digits. */
+export const languageDate = (value: string, lang: LanguageCode) => new Date(value)
+  .toLocaleDateString(lang === "en" ? "en-GB" : `${lang}-IN-u-nu-latn`, { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Kolkata" });

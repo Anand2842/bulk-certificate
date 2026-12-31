@@ -8,6 +8,141 @@
         "value": "arial",
         "createdAt": "2026-12-28T08:00:07.056Z",
         "reason": "Claude decided: certificate email HTML uses a system font because many email clients do not load web fonts"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/terms.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.729Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/terms.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.744Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/terms.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.759Z",
+        "reason": "Claude: #FAF6F0 is the background in the Qertiva Brand Identity Kit"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/privacy.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.775Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/privacy.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.790Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/privacy.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.805Z",
+        "reason": "Claude: #FAF6F0 is the background in the Qertiva Brand Identity Kit"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/refunds.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.820Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/refunds.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.836Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/refunds.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.851Z",
+        "reason": "Claude: #FAF6F0 is the background in the Qertiva Brand Identity Kit"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/about.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.867Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/about.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.882Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/about.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.897Z",
+        "reason": "Claude: #FAF6F0 is the background in the Qertiva Brand Identity Kit"
+      },
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/contact.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.912Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/contact.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.928Z",
+        "reason": "Claude: rule matches unused CSS in the inlined site stylesheet; no element on this page uses it"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "dist-ssr/drafts/contact.html"
+        ],
+        "createdAt": "2026-12-29T20:19:58.943Z",
+        "reason": "Claude: #FAF6F0 is the background in the Qertiva Brand Identity Kit"
       }
     ]
   }

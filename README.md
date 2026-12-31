@@ -195,7 +195,9 @@ INSERT INTO public.support_staff (user_id, role) SELECT id, 'admin' FROM auth.us
 
 ### Database and function tests
 
-`supabase/tests/database/run.sh` runs the migrations and SQL tests on a local Postgres. `deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/*.test.mjs` tests the Edge Functions.
+`supabase/tests/database/run.sh` runs the migrations and SQL tests on a local Postgres. `deno test --no-lock --node-modules-dir=none --allow-env --allow-read supabase/tests/*.test.mjs` tests the Edge Functions.
+
+`BLOCKERS.md` lists every outside service with the setting that turns the real one on. `MAIL_MODE=test`, `RAZORPAY_MODE=mock`, `WHATSAPP_MODE=test` and `WEBHOOK_MODE=test` use stand-ins that send and charge nothing. New features are off until they are switched on in the support screen. `docs/api.md` is the customer guide to webhooks and the API.
 
 ## 📁 Project Structure
 

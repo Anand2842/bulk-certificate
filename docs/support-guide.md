@@ -11,8 +11,9 @@ Lines marked *later* need Razorpay or an email sender first.
 | [ ] | "How many free certificates do I have left?" | Find the organisation. **Free this year** and **Resets** answer it. |
 | [ ] | "It says my account is being checked." | Under **Accounts to check**, open the organisation. In **Change the allowance**, choose **Clear for full use** and save. If it looks like a second account for the same institute, leave it. |
 | [ ] | "We need a few more free ones." | In **Change the allowance**, choose **Free this year**, enter a number such as 50 and apply. A minus takes them away. |
-| [ ] | "The name is spelt wrong." | Find the certificate code. Correct the name beside **Reissue** and press it. It uses one of the customer's certificates. The old code then says it was replaced. |
+| [ ] | "The name is spelt wrong." | Find the certificate code. Type the right name beside **Correct name** and press it. It is free, up to 3 times for each certificate, and the QR code stays the same. Then the customer downloads the PDF again. |
 | [ ] | "This certificate should not exist." | Find the code and press **Revoke**. This cannot be undone. The verification page says revoked. |
+| [ ] | "How do I get a list of all my certificates?" | On **Certificates**, press **Export all records**. If the button is not there yet, prepare the list for them and send it only to the email address on the account. |
 | [ ] | "Is this certificate real?" | Find the code and press **Open verification page**. If nothing is found, we did not issue it. |
 | [ ] | "The scan says the validity has ended." | The issuer marked it as expired. **History** shows when and why. If that was a mistake, reissue it. |
 | [ ] *later* | "I paid but got no credits." | Search the payment ID. If it says **Not paid**, ask them to press **Check payment** on their credits page. If money left their bank and it still says not paid, look the payment up in Razorpay. |

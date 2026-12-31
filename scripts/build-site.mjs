@@ -71,12 +71,22 @@ for (const page of pages) {
 
 // The app's own addresses, listed in vercel.json, open app.html. Vercel answers any other address with 404.html and a 404 status.
 const appShell = shell.replace("<!--home-static-->", "");
-for (const file of ["app.html", "404.html"]) await write(new URL(file, dist), head(appShell, { title: "Qertiva", unlisted: true }));
+await write(new URL("404.html", dist), head(appShell, { title: "Qertiva", unlisted: true }));
+// A scanned code is looked up while the app is still downloading. First in the head: a script after the stylesheet would wait for it.
+const [{ output: [early] }] = await build({ logLevel: "warn", build: { write: false, copyPublicDir: false,
+  lib: { entry: "src/early-verify.ts", formats: ["iife"], name: "earlyVerify" } } });
+await write(new URL("app.html", dist), swap(head(appShell, { title: "Qertiva", unlisted: true }), /<head>/, `<head>
+    <script>${early.code.trim().replace(/<\//g, "<\\/")}</script>
+    <style>#early-verify ~ #root { position: absolute; inset: 0 0 auto; visibility: hidden }</style>`));
 await write(new URL("verify/index.html", dist), head(appShell, { path: "/verify", title: "Verify a Certificate | Qertiva",
   description: "Check a certificate issued with Qertiva. Enter the code number or scan the QR code to see who issued it, to whom and when." }));
 
+// The app gets ready out of sight behind the readable copy, in the same place, so nothing moves when it takes over.
 const home = renderHome();
-await write(new URL("index.html", dist), swap(swap(shell, /<\/title>/, `</title>\n    <link rel="canonical" href="${site}/" />\n    <meta property="og:url" content="${site}/" />`),
+await write(new URL("index.html", dist), swap(swap(shell, /<\/title>/, `</title>\n    <link rel="canonical" href="${site}/" />\n    <meta property="og:url" content="${site}/" />
+    <link rel="preload" href="/designs/signal.png" as="image" fetchpriority="high" />
+    <link rel="preload" href="/fonts/cormorant-garamond-italic-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <style>#home-static ~ #root { position: absolute; inset: 0 0 auto; visibility: hidden }</style>`),
   /<!--home-static-->/, `<div id="home-static">${home.html}${home.head}</div>
     <script>
       // Someone already signed in goes to the dashboard, so do not show them this page first.

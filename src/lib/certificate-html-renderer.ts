@@ -1,7 +1,7 @@
 /** DOM renderer for the certificate preview. */
 import QRCode from "qrcode";
 import { certificateFieldWidth } from "./certificate-page";
-import { isBrandColor } from "./certificate-brand";
+import { certificateArtwork, isBrandColor } from "./certificate-brand";
 import { resolveFieldValue, sanitizeText } from "./certificate-layout";
 import { certificateTextAnchorStyle, certificateTextDefaults, createCertificateTextSvg, layoutCertificateText, type CertificateTextSettings } from "./certificate-text";
 
@@ -53,6 +53,7 @@ export interface RenderOptions {
   certificateId?: string;
   /** Real QR code data URL — when omitted, a dashed placeholder box is shown */
   qrDataUrl?: string;
+  showQertiva?: boolean;
   canvasWidth: number;
   canvasHeight: number;
 }
@@ -88,6 +89,8 @@ function certificateTextElement(value: string, settings: CertificateTextSettings
 export const renderCertificateInto = (container: HTMLElement, opts: RenderOptions) => {
   const { template: t, fields, recipientName, recipientData, orgName, orgColor, certificateId, qrDataUrl, canvasWidth, canvasHeight } = opts;
 
+  const background = certificateArtwork(t.background_url, opts.showQertiva);
+
   // Reset container
   container.innerHTML = "";
   setStyles(container, {
@@ -95,7 +98,7 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
     width: `${canvasWidth}px`,
     height: `${canvasHeight}px`,
     backgroundColor: "#ffffff",
-    backgroundImage: t.background_url ? `url("${t.background_url}")` : "none",
+    backgroundImage: background ? `url("${background}")` : "none",
     backgroundSize: "cover",
     backgroundPosition: "center",
     overflow: "hidden",
@@ -133,7 +136,7 @@ export const renderCertificateInto = (container: HTMLElement, opts: RenderOption
       img.alt = "Verification QR code";
       setStyles(img, { width: `${qrSize}px`, height: `${qrSize}px`, display: "block" });
       wrap.appendChild(img);
-      const caption = certificateTextDefaults.qrCaption;
+      const caption = opts.showQertiva ? certificateTextDefaults.brandedQrCaption : certificateTextDefaults.qrCaption;
       const cap = certificateTextElement(caption.text, caption, "#808080", 50, 100, "center", "top");
       cap.style.marginTop = `${caption.gap}px`;
       wrap.appendChild(cap);
