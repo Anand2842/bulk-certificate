@@ -55,7 +55,7 @@ const faqs = [
   },
   {
     question: "What if a name is spelled wrong?",
-    answer: "Correct it from your workspace. The QR code stays the same and shows the new name, and no credit is used. To change anything else, reissue the certificate.",
+    answer: "Correct it from your workspace, or approve the request a recipient sends from their private page. The QR code stays the same and shows the new name, and no credit is used. To change anything else, reissue the certificate.",
   },
   {
     question: "Can recipients add a certificate to LinkedIn?",
@@ -63,7 +63,7 @@ const faqs = [
   },
   {
     question: "What is coming soon?",
-    answer: "Sending by email and WhatsApp, a private page where recipients can ask for a correction, automatic emails, end date reminders, offers on the verification page, API and Zoho CRM connections, alerts and comparisons, the verification page in Indian languages, and designs in Tamil, Telugu, Kannada and Malayalam. These are not available yet.",
+    answer: "Sending by email and WhatsApp, automatic emails, end date reminders, offers on the verification page, API and Zoho CRM connections, alerts and comparisons, the verification page in Indian languages, and designs in Tamil, Telugu, Kannada and Malayalam. These are not available yet.",
   },
   {
     question: "How do I pronounce Qertiva?",

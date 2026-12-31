@@ -37,7 +37,7 @@ const statusText: Record<string, string> = {
   expired: "has ended this certificate.",
 };
 
-/** The page behind the private link in a recipient's email. */
+/** The page behind a recipient's private link, sent by email or by the issuer. */
 const RecipientCertificate = () => {
   const { token = "" } = useParams<{ token: string }>();
   const [busy, setBusy] = useState(false);
@@ -103,7 +103,7 @@ const RecipientCertificate = () => {
         ) : !view ? (
           <div className="space-y-3">
             <h1 className="text-3xl font-extrabold tracking-tight">Certificate not found</h1>
-            <p className="text-sm text-muted-foreground">Open the full link from your email, or ask the issuer to send it again.</p>
+            <p className="text-sm text-muted-foreground">Open the full link you were sent, or ask the issuer to send it again.</p>
           </div>
         ) : (
           <div className="space-y-6">

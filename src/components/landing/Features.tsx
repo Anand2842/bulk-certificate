@@ -2,6 +2,7 @@ import { SectionMark } from "./SectionMark";
 
 const ready = [
   { title: "Correct a name", detail: "Fix a spelling mistake after issuing. The QR code stays the same and shows the new name, and no credit is used." },
+  { title: "A private page for each recipient", detail: "Send them its link. They can download the PDF, ask for a name correction, and share on WhatsApp, Facebook, X, Telegram and Instagram." },
   { title: "Share on LinkedIn", detail: "Anyone who opens the verification page can post it on LinkedIn, or copy the details into their profile." },
   { title: "Export the batch", detail: "Save PDFs, a spreadsheet of records or every verification link.", plan: "PNG pictures and one print file: from Growth" },
   { title: "Send a download link", detail: "Give someone the whole batch through a link that ends on the day you choose. Add a password if you like.", plan: "From Growth" },
@@ -13,7 +14,6 @@ const ready = [
 /** Built, but switched off for customers. Move an item to `ready` on the day its switch goes on. */
 const soon = [
   { title: "Email and WhatsApp delivery", detail: "Send every certificate to its recipient, and see which ones arrived." },
-  { title: "A private page for each recipient", detail: "Download the PDF, ask for a name correction, and share on WhatsApp, Facebook, X, Telegram and Instagram." },
   { title: "Automatic emails", detail: "Schedule sending, get regular reports, and send from your own address." },
   { title: "End date reminders", detail: "Tell recipients before a certificate ends, and let them ask for a renewal." },
   { title: "Offers on the verification page", detail: "Show your next course below the result, and collect enquiries." },

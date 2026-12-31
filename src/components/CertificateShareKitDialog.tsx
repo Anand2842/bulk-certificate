@@ -33,12 +33,13 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
   const [retryFiles, setRetryFiles] = useState(0);
   const [feedback, setFeedback] = useState("");
   const linkInput = useRef<HTMLInputElement>(null);
+  const recipientInput = useRef<HTMLInputElement>(null);
   const textInput = useRef<HTMLTextAreaElement>(null);
 
   const certificateQuery = useQuery({
     queryKey: ["certificate-share-status", certificate.id, certificate.organization_id],
     queryFn: async ({ signal }) => {
-      const { data, error } = await supabase.from("certificates").select("status, verification_token")
+      const { data, error } = await supabase.from("certificates").select("status, verification_token, recipient_token")
         .eq("id", certificate.id).eq("organization_id", certificate.organization_id).abortSignal(signal).maybeSingle();
       if (error) throw error;
       return data;
@@ -63,6 +64,7 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
 
   const link = verifiedActive && certificateQuery.data?.verification_token
     ? certificateShareLink(verifyOrigin(), certificateQuery.data.verification_token) : "";
+  const recipientLink = link && certificateQuery.data ? new URL(`/c/${certificateQuery.data.recipient_token}`, verifyOrigin()).href : "";
   const issuer = issuerQuery.isFetchedAfterMount && !issuerQuery.isError ? issuerQuery.data : undefined;
   const shareText = link && issuer ? certificateShareText(issuer.name, link) : "";
   const filesKey = link && issuer ? JSON.stringify([link, issuer, retryFiles]) : "";
@@ -136,7 +138,7 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
         }}>
         <DialogHeader className="pr-6 text-left">
           <DialogTitle>Share certificate</DialogTitle>
-          <DialogDescription>Share the issuer’s live verification link or download proof files.</DialogDescription>
+          <DialogDescription>Copy a link for the public or for the recipient, or download proof files.</DialogDescription>
         </DialogHeader>
 
         {certificateQuery.isError || (verifiedActive && issuerQuery.isError) ? (
@@ -157,6 +159,16 @@ export function CertificateShareKitDialog({ certificate, onClose, trigger }: {
                 <Button type="button" variant="outline" className="min-h-11 shrink-0"
                   onClick={() => void copy(linkInput.current, "Verification link")}><Copy /> Copy verification link</Button>
               </div>
+            </div>
+
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor="certificate-recipient-link">Recipient’s private link</Label>
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row">
+                <Input ref={recipientInput} id="certificate-recipient-link" value={recipientLink} readOnly dir="ltr" aria-describedby="certificate-recipient-help" className="min-h-11 min-w-0" />
+                <Button type="button" variant="outline" className="min-h-11 shrink-0"
+                  onClick={() => void copy(recipientInput.current, "Recipient link")}><Copy /> Copy recipient link</Button>
+              </div>
+              <p id="certificate-recipient-help" className="text-xs text-muted-foreground">Send this only to the recipient. They can download the certificate, share it and ask you to correct their name.</p>
             </div>
 
             <div className="min-w-0 space-y-2">
