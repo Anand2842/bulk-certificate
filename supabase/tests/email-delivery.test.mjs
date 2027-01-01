@@ -32,12 +32,29 @@ Deno.test("a copy, a verified sender and no Qertiva name from Growth upwards", (
 });
 
 Deno.test("emails to the issuer carry numbers and codes, never a person's details", () => {
-  for (const kind of ["lead", "ending", "monthly_report", "scan_spike", "delivery_problem", "correction_request", "offer_removed", "email_suspended", "sender_stopped", "batch_copy"]) {
+  for (const kind of ["lead", "ending", "monthly_report", "scan_spike", "scan_drop", "delivery_problem", "correction_request", "offer_removed", "email_suspended", "sender_stopped", "batch_copy"]) {
     const message = issuerMessage({ id: item.id, email: "owner@example.test", org_name: "Asha Institute", kind, data: { headline: "Tally\r\nBcc: x", name: "Secret Person", phone: "9999999999" } }, "mail@example.test", site);
     assert.doesNotMatch(message.subject, /[\r\n]/);
     assert.doesNotMatch(message.html + message.text, /Secret Person|9999999999|undefined|NaN/);
     assert.match(message.text, /\/dashboard/);
   }
+});
+
+Deno.test("the monthly report: three numbers that each say what to do, the path, and one action", () => {
+  const report = (data) => issuerMessage({ id: item.id, email: "owner@example.test", org_name: "Asha Institute", kind: "monthly_report", data: { month: "December 2026", issued: 1200, delivered: 1100, opened: 700, shared: 200, checked: 400, scans: 900, shares: 260, leads: 14, admitted: 5, action: "Do this next: contact the 3 people who asked and have not been contacted yet.", ...data } }, "mail@example.test", site);
+  const withOffers = report({ offers: true }), without = report({ offers: false, delivered: 0 });
+  assert.equal(withOffers.subject, "Your certificates in December 2026");
+  for (const { html } of [withOffers, without]) assert.equal(html.match(/font-size:28px/g).length, 3);
+  for (const text of [/Enquiries: 14\nPeople who asked/, /Admissions: 5\nEnquiries you marked/, /Scans: 900\nTimes/, /Of the 1,200 certificates you issued: 1,100 arrived, 700 opened, 200 shared and 400 scanned\./]) assert.match(withOffers.text, text);
+  for (const text of [/Issued: 1,200\n/, /Shares: 260\n/, /issued: 700 opened, 200 shared and 400 scanned\./]) assert.match(without.text, text);
+  assert.doesNotMatch(without.text, /Enquiries|Admissions|arrived/);
+  for (const { text, html, tags } of [withOffers, without]) {
+    assert.equal(text.match(/Do this next/g).length, 1);
+    assert.ok(text.includes(`/dashboard?view=reports&email=${item.id}`)); // pressing it counts as opened
+    assert.match(html, /Do this next/);
+    assert.deepEqual(tags, [{ name: "issuer_email", value: item.id }]); // how the email service's own report of an open finds its way back
+  }
+  assert.doesNotMatch(report({ issued: 0 }).text, /Of the/);
 });
 
 Deno.test("the scheduled worker and the sender function", async (test) => {

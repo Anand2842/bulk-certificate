@@ -16,8 +16,8 @@ import { indiaDay, useFeatures } from "@/lib/features";
 import { count } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
 
-/** Free and Starter get only the first two. */
-type Engagement = { issued: number; scans: number; certificates_scanned?: number; views?: number; downloads?: number; shares?: number };
+/** Free and Starter get only the first three. */
+type Engagement = { issued: number; scans: number; shares: number; certificates_scanned?: number; views?: number; downloads?: number };
 type EmailRow = { id: string; certificate_id: string; email: string; status: string; detail: string | null; certificate: { recipient_name: string } | null };
 
 export function EngagementNumbers({ kind, id }: { kind: "batch" | "print_order"; id: string }) {
@@ -35,11 +35,12 @@ export function EngagementNumbers({ kind, id }: { kind: "batch" | "print_order";
   const numbers: [string, string][] = [
     ["Certificates issued", issued.toLocaleString("en-IN")],
     ["Scans", scans.toLocaleString("en-IN")],
+    // Recipients of printed certificates have no online copy to open or share.
+    ...(kind === "batch" ? [["Shares", shares.toLocaleString("en-IN")]] as [string, string][] : []),
   ];
   if (certificates_scanned !== undefined) numbers.push(
     ["Certificates scanned", `${certificates_scanned.toLocaleString("en-IN")} of ${issued.toLocaleString("en-IN")}`],
-    // Recipients of printed certificates have no online copy to open.
-    ...(kind === "batch" ? [["Opened by recipients", (views ?? 0).toLocaleString("en-IN")], ["Downloads", (downloads ?? 0).toLocaleString("en-IN")], ["Shares", (shares ?? 0).toLocaleString("en-IN")]] as [string, string][] : []),
+    ...(kind === "batch" ? [["Opened by recipients", (views ?? 0).toLocaleString("en-IN")], ["Downloads", (downloads ?? 0).toLocaleString("en-IN")]] as [string, string][] : []),
   );
   return (
     <>

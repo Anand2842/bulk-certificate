@@ -345,6 +345,14 @@ function ScoreboardPanel() {
       return data as unknown as Scoreboard;
     },
   });
+  const reports = useQuery({
+    queryKey: ["support-report-emails", days],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("support_report_emails", { _days: days });
+      if (error) throw error;
+      return data as unknown as { sent: number; opened: number };
+    },
+  });
   const funnel: [keyof Scoreboard["funnel"], string][] = [["signed_up", "Signed up"], ["confirmed", "Confirmed email"], ["issued", "Issued a certificate"], ["batched", "Issued a batch"], ["scanned", "Had a scan"], ["paid", "Paid"]];
   return (
     <Panel title="Scoreboard">
@@ -360,11 +368,12 @@ function ScoreboardPanel() {
               <tr key={key}><th scope="row" className="py-1.5 text-left font-medium">{label}</th><td className="text-right tabular-nums">{number(board.data.funnel[key])}</td><td className="text-right tabular-nums">{board.data.funnel.signed_up ? `${Math.round(board.data.funnel[key] / board.data.funnel.signed_up * 100)}%` : "—"}</td></tr>
             ))}</tbody>
           </table>
-          <div className="border-t pt-3"><Facts items={[
+          <p className="border-t pt-3 text-sm text-muted-foreground">Test organisations are left out, except in payments, revenue, refunds and checkouts.</p>
+          <div><Facts items={[
             ["Certificates", number(board.data.certificates)], ["Printed certificates", number(board.data.print_certificates)], ["Batches", number(board.data.batches)], ["Scans", number(board.data.scans)],
             ["Unknown codes scanned", number(board.data.unknown_codes)], ["Opened by recipients", number(board.data.views)], ["Downloads", number(board.data.downloads)], ["Shares", number(board.data.shares)],
             ["Payments", number(board.data.payments)], ["Revenue", formatRupees(board.data.revenue_paise)], ["Refunded", formatRupees(board.data.refunded_paise)], ["Unpaid checkouts", number(board.data.unpaid_checkouts)],
-            ["Emails sent", number(board.data.emails_sent)], ["Emails delivered", number(board.data.emails_delivered)], ["Emails bounced", number(board.data.emails_bounced)], ["Phone check", board.data.phone_check ? "On" : "Off"],
+            ["Emails sent", number(board.data.emails_sent)], ["Emails delivered", number(board.data.emails_delivered)], ["Emails bounced", number(board.data.emails_bounced)], ["Issuer reports sent", reports.data ? number(reports.data.sent) : "—"], ["Issuer reports opened", reports.data ? number(reports.data.opened) : "—"], ["Phone check", board.data.phone_check ? "On" : "Off"],
           ]} /></div>
           <div className="border-t pt-3">
             <ChangeForm label={board.data.phone_check ? "Turn phone check off" : "Turn phone check on"} onSubmit={async (reason) => {

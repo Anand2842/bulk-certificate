@@ -44,7 +44,7 @@ BEGIN
   key := public.add_api_key(org, 'Office'); hash := encode(sha256(convert_to(key, 'UTF8')), 'hex');
   PERFORM t.is((SELECT count(*)::integer FROM public.api_keys WHERE key_hash = key), 0, 'the key is not stored');
   PERFORM t.is(public.api_read(hash, 'stats')->>'issued', '1', 'stats');
-  PERFORM t.is(public.api_read(hash, 'stats'), public.get_certificate_journey(org) - 'full' - 'courses', 'the API and the dashboard say the same');
+  PERFORM t.is(public.api_read(hash, 'stats'), public.get_certificate_journey(org) - 'full' - 'courses' - 'branches', 'the API and the dashboard say the same');
   PERFORM t.is(public.api_read(hash, 'leads')->'leads'->0->>'name', 'Asha Rao', 'enquiries');
   PERFORM t.fails(format('SELECT public.api_read(%L, %L)', hash, 'certificates'), 'PT403');
   UPDATE public.account_plans SET plan = 'institute' WHERE account_id = a;

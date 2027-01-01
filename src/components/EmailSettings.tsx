@@ -23,9 +23,9 @@ const toRecipients: [keyof Choices, string, string][] = [
 const toYou: [keyof Choices, string, string, Feature][] = [
   ["notify_leads", "A new enquiry arrives", "Up to 20 a day. The rest are in Enquiries.", "scan_offers"],
   ["notify_ending", "Certificates are about to end", "Starter gets one email, 30 days before. Growth and above also get one 7 days and one day before.", "end_date_reminders"],
-  ["notify_scan_spike", "Checks rise sharply", "Growth plan and above. Once a week at most.", "alerts"],
+  ["notify_scan_spike", "Scans rise or fall sharply", "Growth plan and above. A rise at most once a week, a fall at most once a month.", "alerts"],
   ["notify_delivery", "Many emails from a batch do not arrive", "", "alerts"],
-  ["monthly_report", "A short report every month", "Growth plan and above.", "email_automations"],
+  ["monthly_report", "A short report every month", "Growth plan and above. Sent in the first week of the month.", "email_automations"],
   ["weekly_report", "A short report every week", "Institute plan and above.", "email_automations"],
 ];
 
@@ -58,7 +58,7 @@ export default function EmailSettings({ organizationId }: { organizationId: stri
     <ul className="divide-y">
       {rows.map(([key, label, note]) => (
         <li key={key} className="py-2.5"><label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" className="mt-1" checked={settings.data[key]} disabled={locked(key) && !settings.data[key]} onChange={(event) => void change(key, event.target.checked)} />
+          <input type="checkbox" className="mt-1" checked={settings.data[key] && !locked(key)} disabled={locked(key)} onChange={(event) => void change(key, event.target.checked)} />
           <span><span className="font-medium">{label}</span>{note && <span className="block text-xs text-muted-foreground">{note}</span>}</span>
         </label></li>
       ))}

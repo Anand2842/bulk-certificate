@@ -53,9 +53,9 @@ seed(cert, offset_time, kind) AS (VALUES
   ('7f000005-0000-4000-8000-000000000005', interval '0', 'verification'),
   ('7f000005-0000-4000-8000-000000000001', interval '1 day', 'verification')
 )
-INSERT INTO public.certificate_verifications (certificate_id, verified_at, event_type, ip_address, user_agent)
+INSERT INTO public.certificate_verifications (certificate_id, verified_at, event_type)
 SELECT seed.cert::uuid, (clock.utc_midnight + seed.offset_time) AT TIME ZONE 'UTC',
-  seed.kind, '192.0.2.199', 'private-fixture-agent'
+  seed.kind
 FROM seed CROSS JOIN clock;
 
 SET LOCAL ROLE authenticated;
@@ -87,7 +87,7 @@ BEGIN
     OR report#>'{top_batches,0,scans}' IS DISTINCT FROM '3'::jsonb OR jsonb_array_length(report->'top_batches') <> 1 THEN
     RAISE EXCEPTION 'Unexpected rankings: %', report;
   END IF;
-  IF report::text ~ 'private-fixture|Private holder|192\.0\.2\.199|7f000005-0000-4000-8000-000000000005' THEN
+  IF report::text ~ 'private-fixture|Private holder|7f000005-0000-4000-8000-000000000005' THEN
     RAISE EXCEPTION 'Report contains private fields or cross-workspace events';
   END IF;
 

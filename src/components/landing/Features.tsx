@@ -7,7 +7,7 @@ const ready = [
   { title: "Export the batch", detail: "Save PDFs, a spreadsheet of records or every verification link.", plan: "PNG pictures and one print file: from Growth" },
   { title: "Send a download link", detail: "Give someone the whole batch through a link that ends on the day you choose. Add a password if you like.", plan: "From Growth" },
   { title: "Add extra pages", detail: "Put a marksheet, completion record, internship letter or assessment behind each certificate. One QR code verifies all of it.", plan: "1 page with Growth, up to 10 with Institute" },
-  { title: "See what happens next", detail: "Count how often your certificates are checked. Full reports add opens, downloads and shares.", plan: "Full reports: from Growth" },
+  { title: "See what happens next", detail: "Count how often your certificates are checked and shared. Full reports add opens, downloads and each course.", plan: "Full reports: from Growth" },
   { title: "Set an end date", detail: "Certificates stay valid for life. If a course has to be repeated, give them an end date and extend it when you need to." },
 ];
 

@@ -56,6 +56,9 @@ const batchErrors: Record<string, string> = {
 };
 const substringPattern = (value: string) => `%${value.trim().replace(/[\\%_*]/g, "\\$&")}%`;
 
+/** link_clicks is empty on Free and Starter. */
+type Counts = { issued: number; scans: number; shares: number; link_clicks: number | null };
+
 const Dashboard = () => {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -67,7 +70,7 @@ const Dashboard = () => {
   const requestedDesign = certificateDesigns.find((design) => design.id === params.get("design"));
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [stats, setStats] = useState({ templates: 0, certificates: 0, verifications: 0, issuerClicks: 0, batches: 0 });
+  const [stats, setStats] = useState({ templates: 0, certificates: 0, batches: 0, counts: null as Counts | null });
   const [certificates, setCertificates] = useState<CertificateSummary[]>([]);
   const [managedCertificate, setManagedCertificate] = useState<ManagedCertificate | null>(null);
   const [sharedCertificate, setSharedCertificate] = useState<ShareableCertificate | null>(null);
@@ -114,21 +117,11 @@ const Dashboard = () => {
     setOrgName(name);
 
     // Run stat counts independently so one failure doesn't blank the whole overview.
-    // Verifications are counted via an embedded FK filter — a single tiny request,
-    // instead of fetching every certificate id and stuffing them into .in(...) which
-    // produces a URL too large for the edge proxy and hangs forever as (pending).
     const settle = async <T,>(p: PromiseLike<T>, label: string): Promise<T | null> => {
       try { return await p; } catch (e) { console.error(`[dashboard] ${label} failed`, e); return null; }
     };
 
-
-    const countVerificationEvents = (event: string) => supabase
-      .from("certificate_verifications")
-      .select("id, certificate:certificates!inner(organization_id)", { count: "exact", head: true })
-      .eq("certificate.organization_id", oid)
-      .eq("event_type", event);
-
-    const [tempRes, certRes, batchRes, verifRes, clickRes] = await Promise.all([
+    const [tempRes, certRes, batchRes, countRes] = await Promise.all([
       settle(
         supabase.from("templates").select("id", { count: "exact", head: true }).eq("organization_id", oid),
         "templates count"
@@ -141,16 +134,15 @@ const Dashboard = () => {
         supabase.from("certificate_batches").select("id", { count: "exact", head: true }).eq("organization_id", oid),
         "batches count"
       ),
-      settle(countVerificationEvents("verification"), "verifications count"),
-      settle(countVerificationEvents("issuer_cta_click"), "issuer link clicks count"),
+      // Issued, scans and shares, from the same database counts as the reports.
+      settle(supabase.rpc("get_certificate_counts", { _organization_id: oid }), "activity counts"),
     ]);
 
     setStats({
       templates: tempRes?.count || 0,
       certificates: certRes?.count || 0,
       batches: batchRes?.count || 0,
-      verifications: verifRes?.count || 0,
-      issuerClicks: clickRes?.count || 0,
+      counts: (countRes?.data ?? null) as Counts | null,
     });
 
     const [certsRes, tmplRes] = await Promise.all([
@@ -411,17 +403,18 @@ const Dashboard = () => {
             <div className="workspace-panel">{loading ? <p role="status" className="p-6 text-sm text-muted-foreground">Loading certificates…</p> : renderCertificates(certificates.slice(0, 5), "Issued certificates will appear here.")}</div>
           </section>
           {!loading && !loadError && (
-            <dl aria-label="Workspace activity" className="workspace-panel grid grid-cols-2 gap-4 p-4 text-sm sm:grid-cols-4 sm:p-5">
+            <dl aria-label="Workspace activity" className="workspace-panel grid grid-cols-2 gap-4 p-4 text-sm sm:grid-cols-3 sm:p-5">
               {[
                 { label: "Saved templates", value: stats.templates },
-                { label: "Certificates issued", value: stats.certificates },
+                { label: "Certificates issued", value: stats.counts?.issued },
                 { label: "Batches", value: stats.batches },
-                { label: "Verification scans", value: stats.verifications },
-                ...(hasGrowthPlan(usage) ? [{ label: "Issuer link clicks", value: stats.issuerClicks }] : []),
+                { label: "Verification scans", value: stats.counts?.scans },
+                { label: "Shares", value: stats.counts?.shares },
+                ...(hasGrowthPlan(usage) ? [{ label: "Issuer link clicks", value: stats.counts?.link_clicks }] : []),
               ].map(({ label, value }) => (
                 <div key={label}>
                   <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="text-xl font-extrabold">{value.toLocaleString("en-IN")}</dd>
+                  <dd className="text-xl font-extrabold">{value?.toLocaleString("en-IN") ?? "—"}</dd>
                 </div>
               ))}
             </dl>

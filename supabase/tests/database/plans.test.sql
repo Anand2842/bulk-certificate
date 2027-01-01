@@ -16,7 +16,7 @@ BEGIN
   INSERT INTO public.certificate_verifications (certificate_id, event_type) VALUES (cert.id, 'certificate_view'), (cert.id, 'linkedin'), (cert.id, 'issuer_cta_click');
 
   -- Free sees issued and scans, and nothing more on any route.
-  PERFORM t.is(public.get_engagement('batch', batch), '{"issued":10,"scans":3}'::jsonb, 'Free counts');
+  PERFORM t.is(public.get_engagement('batch', batch), '{"issued":10,"scans":3,"shares":1}'::jsonb, 'Free counts');
   PERFORM t.fails(format('SELECT public.get_verification_funnel(%L, 30)', org), 'PT403');
   PERFORM t.fails(format('SELECT public.get_monthly_report(%L, %L)', org, month), 'PT403');
   SET LOCAL ROLE authenticated;

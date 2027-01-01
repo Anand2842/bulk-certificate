@@ -4,7 +4,7 @@ CREATE FUNCTION pg_temp.go(_days integer) RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE mail jsonb; n integer;
 BEGIN
   UPDATE public.certificate_emails SET created_at = created_at - make_interval(days => _days), first_tried_at = first_tried_at - make_interval(days => _days), send_after = send_after - make_interval(days => _days);
-  UPDATE public.certificate_verifications SET verified_at = verified_at - make_interval(days => _days);
+  PERFORM t.age_checks(make_interval(days => _days));
   PERFORM public.queue_recipient_reminders(); mail := public.claim_certificate_emails(); n := coalesce(jsonb_array_length(mail->'emails'), 0);
   IF n > 0 THEN PERFORM public.finish_certificate_emails((mail->>'group_id')::uuid, (SELECT jsonb_agg(jsonb_build_object('id', e->>'id', 'provider_id', 'p')) FROM jsonb_array_elements(mail->'emails') AS e)); END IF;
   RETURN n;

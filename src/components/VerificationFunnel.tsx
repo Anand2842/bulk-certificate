@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import Papa from "papaparse";
+import { Download } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { saveCertificateFile } from "@/lib/certificate-download";
 
 const ranges = [7, 30, 90] as const;
 const number = new Intl.NumberFormat("en-IN");
@@ -86,6 +89,16 @@ export default function VerificationFunnel({ organizationId }: { organizationId:
   });
   const report = funnel.data;
 
+  function save({ scans, cta_clicks, clicks_per_scan, distinct_certificates_scanned, daily, top_certificates, top_batches }: FunnelReport) {
+    const csv = Papa.unparse([["Section", "Item", "Scans", "CTA clicks"],
+      ["Total", `Last ${days} days`, scans, cta_clicks],
+      ["Clicks per scan", "", clicks_per_scan === null ? "" : ratio.format(clicks_per_scan), ""], ["Distinct certificates scanned", "", distinct_certificates_scanned, ""],
+      ...daily.map((item) => ["Day, India time", item.day, item.scans, item.cta_clicks]),
+      ...top_certificates.map((item) => ["Top certificates", item.id, item.scans, item.cta_clicks]),
+      ...top_batches.map((item) => ["Top batches", item.id, item.scans, item.cta_clicks])]);
+    saveCertificateFile(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), `scans-last-${days}-days.csv`);
+  }
+
   return (
     <section aria-labelledby="verification-funnel" className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -97,7 +110,7 @@ export default function VerificationFunnel({ organizationId }: { organizationId:
             </p>
           )}
         </div>
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Label htmlFor="verification-funnel-range">Range</Label>
           <select id="verification-funnel-range" value={days} className="h-11 rounded-lg border bg-card px-3 text-sm"
             onChange={(event) => {
@@ -106,6 +119,7 @@ export default function VerificationFunnel({ organizationId }: { organizationId:
             }}>
             {ranges.map((range) => <option key={range} value={range}>Last {range} days</option>)}
           </select>
+          <Button variant="outline" disabled={!report || funnel.isFetching} onClick={() => report && save(report)}><Download /> Save as CSV</Button>
         </div>
       </div>
       {funnel.isPending ? (

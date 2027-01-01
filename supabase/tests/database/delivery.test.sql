@@ -52,7 +52,7 @@ BEGIN
   PERFORM t.is(public.queue_recipient_reminders(), 2, 'person 3 opened it');
   UPDATE public.certificate_emails SET created_at = created_at - interval '4 days', status = 'delivered' WHERE status IN ('queued', 'delivered', 'sent');
   PERFORM t.is(public.queue_recipient_reminders(), 0, 'two reminders are the most');
-  UPDATE public.certificate_verifications SET verified_at = now() - interval '2 days' WHERE certificate_id = cert.id;
+  PERFORM t.age_checks('2 days', format('certificate_id = %L', cert.id));
   PERFORM t.is(public.queue_recipient_reminders(), 1, 'one nudge to share');
   PERFORM t.is((SELECT kind FROM public.certificate_emails WHERE certificate_id = cert.id ORDER BY created_at DESC LIMIT 1), 'share', 'its kind');
   UPDATE public.certificate_emails SET created_at = created_at - interval '9 days', status = 'delivered' WHERE kind = 'share';

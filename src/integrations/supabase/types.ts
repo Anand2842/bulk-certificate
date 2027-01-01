@@ -250,30 +250,24 @@ export type Database = {
           certificate_id: string | null
           event_type: string
           id: string
-          ip_address: string | null
           outcome: string | null
           print_issuance_id: string | null
-          user_agent: string | null
           verified_at: string
         }
         Insert: {
           certificate_id?: string | null
           event_type?: string
           id?: string
-          ip_address?: string | null
           outcome?: string | null
           print_issuance_id?: string | null
-          user_agent?: string | null
           verified_at?: string
         }
         Update: {
           certificate_id?: string | null
           event_type?: string
           id?: string
-          ip_address?: string | null
           outcome?: string | null
           print_issuance_id?: string | null
-          user_agent?: string | null
           verified_at?: string
         }
         Relationships: [
@@ -708,9 +702,13 @@ export type Database = {
       }
       compare_certificates: {
         Args: {
+          _batch_id?: string
+          _branch?: string
           _by: string
+          _course?: string
           _from?: string
           _organization_id: string
+          _template_id?: string
           _to?: string
         }
         Returns: Json
@@ -775,9 +773,16 @@ export type Database = {
         }
         Returns: Json
       }
+      get_certificate_counts: {
+        Args: {
+          _organization_id: string
+        }
+        Returns: Json
+      }
       get_certificate_journey: {
         Args: {
           _batch_id?: string
+          _branch?: string
           _course?: string
           _from?: string
           _organization_id: string
@@ -788,6 +793,12 @@ export type Database = {
       }
       get_certificate_usage: {
         Args: { _organization_id?: string; _issuer?: string }
+        Returns: Json
+      }
+      get_cohorts: {
+        Args: {
+          _organization_id: string
+        }
         Returns: Json
       }
       get_email_choice: {
@@ -836,8 +847,12 @@ export type Database = {
       }
       get_top_sharers: {
         Args: {
+          _batch_id?: string
+          _branch?: string
+          _course?: string
           _from?: string
           _organization_id: string
+          _template_id?: string
           _to?: string
         }
         Returns: {
@@ -1189,6 +1204,14 @@ export type Database = {
       support_set_phone_check: {
         Args: { _on: boolean; _reason: string }
         Returns: undefined
+      }
+      open_report_email: {
+        Args: { _id: string }
+        Returns: undefined
+      }
+      support_report_emails: {
+        Args: { _days: number }
+        Returns: Json
       }
       support_scoreboard: {
         Args: { _days: number }

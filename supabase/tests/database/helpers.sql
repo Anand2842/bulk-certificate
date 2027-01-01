@@ -44,4 +44,12 @@ $$;
 CREATE OR REPLACE FUNCTION t.is(_got anyelement, _want anyelement, _what text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN IF _got IS DISTINCT FROM _want THEN RAISE EXCEPTION '%: got %, wanted %', _what, _got, _want; END IF; END;
 $$;
+-- Moves checks into the past. Events cannot be changed, so the rule is lifted for this one statement.
+CREATE OR REPLACE FUNCTION t.age_checks(_by interval, _where text DEFAULT 'true') RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  ALTER TABLE public.certificate_verifications DISABLE TRIGGER keep_check_details;
+  EXECUTE format('UPDATE public.certificate_verifications SET verified_at = verified_at - %L::interval WHERE %s', _by, _where);
+  ALTER TABLE public.certificate_verifications ENABLE TRIGGER keep_check_details;
+END;
+$$;
 GRANT USAGE ON SCHEMA t TO anon, authenticated, service_role;

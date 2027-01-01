@@ -35,7 +35,7 @@ BEGIN
   PERFORM t.is((SELECT string_agg(event_type || '/' || platform, ',' ORDER BY platform) FROM public.certificate_verifications WHERE certificate_id = cert.id AND platform IS NOT NULL), 'linkedin/linkedin_profile,share/whatsapp', 'shares');
   PERFORM t.is((SELECT string_agg(device || ':' || n, ',' ORDER BY device) FROM (SELECT device, count(*) AS n FROM public.certificate_verifications WHERE event_type = 'verification' AND certificate_id = cert.id GROUP BY 1) AS d), 'computer:1,phone:2', 'devices');
   PERFORM t.is((SELECT count(DISTINCT visitor)::int FROM public.certificate_verifications WHERE certificate_id = cert.id AND event_type = 'verification'), 2, 'one person came twice');
-  UPDATE public.certificate_verifications SET verified_at = now() - interval '14 months' WHERE certificate_id = cert.id AND device = 'phone';
+  PERFORM t.age_checks('14 months', format('certificate_id = %L AND device = ''phone''', cert.id));
   PERFORM t.is(public.clear_old_scan_details(), 2, 'old details cleared');
   PERFORM t.is((SELECT count(*)::int FROM public.certificate_verifications WHERE certificate_id = cert.id AND device = 'phone' AND city IS NULL AND visitor IS NULL), 2, 'the checks still count');
 

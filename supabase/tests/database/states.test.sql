@@ -41,7 +41,7 @@ BEGIN
   SET CONSTRAINTS ALL IMMEDIATE; -- Otherwise Postgres refuses to empty a table for a reason of its own.
   EXECUTE 'SET LOCAL ROLE service_role';
   PERFORM t.fails(format('DELETE FROM public.certificates WHERE id = %L', ids[2]), 'PT409');
-  PERFORM t.fails(format('DELETE FROM public.certificate_verifications WHERE certificate_id = %L', ids[2]), 'PT409');
+  PERFORM t.fails(format('DELETE FROM public.certificate_verifications WHERE certificate_id = %L', ids[2]), 'PT409 or 42501');
   PERFORM t.fails(format('DELETE FROM public.certificate_lifecycle_events WHERE certificate_id = %L', ids[2]), 'PT409');
   EXECUTE 'RESET ROLE';
   PERFORM t.fails('TRUNCATE public.certificates CASCADE', 'PT409');

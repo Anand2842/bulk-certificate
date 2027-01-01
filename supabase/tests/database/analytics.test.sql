@@ -1,6 +1,6 @@
 BEGIN;
 DO $$
-DECLARE a uuid := t.person('a@numbers.in'); b uuid := t.person('b@numbers.in'); org uuid; other uuid; batch uuid; c uuid[]; got jsonb; offer uuid; started timestamptz; big uuid; day date := (now() AT TIME ZONE 'Asia/Kolkata')::date; made uuid;
+DECLARE a uuid := t.person('a@numbers.in'); b uuid := t.person('b@numbers.in'); org uuid; other uuid; batch uuid; c uuid[]; got jsonb; offer uuid; started timestamptz; took interval; big uuid; day date := (now() AT TIME ZONE 'Asia/Kolkata')::date; made uuid;
 BEGIN
   org := t.org(a, 'Number Institute'); other := t.org(b, 'Other Institute'); PERFORM t.login(b); PERFORM t.issue(other, 3); INSERT INTO public.certificate_verifications (certificate_id) SELECT id FROM public.certificates WHERE organization_id = other;
   PERFORM t.login(a); batch := t.issue(org, 10); SELECT array_agg(id ORDER BY serial_number) INTO c FROM public.certificates WHERE batch_id = batch;
@@ -13,8 +13,8 @@ BEGIN
   INSERT INTO public.scan_leads (organization_id, offer_id, certificate_id, name, phone, consent, status) VALUES (org, offer, c[1], 'A', '919876543210', 'y', 'admitted'), (org, offer, c[1], 'B', '919876543211', 'y', 'new');
 
   UPDATE auth.users SET raw_user_meta_data = jsonb_build_object('utm_source', 'certificate', 'utm_campaign', c[4]), email_confirmed_at = now() WHERE id = b;
-  -- Free sees two numbers, whatever it asks for.
-  PERFORM t.is(public.get_certificate_journey(org)::text, '{"full": false, "scans": 4, "issued": 10}', 'free'); PERFORM t.fails(format('SELECT public.get_top_sharers(%L)', org), 'PT403');
+  -- Free sees three numbers, whatever it asks for.
+  PERFORM t.is(public.get_certificate_journey(org)::text, '{"full": false, "scans": 4, "issued": 10, "shares": 3}', 'free'); PERFORM t.fails(format('SELECT public.get_top_sharers(%L)', org), 'PT403');
   PERFORM t.login(b); PERFORM t.fails(format('SELECT public.get_certificate_journey(%L)', org), '42501'); PERFORM t.fails(format('SELECT public.get_top_sharers(%L)', org), '42501'); PERFORM t.fails(format('SELECT public.get_offer_results(%L)', offer), '42501'); PERFORM t.login(a);
   INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'growth');
 
@@ -38,8 +38,10 @@ BEGIN
   INSERT INTO public.scan_leads (organization_id, offer_id, certificate_id, name, phone, consent, variant) SELECT org, offer, e.certificate_id, 'x', '919876500000', 'y', 'b' FROM public.scan_offer_events AS e WHERE e.offer_id = offer AND e.variant = 'b' AND e.certificate_id <> c[4] LIMIT 40;
   PERFORM t.is(public.get_offer_results(offer)->>'winner', 'b', 'a clear winner');
   INSERT INTO public.certificate_verifications (certificate_id, event_type, device, city, region, visitor) SELECT id, 'verification', 'phone', 'Pune', 'Maharashtra', n::text FROM public.certificates, generate_series(1, 20) AS n WHERE batch_id = big;
-  started := clock_timestamp(); PERFORM public.get_certificate_journey(org); PERFORM t.is(clock_timestamp() - started < coalesce(nullif(current_setting('qertiva.slowest', true), ''), '1 second')::interval, true, 'fast enough for 2,000 certificates and 40,000 checks');
-  RAISE WARNING 'Journey for 2,000 certificates and 40,000 checks: %', clock_timestamp() - started;
+  started := clock_timestamp(); PERFORM public.get_certificate_journey(org); took := clock_timestamp() - started;
+  RAISE WARNING 'Journey for 2,000 certificates and 40,000 checks: %', took; PERFORM t.is(took < coalesce(nullif(current_setting('qertiva.slowest', true), ''), '1 second')::interval, true, 'fast enough for 2,000 certificates and 40,000 checks');
+  INSERT INTO public.support_staff (user_id) VALUES (a); started := clock_timestamp(); PERFORM public.support_scoreboard(30); took := clock_timestamp() - started;
+  RAISE WARNING 'Support totals for the same: %', took; PERFORM t.is(took < coalesce(nullif(current_setting('qertiva.slowest', true), ''), '1 second')::interval, true, 'the Support totals too'); DELETE FROM public.support_staff WHERE user_id = a;
 
   -- Comparisons and benchmarks.
   PERFORM t.fails(format('SELECT public.compare_certificates(%L, ''batch'')', org), 'PT403'); UPDATE public.feature_switches SET enabled = true WHERE name IN ('comparisons', 'alerts', 'email_automations');
@@ -48,11 +50,13 @@ BEGIN
   PERFORM t.is(public.get_benchmark(org), NULL::jsonb, 'no benchmark until someone sets the number'); UPDATE public.product_settings SET benchmark_min_organizations = 5; PERFORM t.is(public.get_benchmark(org), NULL::jsonb, 'nor with too few organisations');
 
   -- Alerts, once.
-  PERFORM t.is(public.run_alerts(), 1, 'checks went up'); PERFORM t.is(public.run_alerts(), 0, 'not twice'); PERFORM t.is((SELECT data->>'usual' FROM public.issuer_emails WHERE kind = 'scan_spike' AND organization_id = org), '0', 'what is usual');
+  PERFORM t.is(public.run_alerts(), 0, 'a first busy day is not unusual'); INSERT INTO public.certificate_verifications (certificate_id, verified_at) VALUES (c[1], now() - interval '8 days');
+  started := clock_timestamp(); PERFORM t.is(public.run_alerts(), 1, 'checks went up'); took := clock_timestamp() - started;
+  RAISE WARNING 'Alerts for the same: %', took; PERFORM t.is(took < coalesce(nullif(current_setting('qertiva.slowest', true), ''), '1 second')::interval, true, 'alerts run every minute, so they must be quick'); PERFORM t.is(public.run_alerts(), 0, 'not twice'); PERFORM t.is((SELECT data->>'usual' FROM public.issuer_emails WHERE kind = 'scan_spike' AND organization_id = org), '0', 'what is usual');
   UPDATE public.certificate_emails SET status = 'bounced' WHERE batch_id = batch AND email IN ('1@n.in', '2@n.in'); PERFORM t.is(public.run_alerts(), 1, 'emails did not arrive'); PERFORM t.is(public.run_alerts(), 0, 'once for a batch');
 
   -- The report: three numbers and one action.
-  got := public.report_facts(org, now() - interval '1 day', now() + interval '1 minute');
+  got := public.report_facts(org, day, day);
   PERFORM t.is(got->>'issued' || ',' || (got->>'scans') || ',' || (got->>'leads'), '2010,40004,42', 'report numbers'); PERFORM t.is(got->>'action' LIKE '%contact the 41 people%', true, 'the most urgent action');
   PERFORM t.fails(format('SELECT public.save_email_settings(%L, ''{"weekly_report":true}'')', org), 'PT403');
 END $$;

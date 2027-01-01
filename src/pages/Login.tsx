@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, Navigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, Navigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,7 +28,9 @@ const Login = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const isSignUp = searchParams.get("mode") === "signup";
   const design = certificateDesigns.find((item) => item.id === searchParams.get("design"));
-  const destination = design ? `/dashboard?design=${design.id}` : "/dashboard";
+  // Set by ProtectedRoute, so a link from an email still opens its own page after sign-in.
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const destination = design ? `/dashboard?design=${design.id}` : from ?? "/dashboard";
   const [confirmationEmail, setConfirmationEmail] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

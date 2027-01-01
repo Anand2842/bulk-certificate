@@ -42,7 +42,7 @@ BEGIN
   PERFORM public.log_recipient_event(cert.recipient_token, 'certificate_download');
   PERFORM public.log_recipient_event(cert.recipient_token, 'linkedin');
   PERFORM public.log_recipient_event(cert.recipient_token, 'verification');
-  PERFORM t.is(public.get_engagement('batch', batch) - 'scans', '{"issued":3}'::jsonb, 'basic counts');
+  PERFORM t.is(public.get_engagement('batch', batch) - 'scans', '{"issued":3,"shares":1}'::jsonb, 'basic counts');
   INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'growth');
   PERFORM t.is(public.get_engagement('batch', batch) - 'scans' - 'certificates_scanned', '{"issued":3,"views":1,"downloads":1,"shares":1}'::jsonb, 'engagement');
 
