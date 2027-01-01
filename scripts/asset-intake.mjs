@@ -17,7 +17,7 @@ const typed = {
   audience: ["coaching", "it", "beauty", "healthcare", "skills", "events", "corporate", "college", "school", "ngo", ...any],
   style: ["formal", "minimalist", "contemporary", "botanical", "geometric", "celebratory", "heritage"],
   colour_family: ["blue", "green", "red", "maroon", "violet", "gold", "orange", "black", "white", "cream"],
-  language_ready: ["en", "hi", "mr", "bn", "bho", "ta", "te", "kn", "ml", ...any],
+  language_ready: ["en", "hi", "mr", "bn", "ta", "te", "kn", "ml", ...any],
   format: ["a4-landscape", "a4-portrait", "letter-landscape", "letter-portrait", "element"],
   access: ["standard", "premium"],
   sibling_of: null,

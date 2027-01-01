@@ -7,16 +7,11 @@ import { searchDesigns } from "./design-search";
 describe("built-in designs", () => {
   const sector = certificateDesigns.filter((design) => design.sector);
 
-  it("offers 24 sector designs, all in English", () => {
-    expect(sector).toHaveLength(24);
-    expect(sector.filter(({ language }) => language)).toEqual([]);
-    expect(designLanguages).toBe("English");
-  });
-
-  it("keeps every design in an Indian language back until a native speaker signs it off", () => {
-    const count = (name: string) => unreviewedDesigns.filter(({ language }) => language === name).length;
-    expect(["Hindi", "Marathi", "Tamil", "Telugu", "Kannada", "Malayalam", "Bengali", "Bhojpuri"].map(count)).toEqual([5, 1, 6, 6, 6, 6, 6, 6]);
-    expect(designGroups.flatMap(({ designs }) => designs).filter((design) => unreviewedDesigns.includes(design))).toEqual([]);
+  it("offers 24 sector designs in English, and those of every signed-off language", () => {
+    const count = (name?: string) => sector.filter(({ language }) => language === name).length;
+    expect([undefined, "Hindi", "Marathi", "Tamil", "Telugu", "Kannada", "Malayalam", "Bengali"].map(count)).toEqual([24, 5, 1, 6, 6, 6, 6, 6]);
+    expect(unreviewedDesigns).toEqual([]);
+    expect(designLanguages).toBe("English, Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam or Bengali");
   });
 
   it("has artwork, a unique ID and a filled-in sample for every design", () => {

@@ -21,7 +21,7 @@ Put `;` between words when more than one fits.
 | `audience` | `coaching`, `it`, `beauty`, `healthcare`, `skills`, `events`, `corporate`, `college`, `school`, `ngo` or `any` |
 | `style` | `formal`, `minimalist`, `contemporary`, `botanical`, `geometric`, `celebratory` or `heritage` |
 | `colour_family` | `blue`, `green`, `red`, `maroon`, `violet`, `gold`, `orange`, `black`, `white` or `cream`. Main colour first |
-| `language_ready` | `any` for blank artwork, or `en`, `hi`, `mr`, `bn`, `bho`, `ta`, `te`, `kn`, `ml` |
+| `language_ready` | `any` for blank artwork, or `en`, `hi`, `mr`, `bn`, `ta`, `te`, `kn`, `ml` |
 | `format` | `a4-landscape`, `a4-portrait`, `letter-landscape`, `letter-portrait` or `element` |
 | `access` | `standard` or `premium` |
 | `sibling_of` | The intake ID of the matching standard or premium version. Leave it empty if there is none |

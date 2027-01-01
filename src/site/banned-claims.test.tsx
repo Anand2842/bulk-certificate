@@ -40,11 +40,10 @@ describe("banned claims", () => {
     expect(FREE_CERTIFICATES).toBe(100);
   });
 
-  it("do not offer a language that no native speaker has signed off", () => {
+  it("do not offer a language that is not signed off", () => {
     const waiting = languages.filter(({ signedOff }) => !signedOff).flatMap(({ name, nativeName }) => [name, nativeName]);
     const surfaces = [["index.html", readFileSync("index.html", "utf8")], ["/", renderHome().html],
       ...pages.filter(({ draft }) => !draft).map((page) => [page.path, `${page.title} ${page.description} ${JSON.stringify(page.faqs ?? [])} ${renderPage(page)}`])];
-    expect(waiting).toContain("Hindi");
     expect(surfaces.flatMap(([path, markup]) => waiting.filter((name) => new RegExp(name, "i").test(markup)).map((name) => `${path} ${name}`))).toEqual([]);
   });
 

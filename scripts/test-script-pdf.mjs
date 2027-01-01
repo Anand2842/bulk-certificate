@@ -15,7 +15,7 @@ const fifty = ({ given, family, long, mixed }) => [...family.flatMap((last) => g
 /** The names of each language that uses the script, then the hard cases. `broken` is a correct word and a wrong way to print it.
  * Broken words score under `passMark`. Malayalam's is lower: its thin round strokes print a little heavier in small text, and its broken words score under 0.5. */
 const scripts = {
-  devanagari: { range: "\\u0900-\\u097f", languages: { Hindi: "hi", Marathi: "mr", Bhojpuri: "bho" }, hard: {
+  devanagari: { range: "\\u0900-\\u097f", languages: { Hindi: "hi", Marathi: "mr" }, hard: {
     conjuncts: ["क्षत्रिय ज्ञानेश्वर", "प्रह्लाद आह्लाद", "विठ्ठल भट्टाचार्य", "उज्ज्वल निश्चल", "द्विवेदी विद्या पद्मा", "अद्भुत सिद्धार्थ", "शास्त्री धृतराष्ट्र", "ज्योत्स्ना सान्त्वना",
       "वाङ्मय गङ्गा", "दत्तात्रय रेड्डी", "कुऱ्हाडे गोऱ्हे", "वऱ्हाडे कऱ्हाडकर", "त्र्यंबक म्हात्रे", "कोल्हे सह्याद्री", "लक्ष्म्या पाण्ड्या", "श्रद्धा शुद्धोदन"],
     matras: ["का कि की कु कू कृ", "के कै को कौ कं कँ", "कॅ कॉ कः", "रुचि रूपाली वरुण", "कीर्ति मूर्ति कृष्णमूर्ति", "सिद्धि चिन्मयी निर्मिती", "हृदय हृषीकेश ऋतुजा", "निर्मळा साळुंखे कांबळे", "ॲड नंदिनी", "फ़ैज़ान ज़ुबैर क़ुरैशी"],

@@ -1,6 +1,6 @@
 # Replies about an institute's own sending address
 
-For Growth plans and above. Paste one into an email or chat and change the parts in {braces}. The English replies are ready. **The other languages are drafts, not checked by native speakers yet:** do not use one until its reviewer has signed it off, as in `support-replies.md`. Until then, reply in English. Button and screen names stay in English, because the screens are in English.
+For Growth plans and above. Paste one into an email or chat and change the parts in {braces}. The other languages were reviewed on 1 January 2027. Button and screen names stay in English, because the screens are in English.
 
 What each state on **Automatic emails** means:
 
@@ -90,13 +90,3 @@ What each state on **Automatic emails** means:
 5. আপনার ঠিকানা আগে কাজ করত, কিন্তু তার একটি DNS রেকর্ড বদলে গেছে বা মুছে গেছে। ডোমেন অন্য কোম্পানিতে গেলে প্রায়ই এমন হয়। অনুগ্রহ করে রেকর্ডগুলি আবার যোগ করুন। আপনার সার্টিফিকেট এখনও পাঠানো হচ্ছে, আমাদের ঠিকানা থেকে।
 6. আমরা আপনার ডোমেনের আগে একটি নাম চাই, যেমন mail.{domain}, শুধু {domain} নয়। কেউ সার্টিফিকেটের ইমেলকে স্প্যাম বলে জানালেও আপনার অফিসের ইমেলে প্রভাব পড়ে না।
 7. নিজের পাঠানোর ঠিকানা Growth প্ল্যানের সঙ্গে পাওয়া যায়। Free ও Starter-এ আপনার প্রতিষ্ঠানের নাম দেখা যায় এবং ইমেল আমাদের ঠিকানা থেকে আসে।
-
-## Bhojpuri
-
-1. रउरा प्रमाणपत्र के ईमेल रउरा अपना पता से जा सकेला, जइसे certificates@mail.{domain}। Automatic emails खोलीं, पता लिखीं आ Set up दबाईं। जोड़े खातिर कुछ DNS रिकॉर्ड देखाई दी। जबले ऊ ना जुड़ी, ईमेल हमनी के पता से जाई, एहसे कुछुओ ना रुकी।
-2. ई रिकॉर्ड ओह आदमी के भेजीं जे रउरा डोमेन के देखभाल करेला। "Copy all for your IT person" दबवला पर सब एके संदेस में मिल जाई। एकरा से रउरा वेबसाइट भा दफ्तर के ईमेल ना बदली। काम सुरू होखे में एक दिन ले लाग सकेला, आ हमनी के हर आधा घंटा पर फेर से देखीले जा।
-3. एगो रिकॉर्ड नइखे मिलत भा अलग बा। Automatic emails खोलीं: कवन बा, ई "Seen" वाला कॉलम बतावेला। ओकर नाम आ मान एक-एक अक्षर मिला के देखीं। कुछ कंपनी नाम में रउरा डोमेन अपने से जोड़ देली, एहसे {name}.{domain} बदल के {name}.{domain}.{domain} हो सकेला।
-4. रउरा पता काम करत बा। अपना इनबॉक्स में कइसन लागत बा, ई देखे खातिर "Send me a test" दबाईं। प्रमाणपत्र के नया ईमेल एही पता से जाई।
-5. रउरा पता पहिले काम करत रहे, बाकिर ओकर एगो DNS रिकॉर्ड बदल गइल बा भा हट गइल बा। डोमेन दोसर कंपनी में गइला पर अक्सर अइसन होला। रिकॉर्ड फेर से जोड़ीं। रउरा प्रमाणपत्र अबहियों भेजल जात बा, हमनी के पता से।
-6. हमनी के रउरा डोमेन से पहिले एगो नाम माँगीले जा, जइसे mail.{domain}, खाली {domain} ना। केहू प्रमाणपत्र के ईमेल के स्पैम कह दी, तबो रउरा दफ्तर के ईमेल पर असर ना पड़ी।
-7. आपन भेजे वाला पता Growth प्लान के साथे मिलेला। Free आ Starter में रउरा संस्था के नाम देखाई देला आ ईमेल हमनी के पता से जाला।

@@ -14,7 +14,7 @@ const output = new URL("output/language-review/", root);
 const sets = JSON.parse(await readFile(new URL("language-names.json", import.meta.url), "utf8"));
 const designs = JSON.parse(await readFile(new URL("src/lib/sector-designs.json", root), "utf8"));
 /** Each language with the bundled font that draws it. */
-const fonts = { hi: "devanagari", mr: "devanagari", ta: "tamil", te: "telugu", kn: "kannada", ml: "malayalam", bn: "bengali", bho: "devanagari" };
+const fonts = { hi: "devanagari", mr: "devanagari", ta: "tamil", te: "telugu", kn: "kannada", ml: "malayalam", bn: "bengali" };
 /** 20 given names with each of two family names, 5 long names and 5 that mix in English letters. */
 const fifty = ({ given, family, long, mixed }) => [...family.flatMap((last) => given.map((first) => `${first} ${last}`)), ...long, ...mixed];
 const escape = (value) => value.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
@@ -82,7 +82,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:8p
 .names{display:grid;grid-template-columns:1fr 1fr;gap:12px}.names>div{border:1px solid #ddd;padding:8px;overflow:hidden}.names svg{display:block;width:100%;height:auto}</style>
 <h1>${name} (${nativeName}) review</h1>
 <p>Please read every line as a ${name} speaker. Is it correct, natural and polite for an official certificate? Where it is not, type a better version in the yellow box beside it. Leave the box empty if the line is right. Words in {curly brackets} are filled in by Qertiva, so keep them.</p>
-<table><tr><th>Your full name</th><td contenteditable="true" data-id="Reviewer"></td></tr><tr><th>Date</th><td contenteditable="true" data-id="Date"></td></tr>
+<table><tr><th>Date</th><td contenteditable="true" data-id="Date"></td></tr>
 <tr><th>Is every line right, with no changes? Yes or no</th><td contenteditable="true" data-id="Approved"></td></tr></table>
 <p>When you finish, press <b>Save my answers</b> at the end of this page and send us the file. Closing the page before that loses your answers.</p>
 <h2>1. How the designs look (${own.length})</h2><div class="designs">${pictures.join("")}</div>

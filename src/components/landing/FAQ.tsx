@@ -63,7 +63,7 @@ const faqs = [
   },
   {
     question: "What is coming soon?",
-    answer: "Sending by email and WhatsApp, automatic emails, end date reminders, offers on the verification page, API and Zoho CRM connections, alerts and comparisons, and designs and the verification page in Indian languages. These are not available yet.",
+    answer: "Sending by email and WhatsApp, automatic emails, end date reminders, offers on the verification page, API and Zoho CRM connections, and alerts and comparisons. These are not available yet.",
   },
   {
     question: "How do I pronounce Qertiva?",

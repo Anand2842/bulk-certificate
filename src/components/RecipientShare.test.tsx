@@ -13,10 +13,11 @@ const show = (props: { language?: string; ownCaption?: string | null } = {}) => 
 const words = () => (screen.getByLabelText("Your words") as HTMLTextAreaElement).value;
 
 beforeEach(() => {
+  hindi.signedOff = false;
   rpc.mockClear();
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
 });
-afterEach(() => { cleanup(); hindi.signedOff = false; });
+afterEach(() => { cleanup(); hindi.signedOff = true; });
 
 describe("a recipient's words", () => {
   it("are English, with nothing to choose, until the certificate's language is signed off", () => {

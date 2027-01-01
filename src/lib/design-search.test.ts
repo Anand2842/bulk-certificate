@@ -39,8 +39,7 @@ describe("template search", () => {
     expect(find("midnight premium")).toEqual(["midnight"]);
     expect(find("merit")).toEqual(["coaching-merit"]);
     expect(find("long service")).toEqual(["corporate-service"]);
-    expect(searchDesigns("Beauty Hindi", unreviewedDesigns).map(({ id }) => id)).toEqual(["beauty-hindi"]);
-    expect(find("Beauty Hindi")).toEqual([]); // not offered yet
+    expect(find("Beauty Hindi")).toEqual(["beauty-hindi"]);
     for (const query of ["convoc", "sports d", "hacka", "cultural f"]) expect(find(query), query).toContain("participation");
     expect(find("")).toHaveLength(certificateDesigns.length);
   });

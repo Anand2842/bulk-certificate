@@ -9,6 +9,7 @@ const ready = [
   { title: "Add extra pages", detail: "Put a marksheet, completion record, internship letter or assessment behind each certificate. One QR code verifies all of it.", plan: "1 page with Growth, up to 10 with Institute" },
   { title: "See what happens next", detail: "Count how often your certificates are checked and shared. Full reports add opens, downloads and each course.", plan: "Full reports: from Growth" },
   { title: "Set an end date", detail: "Certificates stay valid for life. If a course has to be repeated, give them an end date and extend it when you need to." },
+  { title: "Certificates in Indian languages", detail: "Pick a design and a verification page in Hindi, Marathi, Tamil, Telugu, Kannada, Malayalam or Bengali. Names print in the same script." },
 ];
 
 /** Built, but switched off for customers. Move an item to `ready` on the day its switch goes on. */
@@ -18,7 +19,6 @@ const soon = [
   { title: "End date reminders", detail: "Tell recipients before a certificate ends, and let them ask for a renewal." },
   { title: "Offers on the verification page", detail: "Show your next course below the result, and collect enquiries." },
   { title: "API, webhooks and Zoho CRM", detail: "Connect Qertiva to the systems you already use." },
-  { title: "Designs and verification in Indian languages", detail: "Each language opens once a native speaker has checked every line." },
   { title: "Alerts and comparisons", detail: "Hear when checks rise sharply, and compare batches, courses and months." },
 ];
 

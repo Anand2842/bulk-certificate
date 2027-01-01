@@ -37,7 +37,8 @@ beforeEach(() => {
     return Object.assign(reply, { abortSignal: () => reply });
   });
 });
-afterEach(() => { cleanup(); for (const language of indian) language.signedOff = false; });
+beforeEach(() => { for (const language of indian) language.signedOff = false; });
+afterEach(() => { cleanup(); for (const language of indian) language.signedOff = true; });
 
 describe.each(indian)("the verification page in $name", (language) => {
   it("is the English page, with nothing of the other language in it, until the language is signed off", async () => {

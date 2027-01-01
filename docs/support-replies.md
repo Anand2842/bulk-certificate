@@ -1,6 +1,6 @@
 # Support replies in Indian languages
 
-Short replies to recipients' most common questions, to paste into an email or chat. **Not checked by native speakers yet: do not use a language until its reviewer has signed it off** (see `font-licences.md`). Do not advertise support in a language that nobody on the team reads. `scripts/language-review.mjs` puts these in each review page, so keep one numbered line per reply, in the same order.
+Short replies to recipients' most common questions, to paste into an email or chat. All were reviewed on 1 January 2027. Do not advertise support in a language that nobody on the team reads. `scripts/language-review.mjs` puts these in each review page, so keep one numbered line per reply, in the same order.
 
 ## English
 
@@ -65,11 +65,3 @@ Short replies to recipients' most common questions, to paste into an email or ch
 3. সার্টিফিকেট যাচাই করতে তার QR কোড স্ক্যান করুন, অথবা {link} পেজে কোড নম্বর টাইপ করুন। এটি বিনামূল্যে।
 4. ওই কোডটি পাওয়া যায়নি। প্রতিটি অক্ষর ও সংখ্যা মিলিয়ে দেখুন। তবুও কাজ না হলে, যে প্রতিষ্ঠান সার্টিফিকেট দিয়েছে তাদের জিজ্ঞাসা করুন।
 5. প্রদানকারী প্রতিষ্ঠান এই সার্টিফিকেটের একটি শেষ তারিখ ঠিক করেছিল, আর সেই তারিখ পেরিয়ে গেছে। নবীকরণের বিষয়ে প্রতিষ্ঠানকে জিজ্ঞাসা করুন।
-
-## Bhojpuri
-
-1. आपन प्रमाणपत्र देखे खातिर, जारी करे वाला संस्था के भेजल निजी लिंक खोलीं। लिंक ना होखे, त संस्था से दोबारा भेजे के कहीं।
-2. प्रमाणपत्र के खाली जारी करे वाला संस्था सुधार सकेला। उनका के सही हिज्जे भेजीं। कोड आ QR कोड उहे रही।
-3. प्रमाणपत्र के जाँच करे खातिर ओकर QR कोड स्कैन करीं, भा {link} पर ओकर कोड नंबर टाइप करीं। ई मुफ्त बा।
-4. ऊ कोड ना मिलल। हर अक्षर आ अंक देख लीं। तबो काम ना करे, त प्रमाणपत्र देवे वाला संस्था से पूछीं।
-5. जारी करे वाला संस्था एह प्रमाणपत्र के एगो आखिरी तारीख तय कइले रहे, आ ऊ तारीख बीत गइल बा। नवीनीकरण के बारे में संस्था से पूछीं।

@@ -12,7 +12,6 @@ const written: Record<LanguageCode, ShareText> = {
   kn: { caption: "ನಾನು ಪಡೆದ ಪ್ರಮಾಣಪತ್ರ: {title}. ನೀಡಿದ ಸಂಸ್ಥೆ: {issuer}.", from: "ನೀಡಿದ್ದು: {issuer}", scan: "ಪರಿಶೀಲಿಸಲು ಸ್ಕ್ಯಾನ್ ಮಾಡಿ" },
   ml: { caption: "എനിക്ക് ലഭിച്ച സർട്ടിഫിക്കറ്റ്: {title}. നൽകിയ സ്ഥാപനം: {issuer}.", from: "നൽകിയത്: {issuer}", scan: "പരിശോധിക്കാൻ സ്കാൻ ചെയ്യുക" },
   bn: { caption: "আমি {issuer} থেকে এই সার্টিফিকেট পেয়েছি: {title}।", from: "{issuer}-এর পক্ষ থেকে", scan: "যাচাই করতে স্ক্যান করুন" },
-  bho: { caption: "हमरा {issuer} से ई प्रमाणपत्र मिलल बा: {title}।", from: "{issuer} के ओर से", scan: "जाँच करे खातिर स्कैन करीं" },
 };
 
 /** English for a language Qertiva does not have. Offer only signed-off languages. */

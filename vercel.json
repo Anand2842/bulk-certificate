@@ -11,8 +11,7 @@
       "destination": "/login?mode=signup&design=:design",
       "permanent": false
     },
-    { "source": "/templates", "destination": "/certificate-templates", "permanent": false },
-    { "source": "/certificate-templates/participation-certificate-template-hindi", "destination": "/certificate-templates", "permanent": false }
+    { "source": "/templates", "destination": "/certificate-templates", "permanent": false }
   ],
   "rewrites": [
     {

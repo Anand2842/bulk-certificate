@@ -85,7 +85,7 @@ const scripts = {
   hi: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"], mr: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"],
   ta: ["Noto Serif Tamil", "Noto Sans Tamil"], te: ["Noto Serif Telugu", "Noto Sans Telugu"],
   kn: ["Noto Serif Kannada", "Noto Sans Kannada"], ml: ["Noto Serif Malayalam", "Noto Sans Malayalam"],
-  bn: ["Noto Serif Bengali", "Noto Sans Bengali"], bho: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"],
+  bn: ["Noto Serif Bengali", "Noto Sans Bengali"],
 };
 
 function page(design) {

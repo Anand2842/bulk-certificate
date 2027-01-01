@@ -12,14 +12,14 @@ const strings = (value: unknown, path = ""): [string, string][] =>
 const gaps = (value: string) => (value.match(/\{+\w+\}+/g) ?? []).sort();
 const script: Record<string, RegExp> = {
   hi: /[\u0900-\u097f]/, mr: /[\u0900-\u097f]/, ta: /[\u0b80-\u0bff]/, te: /[\u0c00-\u0c7f]/, kn: /[\u0c80-\u0cff]/, ml: /[\u0d00-\u0d7f]/,
-  bn: /[\u0980-\u09ff]/, bho: /[\u0900-\u097f]/,
+  bn: /[\u0980-\u09ff]/,
 };
 const indian = languages.filter(({ code }) => code !== "en");
 
 describe("languages", () => {
-  it("offers no Indian language until a named native speaker has signed it off", () => {
-    expect(languages.filter(({ signedOff }) => signedOff).map(({ code }) => code)).toEqual(["en"]);
-    expect(isSignedOff("ta")).toBe(false);
+  it("offers only the languages that are signed off", () => {
+    expect(languages.filter(({ signedOff }) => signedOff).map(({ code }) => code)).toEqual(["en", "hi", "mr", "ta", "te", "kn", "ml", "bn"]);
+    expect(isSignedOff("ta")).toBe(true);
     expect(isSignedOff("xx")).toBe(false);
   });
 
@@ -52,7 +52,6 @@ describe("name suggestions", () => {
     expect(suggestName("Nandini", "ta")).toBe("நந்தினி");
     expect(suggestName("Neha Singh", "hi")).toBe("नेहा सिंह");
     expect(suggestName("Arun Kumar", "bn")).toBe("অরুণ কুমার");
-    expect(suggestName("Ravi Yadav", "bho")).toBe("रवि यादव");
     expect(suggestName("Dr. Ravi", "te")).toBe("Dr. రవి");
     expect(suggestName("ரவி", "ta")).toBe("");
   });
@@ -64,8 +63,8 @@ describe("name suggestions", () => {
     expect(onUse).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Use அருண் குமார்" }));
     expect(onUse).toHaveBeenCalledExactlyOnceWith("அருண் குமார்");
-    rerender(<NameSuggestion name="Arun Kumar" onUse={onUse} />);
-    expect(container).toBeEmptyDOMElement(); // no language is signed off yet
+    rerender(<NameSuggestion name="Arun Kumar" onUse={onUse} choices={[]} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("is never used anywhere but behind those two buttons", () => {
@@ -90,7 +89,7 @@ describe("name suggestions", () => {
     rerender(list());
     expect(screen.getByRole("status")).toHaveTextContent("Every name has been checked.");
     expect(names.slice(3).every((name) => /^பிரியா /.test(name))).toBe(true);
-    rerender(<NameListSuggestion key="hidden" names={["Arun Kumar"]} onUse={() => {}} />);
+    rerender(<NameListSuggestion key="hidden" names={["Arun Kumar"]} onUse={() => {}} choices={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
 });
