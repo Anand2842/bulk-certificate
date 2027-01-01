@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import type { ManagedCertificate } from "@/components/CertificateLifecycleDialog";
-import { NamePreview } from "@/components/NamePreview";
+import { CorrectionFields } from "@/components/CorrectionFields";
+import { cleanDetails } from "@/lib/correctable-details";
 import { longDate } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
 
@@ -42,6 +43,7 @@ function Report({ report, onManage, onAnswered }: {
 }) {
   const [answer, setAnswer] = useState<"approve" | "decline" | null>(null);
   const [name, setName] = useState(report.requested_name ?? report.recipient_name);
+  const [details, setDetails] = useState<Record<string, string>>({});
   const [reply, setReply] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -52,11 +54,11 @@ function Report({ report, onManage, onAnswered }: {
     setSaving(true);
     setError("");
     const { data: told, error: failure } = await supabase.rpc("answer_certificate_report", {
-      _report_id: report.id, _approve: approve, _name: name, _reply: reply, _request_id: request.current,
+      _report_id: report.id, _approve: approve, _name: name, _reply: reply, _request_id: request.current, _details: cleanDetails(details),
     });
     setSaving(false);
     if (failure) return setError(errorMessage(failure, "Could not save. Try again."));
-    onAnswered(`${approve ? `Corrected to ${name}.` : "Request declined."} ${told ? "The recipient will get an email." : "The recipient was not emailed, so please tell them."}`);
+    onAnswered(`${approve ? `Corrected for ${name}.` : "Request declined."} ${told ? "The recipient will get an email." : "The recipient was not emailed, so please tell them."}`);
   }
 
   return (
@@ -69,7 +71,7 @@ function Report({ report, onManage, onAnswered }: {
         </div>
         {!answer && (
           <div className="flex flex-wrap gap-1">
-            {canApprove && <Button size="sm" aria-label={`Correct the name for ${report.recipient_name}`} onClick={() => setAnswer("approve")}>Correct name</Button>}
+            {canApprove && <Button size="sm" aria-label={`Correct the certificate for ${report.recipient_name}`} onClick={() => setAnswer("approve")}>Correct</Button>}
             <Button variant="outline" size="sm" aria-label={`Decline the request from ${report.recipient_name}`} onClick={() => setAnswer("decline")}>Decline</Button>
             <Button variant="ghost" size="sm" aria-label={`Open certificate for ${report.recipient_name}`} onClick={onManage}>Open certificate</Button>
           </div>
@@ -79,12 +81,8 @@ function Report({ report, onManage, onAnswered }: {
         <form className="space-y-3 rounded-xl border p-3" onSubmit={(event) => { event.preventDefault(); void send(answer === "approve"); }}>
           {answer === "approve" && (
             <>
-              <div className="space-y-1.5">
-                <Label htmlFor={`name-${report.id}`}>Name on the certificate</Label>
-                <Input id={`name-${report.id}`} required maxLength={200} value={name} onChange={(event) => setName(event.target.value)} />
-              </div>
-              <NamePreview certificateId={report.certificate_id} name={name} />
-              <p className="text-muted-foreground">The code, QR code and link stay the same, and it is free. Printed copies won’t change.</p>
+              <p className="text-muted-foreground">The code, QR code and link stay the same, and it is free.</p>
+              <CorrectionFields certificateId={report.certificate_id} name={name} onName={setName} details={details} onDetails={setDetails} disabled={saving} />
             </>
           )}
           <div className="space-y-1.5">
@@ -95,7 +93,7 @@ function Report({ report, onManage, onAnswered }: {
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => { setAnswer(null); setError(""); }}>Back</Button>
             <Button type="submit" size="sm" disabled={saving || (answer === "approve" ? !name.trim() : !reply.trim())}>
-              {saving ? "Saving…" : answer === "approve" ? "Save the correct name" : "Decline and tell them"}
+              {saving ? "Saving…" : answer === "approve" ? "Save the correction" : "Decline and tell them"}
             </Button>
           </div>
         </form>

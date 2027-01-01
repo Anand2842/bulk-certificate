@@ -20,7 +20,7 @@ BEGIN
 
   -- Visitors are counted only once offers are switched on.
   PERFORM public.log_certificate_verification((SELECT serial_number FROM public.certificates WHERE batch_id = batch AND recipient_name = 'Person 2'), 'Mozilla/5.0 (Windows NT 10.0)');
-  PERFORM t.is((SELECT count(visitor)::int FROM public.certificate_verifications), 0, 'nobody is counted while it is off');
+  PERFORM t.is((SELECT count(visitor)::int FROM public.certificate_verifications WHERE certificate_id IN (SELECT id FROM public.certificates WHERE batch_id = batch)), 0, 'nobody is counted while it is off');
   UPDATE public.feature_switches SET enabled = true WHERE name = 'scan_offers';
 
   -- Each platform is counted on its own, and only real ones.
@@ -32,12 +32,12 @@ BEGIN
   PERFORM public.log_certificate_verification(cert.verification_token, 'Mozilla/5.0 (iPhone) Mobile', false, 'Pune', 'Maharashtra');
   PERFORM public.log_certificate_verification(cert.serial_number, 'Mozilla/5.0 (Windows NT 10.0)'); -- as an older page sends it
   EXECUTE 'RESET ROLE';
-  PERFORM t.is((SELECT string_agg(event_type || '/' || platform, ',' ORDER BY platform) FROM public.certificate_verifications WHERE platform IS NOT NULL), 'linkedin/linkedin_profile,share/whatsapp', 'shares');
+  PERFORM t.is((SELECT string_agg(event_type || '/' || platform, ',' ORDER BY platform) FROM public.certificate_verifications WHERE certificate_id = cert.id AND platform IS NOT NULL), 'linkedin/linkedin_profile,share/whatsapp', 'shares');
   PERFORM t.is((SELECT string_agg(device || ':' || n, ',' ORDER BY device) FROM (SELECT device, count(*) AS n FROM public.certificate_verifications WHERE event_type = 'verification' AND certificate_id = cert.id GROUP BY 1) AS d), 'computer:1,phone:2', 'devices');
-  PERFORM t.is((SELECT count(DISTINCT visitor)::int FROM public.certificate_verifications WHERE event_type = 'verification'), 2, 'one person came twice');
-  UPDATE public.certificate_verifications SET verified_at = now() - interval '14 months' WHERE device = 'phone';
+  PERFORM t.is((SELECT count(DISTINCT visitor)::int FROM public.certificate_verifications WHERE certificate_id = cert.id AND event_type = 'verification'), 2, 'one person came twice');
+  UPDATE public.certificate_verifications SET verified_at = now() - interval '14 months' WHERE certificate_id = cert.id AND device = 'phone';
   PERFORM t.is(public.clear_old_scan_details(), 2, 'old details cleared');
-  PERFORM t.is((SELECT count(*)::int FROM public.certificate_verifications WHERE device = 'phone' AND city IS NULL AND visitor IS NULL), 2, 'the checks still count');
+  PERFORM t.is((SELECT count(*)::int FROM public.certificate_verifications WHERE certificate_id = cert.id AND device = 'phone' AND city IS NULL AND visitor IS NULL), 2, 'the checks still count');
 
   -- A request: asked, told to the issuer, approved, told to the recipient.
   EXECUTE 'SET LOCAL ROLE anon';
@@ -49,6 +49,7 @@ BEGIN
   PERFORM t.is((SELECT requested_name FROM public.list_certificate_reports(org)), 'Persona 1', 'the name asked for');
   PERFORM t.is(public.answer_certificate_report(report, true, 'Persona 1', NULL, gen_random_uuid()), true, 'approved and told');
   PERFORM t.is((SELECT recipient_name FROM public.certificates WHERE id = cert.id), 'Persona 1', 'corrected');
+  UPDATE public.certificate_emails SET status = 'failed' WHERE organization_id <> org AND status IN ('queued', 'sending'); -- a real email waiting on live is not part of this
   mail := public.claim_certificate_emails();
   PERFORM t.is((mail->'emails'->0->>'corrected')::boolean, true, 'the email says corrected');
   PERFORM t.fails(format('SELECT public.answer_certificate_report(%L, false, NULL, ''No'', NULL)', report), '42501');
@@ -58,7 +59,7 @@ BEGIN
   SELECT id INTO report FROM public.list_certificate_reports(org);
   PERFORM t.fails(format('SELECT public.answer_certificate_report(%L, false, NULL, '' '', NULL)', report), 'PT400');
   PERFORM public.answer_certificate_report(report, false, NULL, 'The register says pass', NULL);
-  PERFORM t.is((SELECT kind || ':' || note FROM public.certificate_emails WHERE kind = 'request_declined'), 'request_declined:The register says pass', 'the reason goes to the recipient');
+  PERFORM t.is((SELECT kind || ':' || note FROM public.certificate_emails WHERE certificate_id = cert.id AND kind = 'request_declined'), 'request_declined:The register says pass', 'the reason goes to the recipient');
 
   -- With the check on, a certificate cannot be passed to someone else, by either route.
   UPDATE public.feature_switches SET enabled = true WHERE name = 'identity_check';

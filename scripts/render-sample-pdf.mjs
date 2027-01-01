@@ -13,8 +13,8 @@ const mm = 72 / 25.4, bleed = 3, trim = { width: 297, height: 210 };
 
 /** The space kept for each part, in mm from the top left of the finished sheet. Nothing else may enter it. */
 const areas = {
-  notice: { x: 78, y: 13, width: 141, height: 9 },
-  heading: { x: 50, y: 30, width: 197, height: 26 },
+  notice: { x: 78, y: 12, width: 141, height: 11 },
+  heading: { x: 50, y: 24, width: 197, height: 38 }, // two lines of a long title
   intro: { x: 98, y: 64, width: 101, height: 8 },
   name: { x: 45, y: 78, width: 207, height: 34 }, // two lines of a long name
   rule: { x: 137, y: 117, width: 23, height: 3 },
@@ -22,10 +22,12 @@ const areas = {
   course: { x: 45, y: 134, width: 207, height: 16 },
   date: { x: 98, y: 151, width: 101, height: 8 },
   mark: { x: 20, y: 166, width: 28, height: 28 },
+  signatoryLeft: { x: 55, y: 166, width: 33, height: 28 }, // a signature above the line, a name and a post below it
+  signatoryRight: { x: 209, y: 166, width: 33, height: 28 },
   issuer: { x: 90, y: 173, width: 117, height: 8 },
   code: { x: 90, y: 182, width: 117, height: 8 },
   qr: { x: 246, y: 161, width: 34, height: 34 }, // 4 blank modules on every side are part of this square
-  caption: { x: 242, y: 195.5, width: 42, height: 5 },
+  caption: { x: 246, y: 195.5, width: 34, height: 5 },
 };
 const boxes = Object.entries(areas);
 for (const [index, [name, a]] of boxes.entries()) {
@@ -58,12 +60,12 @@ function text(area, value, size, color = black) {
 block(-bleed, -bleed, trim.width + 2 * bleed, trim.height + 2 * bleed, paper);
 block(-bleed, -bleed, trim.width + 2 * bleed, 4.2 + bleed, red);
 page.drawRectangle({ x: X(7), y: Y(203), width: 283 * mm, height: 194 * mm, borderColor: red, borderWidth: 0.6, borderOpacity: 1 });
-text("notice", "SAMPLE · NOT A REAL AWARD", 15, red);
+text("notice", "SAMPLE · NOT A REAL AWARD", 20, red);
 
 const svg = await readFile(new URL("scripts/sample-heading.svg", root), "utf8");
 const [, headingWidth] = svg.match(/viewBox="0 -1000 (\d+)/), { heading, mark, qr } = areas;
 const scale = 178 * mm / Number(headingWidth);
-page.drawSvgPath(svg.match(/ d="([^"]+)"/)[1], { x: X(heading.x + heading.width / 2) - Number(headingWidth) * scale / 2, y: Y(heading.y + 19), scale, color: black });
+page.drawSvgPath(svg.match(/ d="([^"]+)"/)[1], { x: X(heading.x + heading.width / 2) - Number(headingWidth) * scale / 2, y: Y(heading.y + 25), scale, color: black });
 
 text("intro", "This is to certify that", 14, grey);
 text("name", sample.recipientName, 42);
@@ -73,6 +75,12 @@ text("course", sample.recipientData.course, 23);
 text("date", sample.recipientData.date, 14, grey);
 text("issuer", sample.issuer, 12);
 text("code", `Certificate ID: ${sample.code}`, 11);
+for (const area of ["signatoryLeft", "signatoryRight"]) {
+  const { x, y, width } = areas[area];
+  block(x, y + 15, width, 0.25, grey);
+  const label = "Signatory (sample)";
+  page.drawText(label, { x: X(x + width / 2) - font.widthOfTextAtSize(label, 8) / 2, y: Y(y + 20), size: 8, font, color: grey });
+}
 
 const middle = { x: X(mark.x + mark.width / 2), y: Y(mark.y + mark.height / 2) };
 page.drawCircle({ ...middle, size: 12 * mm, borderColor: red, borderWidth: 1.6 });

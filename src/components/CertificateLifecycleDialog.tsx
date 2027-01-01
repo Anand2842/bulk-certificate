@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ExtendForm } from "@/components/ExtendForm";
-import { NamePreview } from "@/components/NamePreview";
+import { CorrectionFields } from "@/components/CorrectionFields";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import { certificateGenerationConfig } from "@/lib/certificate-issuance";
 import { sanitizeText } from "@/lib/certificate-layout";
 import { certificateEmailEnabled, notSentReason, sendCertificateEmails } from "@/lib/certificate-email";
 import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
+import { cleanDetails } from "@/lib/correctable-details";
 import { WhatsAppCertificate } from "@/components/WhatsAppDelivery";
 import { longDate } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
@@ -36,14 +37,16 @@ type LifecycleEvent = {
   original_serial: string;
   previous_name: string | null;
   new_name: string | null;
+  actor: string | null;
+  corrected_details: { key: string; old: string | null; new: string }[] | null;
   previous_end: string | null;
   new_end: string | null;
 };
 type LifecycleDetails = { status: string; events: LifecycleEvent[] };
 
-const actionLabel: Record<LifecycleAction, string> = { correct: "Correct name", revoke: "Revoke", expire: "Expire", reissue: "Reissue" };
+const actionLabel: Record<LifecycleAction, string> = { correct: "Correct details", revoke: "Revoke", expire: "Expire", reissue: "Reissue" };
 const actionDescription: Record<LifecycleAction, string> = {
-  correct: "The code, QR code and link stay the same, and no credit is used. Copies already downloaded or printed keep the old name.",
+  correct: "The code, QR code and link stay the same, and no credit is used. Anyone who scans an old copy sees the corrected record.",
   revoke: "The public verification page will show this certificate as revoked straight away. Copies already downloaded or printed cannot be changed or taken back, but anyone who scans one will see it was revoked.",
   expire: "The public verification page will show this certificate as expired immediately.",
   reissue: "The replacement gets a new certificate ID and verification link. It uses one credit. This certificate will show as replaced straight away.",
@@ -53,7 +56,7 @@ const eventLabel: Record<LifecycleEvent["action"], string> = {
   expired: "Expired",
   reissue_requested: "Reissue requested",
   reissued: "Replacement issued",
-  corrected: "Name corrected",
+  corrected: "Corrected",
   extended: "Validity extended",
 };
 const pendingReissue = (details?: LifecycleDetails) => details?.events.some(({ action, batch_status }) =>
@@ -110,6 +113,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [reason, setReason] = useState("");
   const [name, setName] = useState(certificate.recipient_name);
+  const [corrections, setCorrections] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -139,6 +143,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
     setAction(next);
     setReason("");
     setName(currentName);
+    setCorrections({});
     setError("");
     setNotice("");
   }
@@ -148,14 +153,14 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
     const note = reason.trim();
     const recipientName = sanitizeText(name).trim();
     if (!action || !note || !recipientName || saving) return;
-    const key = JSON.stringify([action, note, recipientName]);
+    const key = JSON.stringify([action, note, recipientName, corrections]);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
     if (action === "correct") {
       setSaving(true);
       setError("");
       try {
-        const { error: failure } = await supabase.rpc("correct_certificate_name", {
-          _certificate_id: certificate.id, _recipient_name: recipientName, _reason: note, _request_id: request.current.id,
+        const { error: failure } = await supabase.rpc("correct_certificate", {
+          _certificate_id: certificate.id, _recipient_name: recipientName, _details: cleanDetails(corrections), _reason: note, _request_id: request.current.id,
         });
         if (failure) throw failure;
         request.current = undefined;
@@ -164,7 +169,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
         setNotice(await tellRecipient());
         onChanged();
       } catch (failure) {
-        setError(errorMessage(failure, "Could not correct the name."));
+        setError(errorMessage(failure, "Could not save the correction."));
       } finally {
         setSaving(false);
       }
@@ -197,14 +202,14 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
     }
   }
 
-  /** The name is already saved, so a failed email is reported here and not as a failed correction. */
+  /** The correction is already saved, so a failed email is reported here and not as a failed correction. */
   async function tellRecipient() {
-    if (!certificateEmailEnabled || !certificate.recipient_email) return "Name corrected. Send the recipient the new PDF.";
+    if (!certificateEmailEnabled || !certificate.recipient_email) return "Corrected. Send the recipient the new PDF.";
     try {
       const problem = notSentReason(await sendCertificateEmails({ certificateId: certificate.id, email: certificate.recipient_email, replyTo: user?.email }));
-      return problem ? `Name corrected, but the recipient was not emailed. ${problem}` : `Name corrected. Sending it again to ${certificate.recipient_email}.`;
+      return problem ? `Corrected, but the recipient was not emailed. ${problem}` : `Corrected. Sending it again to ${certificate.recipient_email}.`;
     } catch (failure) {
-      return `Name corrected, but the recipient was not emailed. ${errorMessage(failure, "Send it again below.")}`;
+      return `Corrected, but the recipient was not emailed. ${errorMessage(failure, "Send it again below.")}`;
     }
   }
 
@@ -247,15 +252,15 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
         {action && (
           <form onSubmit={(event) => void submit(event)} className="space-y-3 rounded-xl border p-3">
             <p className="text-sm text-muted-foreground">{actionDescription[action]}</p>
-            {(action === "reissue" || action === "correct") && (
+            {action === "reissue" && (
               <div className="space-y-1.5">
                 <Label htmlFor="certificate-lifecycle-name">Recipient name</Label>
                 <Input id="certificate-lifecycle-name" value={name} onChange={(event) => setName(event.target.value)}
                   required disabled={saving} autoComplete="off" aria-describedby="certificate-lifecycle-name-help" />
-                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">{action === "correct" ? "For the same person only, up to 3 times. If it went to the wrong person, revoke it and issue a new one." : "Correct the spelling here if needed."}</p>
+                <p id="certificate-lifecycle-name-help" className="text-xs text-muted-foreground">Correct the spelling here if needed.</p>
               </div>
             )}
-            {action === "correct" && <NamePreview certificateId={certificate.id} name={name} />}
+            {action === "correct" && <CorrectionFields certificateId={certificate.id} name={name} onName={setName} details={corrections} onDetails={setCorrections} disabled={saving} />}
             <div className="space-y-1.5">
               <Label htmlFor="certificate-lifecycle-reason">Reason</Label>
               <Textarea id="certificate-lifecycle-reason" value={reason} onChange={(event) => setReason(event.target.value)}
@@ -266,7 +271,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" disabled={saving} onClick={() => selectAction(null)}>Back</Button>
               <Button type="submit" variant={action === "reissue" || action === "correct" ? "default" : "destructive"} disabled={!reason.trim() || !name.trim() || saving}>
-                {saving ? "Saving…" : action === "correct" ? "Save the correct name" : `${actionLabel[action]} certificate`}
+                {saving ? "Saving…" : action === "correct" ? "Save the correction" : `${actionLabel[action]} certificate`}
               </Button>
             </div>
           </form>
@@ -282,11 +287,12 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
                     {eventLabel[item.action]}
                     {item.action === "reissue_requested" && item.batch_status && <span className="ml-2 font-normal capitalize">· {item.batch_status}</span>}
                   </p>
-                  {item.action === "corrected" && <p className="break-words">{item.previous_name} → {item.new_name}</p>}
+                  {item.action === "corrected" && item.previous_name !== item.new_name && <p className="break-words">{item.previous_name} → {item.new_name}</p>}
+                  {item.corrected_details?.map((detail) => <p key={detail.key} className="break-words">{detail.key.replace(/_/g, " ")}: {detail.old || "(empty)"} → {detail.new}</p>)}
                   {item.action === "extended" && <p>{item.previous_end ? longDate(item.previous_end) : "No end date"} → {item.new_end ? longDate(item.new_end) : "No end date"}</p>}
                   <p className="whitespace-pre-wrap break-words">{item.reason}</p>
                   <p className="break-all text-xs text-muted-foreground">
-                    {new Date(item.occurred_at).toLocaleString()} · {item.actor_id === user?.id ? "You" : item.actor_id ?? "Former member"} · Previous status {item.previous_status}
+                    {new Date(item.occurred_at).toLocaleString()} · {item.actor_id === user?.id ? "You" : item.actor ?? "Former member"} · Previous status {item.previous_status}
                   </p>
                   {item.replacement_serial && item.replacement_token && (
                     item.replacement_serial === certificate.serial_number

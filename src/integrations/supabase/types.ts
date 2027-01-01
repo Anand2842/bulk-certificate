@@ -679,6 +679,7 @@ export type Database = {
       answer_certificate_report: {
         Args: {
           _approve: boolean
+          _details?: Json
           _name: string
           _reply: string
           _report_id: string
@@ -1305,6 +1306,10 @@ export type Database = {
           _request_id: string
           _valid_until?: string
         }
+        Returns: string
+      }
+      correct_certificate: {
+        Args: { _certificate_id: string; _recipient_name: string; _details: Json; _reason: string; _request_id: string }
         Returns: string
       }
       correct_certificate_name: {

@@ -132,7 +132,7 @@ const articles: Article[] = [
         <p>The refund is worked out from what you paid per credit. If you bought 500 credits for {formatRupees(creditPacks[1].launchPaise)} and used 100, the refund for the other 400 is {formatRupees(Math.floor(creditPacks[1].launchPaise * 400 / 500))}. If you bought more than one pack, the oldest credits count as used first.</p>
       </Block>
       <Block title="When the money arrives"><p>Within 7 to 10 business days of approval. Your bank may take longer to show it. Your credits page shows when a refund is on its way and when it is complete.</p></Block>
-      <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Open Manage beside the certificate and choose Correct name. The QR code stays the same and no credit is used. To change anything else, reissue the certificate. That uses one credit, and the old code then shows that it was replaced.</p></Block>
+      <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name, course or date. Open Manage beside the certificate and choose Correct details. The QR code stays the same and no credit is used. You can do this up to 3 times for each certificate. Printed copies do not change, so print it again if you need to. If it went to the wrong person, revoke it and reissue it. That uses one credit, and the old code then shows that it was replaced.</p></Block>
     </>,
   },
 ];

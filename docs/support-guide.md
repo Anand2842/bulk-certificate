@@ -11,6 +11,7 @@ Lines marked *later* need Razorpay or an email sender first.
 | [ ] | "How many free certificates do I have left?" | Find the organisation. **Free this year** and **Resets** answer it. |
 | [ ] | "It says my account is being checked." | Under **Accounts to check**, open the organisation. In **Change the allowance**, choose **Clear for full use** and save. If it looks like a second account for the same institute, leave it. |
 | [ ] | "We need a few more free ones." | In **Change the allowance**, choose **Free this year**, enter a number such as 50 and apply. A minus takes them away. |
+| [ ] | "The course or date is wrong." | The customer does this: Manage beside the certificate, then **Correct details**. It is free and shares the same 3 corrections. |
 | [ ] | "The name is spelt wrong." | Find the certificate code. Type the right name beside **Correct name** and press it. It is free, up to 3 times for each certificate, and the QR code stays the same. Then the customer downloads the PDF again. |
 | [ ] | "This certificate should not exist." | Find the code and press **Revoke**. This cannot be undone. The verification page says revoked. |
 | [ ] | "Please delete this batch." | A batch with issued certificates cannot be deleted, by the customer or by you. Offer to **Revoke** or **Reissue** its certificates. |

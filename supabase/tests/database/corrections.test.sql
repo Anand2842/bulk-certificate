@@ -26,6 +26,7 @@ BEGIN
   -- The recipient is told again, and the email knows why.
   PERFORM t.is((public.queue_certificate_emails(NULL, cert.id)->>'queued')::int, 1, 'notify again');
   PERFORM t.is((public.queue_certificate_emails(batch)->>'queued')::int, 1, 'the other recipient');
+  UPDATE public.certificate_emails SET status = 'failed' WHERE organization_id <> org AND status IN ('queued', 'sending'); -- a real email waiting on live is not part of this
   mail := public.claim_certificate_emails();
   PERFORM t.is((SELECT string_agg((e->>'recipient_name') || ':' || (e->>'corrected'), ',' ORDER BY e->>'recipient_name') FROM jsonb_array_elements(mail->'emails') AS e),
     'Person 2:false,Priya Sharma:true', 'only the corrected one says so');

@@ -172,7 +172,7 @@ const refunds: Section[] = [
   ["5. What is not refundable",
     ["Credits already consumed to generate certificates, except under §4.",
       "Free-tier certificates or free allowance (no monetary value; not transferable or exchangeable).",
-      "Purchases where certificates were generated with incorrect names/details supplied by you; you can correct a recipient’s name up to 3 times without using credits, and other corrections are by reissue using credits, unless the error was ours.",
+      "Purchases where certificates were generated with incorrect names/details supplied by you; you can correct the name and other details on a certificate up to 3 times without using credits, and a certificate for a different person is by reissue using credits, unless the error was ours.",
       "Accounts suspended or closed for breach of Terms, free-tier abuse or fraud, in respect of credits obtained or used in connection with that breach, to the extent permitted by law.",
       "Enterprise/custom orders after work has begun, except as agreed in writing for that order."]],
   ["6. Launch-offer purchases",

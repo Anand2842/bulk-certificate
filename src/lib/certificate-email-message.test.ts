@@ -11,10 +11,10 @@ describe("the recipient's email", () => {
     expect(message.subject).toBe("Your certificate from Tally & Co");
     expect(message.html).not.toContain("<b>");
   });
-  it("says so when the name was corrected", () => {
+  it("says so when the certificate was corrected", () => {
     const message = certificateMessage({ ...item, corrected: true }, "certificates@example.com", "https://example.com");
     expect(message.subject).toBe("Your corrected certificate from Tally & Co");
-    expect(message.html).toContain("Tally &#38; Co has corrected the name");
+    expect(message.html).toContain("Tally &#38; Co has corrected your certificate.");
     expect(message.text).toContain("The code and QR code are the same.");
   });
   it("names Qertiva, unless the issuer's plan shows only their own name", () => {

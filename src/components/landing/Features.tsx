@@ -1,7 +1,7 @@
 import { SectionMark } from "./SectionMark";
 
 const ready = [
-  { title: "Correct a name", detail: "Fix a spelling mistake after issuing. The QR code stays the same and shows the new name, and no credit is used." },
+  { title: "Correct a mistake", detail: "Fix a misspelt name or a wrong detail after issuing. The QR code stays the same and shows the corrected record, and no credit is used." },
   { title: "A private page for each recipient", detail: "Send them its link. They can download the PDF, ask for a name correction, and share on WhatsApp, Facebook, X, Telegram and Instagram." },
   { title: "Share on LinkedIn", detail: "Anyone who opens the verification page can post it on LinkedIn, or copy the details into their profile." },
   { title: "Export the batch", detail: "Save PDFs, a spreadsheet of records or every verification link.", plan: "PNG pictures and one print file: from Growth" },

@@ -23,7 +23,15 @@ export function linkedInFields({ title, issuer, issuedAt, code, link }: LinkedIn
 }
 
 export const linkedInShareUrl = (link: string) => `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(link)}`;
-const addToProfileUrl = "https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME";
+
+/** The "Add to profile" link with every field in it, in case LinkedIn reads them again. */
+export function linkedInProfileUrl({ title, issuer, issuedAt, code, link }: LinkedInCertificate) {
+  const [year, month] = new Date(issuedAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).split("-");
+  return `https://www.linkedin.com/profile/add?${new URLSearchParams({
+    startTask: "CERTIFICATION_NAME", name: title || `Certificate from ${issuer}`, organizationName: issuer,
+    issueYear: year, issueMonth: String(Number(month)), certUrl: link, certId: code,
+  })}`;
+}
 
 export async function copyText(label: string, value: string) {
   try {
@@ -55,7 +63,7 @@ export function LinkedInShare({ certificate }: { certificate: LinkedInCertificat
   );
 }
 
-/** LinkedIn no longer fills this form from a link, so the values are here to copy. */
+/** LinkedIn’s help page says it no longer fills this form from a link, so the values are here to copy. */
 export function LinkedInDetails({ certificate, onOpen }: { certificate: LinkedInCertificate; onOpen?: () => void }) {
   return (
     <div className="space-y-3 rounded-xl border p-4 text-left">
@@ -68,7 +76,7 @@ export function LinkedInDetails({ certificate, onOpen }: { certificate: LinkedIn
           </li>
         ))}
       </ul>
-      <Button asChild><a href={addToProfileUrl} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.()}>Open LinkedIn</a></Button>
+      <Button asChild><a href={linkedInProfileUrl(certificate)} target="_blank" rel="noopener noreferrer" onClick={() => onOpen?.()}>Open LinkedIn</a></Button>
     </div>
   );
 }
