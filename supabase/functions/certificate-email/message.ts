@@ -1,5 +1,5 @@
 import { deliveryText } from "../_shared/delivery-languages.ts";
-import { fillText, shownLanguage, type LanguageCode } from "../_shared/languages.ts";
+import { dateLocale, fillText, shownLanguage, type LanguageCode } from "../_shared/languages.ts";
 
 export interface QueuedEmail {
   id: string;
@@ -30,7 +30,7 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${c
 const oneLine = (value: string) => value.replace(/[\p{Cc}\s]+/gu, " ").trim();
 
 const day = (value: string, language: LanguageCode) => new Date(value)
-  .toLocaleDateString(language === "en" ? "en-GB" : `${language}-IN-u-nu-latn`, { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+  .toLocaleDateString(dateLocale(language), { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 
 function wording(item: QueuedEmail, language: LanguageCode) {
   const text = deliveryText(language);

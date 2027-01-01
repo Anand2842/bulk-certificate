@@ -417,6 +417,7 @@ export type Database = {
           logo_url: string | null
           name: string
           owner_id: string
+          share_caption: string | null
           slug: string
           updated_at: string
           verification_cta_label: string | null
@@ -433,6 +434,7 @@ export type Database = {
           logo_url?: string | null
           name: string
           owner_id: string
+          share_caption?: string | null
           slug: string
           updated_at?: string
           verification_cta_label?: string | null
@@ -449,6 +451,7 @@ export type Database = {
           logo_url?: string | null
           name?: string
           owner_id?: string
+          share_caption?: string | null
           slug?: string
           updated_at?: string
           verification_cta_label?: string | null

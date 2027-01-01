@@ -4,11 +4,10 @@ import { brandTextOn, isBrandColor } from "./certificate-brand";
 import { sanitizeText } from "./certificate-layout";
 import { pngFile } from "./certificate-share-kit";
 import { indicFamilies, loadCertificateTextFonts } from "./certificate-text";
+import { shareText } from "./share-captions";
+import { fillText, shownLanguage } from "../../supabase/functions/_shared/languages.ts";
 
 export type SharePlatform = "linkedin_post" | "linkedin_profile" | "whatsapp" | "instagram_story" | "instagram_post" | "facebook" | "x" | "telegram" | "other";
-
-/** What the recipient starts from. They can change every word before it goes anywhere. */
-export const shareCaption = (title: string, issuer: string) => `I received ${title} from ${issuer}.`;
 
 /** Facebook and LinkedIn ignore text sent this way, so the caption is copied for pasting instead. */
 export const shareTargets: { platform: SharePlatform; label: string; copies?: boolean; href: (caption: string, link: string) => string }[] = [
@@ -42,15 +41,18 @@ export function wrapText(text: string, fits: (line: string) => boolean, most: nu
 
 /** A picture of the certificate with its title, issuer and a QR code large enough to scan from a phone. */
 export async function createSharePicture(shape: keyof typeof pictureSizes, certificate: HTMLCanvasElement, details: {
-  title: string; issuer: string; link: string; color?: string | null; showQertiva: boolean;
+  title: string; issuer: string; link: string; color?: string | null; showQertiva: boolean; language?: string | null;
 }) {
   const { width, height } = pictureSizes[shape];
   const title = sanitizeText(details.title);
   const issuer = sanitizeText(details.issuer);
+  const words = shareText(shownLanguage(details.language));
+  const from = fillText(words.from, { issuer });
+  const scan = `${words.scan}${details.showQertiva ? " · Qertiva" : ""}`;
   const qr = document.createElement("canvas");
   await Promise.all([
     QRCode.toCanvas(qr, details.link, { width: 220, margin: 2, errorCorrectionLevel: "M", color: { dark: "#121216", light: "#ffffff" } }),
-    loadCertificateTextFonts(title + issuer),
+    loadCertificateTextFonts(title + from + scan),
     document.fonts?.load(`700 52px "DM Sans"`, title).catch(() => {}),
   ]);
   const canvas = document.createElement("canvas");
@@ -79,7 +81,7 @@ export async function createSharePicture(shape: keyof typeof pictureSizes, certi
     return y + wrapped.length * size * 1.25;
   };
   const below = write(title, "700", 2, 44, space.bottom - 4);
-  write(`From ${issuer}`, "500", 1, 32, below + 6);
-  write(`Scan to verify${details.showQertiva ? " · Qertiva" : ""}`, "500", 1, 26, space.bottom + 180);
+  write(from, "500", 1, 32, below + 6);
+  write(scan, "500", 1, 26, space.bottom + 180);
   return pngFile(canvas);
 }

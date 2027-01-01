@@ -6,15 +6,18 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { saveCertificateFile } from "@/lib/certificate-download";
-import { createSharePicture, shareCaption, shareTargets, type SharePlatform } from "@/lib/recipient-share";
+import { createSharePicture, shareTargets, type SharePlatform } from "@/lib/recipient-share";
+import { shareCaptions } from "@/lib/share-captions";
 
 type Pictures = Record<"story" | "post", { file: File; url: string }>;
 
 /** Every way a recipient can share their certificate. All of it uses the public verification link. */
-export function RecipientShare({ token, certificate, makePdf, color, showQertiva }: {
+export function RecipientShare({ token, certificate, makePdf, color, showQertiva, language, ownCaption }: {
   token: string; certificate: LinkedInCertificate & { title: string }; makePdf?: () => Promise<Uint8Array>; color?: string | null; showQertiva: boolean;
+  language?: string | null; ownCaption?: string | null;
 }) {
-  const [caption, setCaption] = useState(() => shareCaption(certificate.title, certificate.issuer));
+  const captions = shareCaptions({ title: certificate.title, issuer: certificate.issuer, language, own: ownCaption });
+  const [caption, setCaption] = useState(captions[0].text);
   const [adding, setAdding] = useState(false);
   const [pictures, setPictures] = useState<Pictures>();
   const [busy, setBusy] = useState(false);
@@ -30,7 +33,7 @@ export function RecipientShare({ token, certificate, makePdf, color, showQertiva
     try {
       const [{ drawPdf }, pdf] = await Promise.all([import("@/lib/pdf-picture"), makePdf!()]);
       const [page] = await drawPdf(pdf);
-      const details = { title: certificate.title, issuer: certificate.issuer, link: certificate.link, color, showQertiva };
+      const details = { title: certificate.title, issuer: certificate.issuer, link: certificate.link, color, showQertiva, language };
       const [story, post] = await Promise.all((["story", "post"] as const).map(async (shape) => {
         const file = new File([await createSharePicture(shape, page, details)], `certificate-${shape}.png`, { type: "image/png" });
         return { file, url: URL.createObjectURL(file) };
@@ -51,6 +54,13 @@ export function RecipientShare({ token, certificate, makePdf, color, showQertiva
     <div className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="share-caption">Your words</Label>
+        {captions.length > 1 && (
+          <div role="group" aria-label="Start from" className="flex flex-wrap gap-1">
+            {captions.map(({ label, language: code, text }) => (
+              <Button key={label} size="sm" variant={caption === text ? "secondary" : "ghost"} aria-pressed={caption === text} lang={code} className="h-auto max-w-full whitespace-normal py-1.5 text-left" onClick={() => setCaption(text)}>{label}</Button>
+            ))}
+          </div>
+        )}
         <Textarea id="share-caption" value={caption} maxLength={600} rows={2} onChange={(event) => setCaption(event.target.value)} />
         <p className="text-xs text-muted-foreground">Change them before you post. LinkedIn and Facebook do not accept text from other sites, so your words are copied for you to paste there.</p>
       </div>

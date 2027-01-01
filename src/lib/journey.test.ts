@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cohortNote, groupColumns, journeySteps, journeyTables, percent, reportCsvRows, type FullJourney, type Group } from "./journey";
+import { languages } from "./verify-languages";
 
 const journey: FullJourney = {
   full: true, issued: 200, delivered: 180, opened: 90, downloaded: 60, shared: 30, checked: 120, shown: 100, pressed: 20, leads: 10, admitted: 3, shares: 41, scans: 300,
@@ -31,8 +32,23 @@ describe("the certificate report", () => {
     expect(tables.places[1][0]).toBe("Places with fewer than three scans");
   });
   const group: Group = { name: "Pune", issued: 50, delivered: 40, opened: 30, downloaded: 20, shared: 10, checked: 25, scans: 90, pressed: 8, leads: 5, admitted: 2 };
-  const rows = reportCsvRows({ journey, chosen: [["Course", "Tally"]], sharers: [{ id: "1", recipient_name: "Asha", course: null, shares: 4, checks: 9, leads: 1 }], compared: { by: "branch", groups: [group] },
-    cohorts: [{ month: "2026-10-01", issued: 40, state: "ready", opened: 30, shared: 10, checked: 20, leads: 3 }, { month: "2026-11-01", issued: 4, state: "small" }], benchmark: { organizations: 20, shared: 0.12, checked: 0.3, mine: { shared: 0.1, checked: 0.5 } } });
+  const report: Parameters<typeof reportCsvRows>[0] = { journey, chosen: [["Course", "Tally"]], sharers: [{ id: "1", recipient_name: "Asha", course: null, shares: 4, checks: 9, leads: 1 }], compared: { by: "branch", groups: [group] },
+    cohorts: [{ month: "2026-10-01", issued: 40, state: "ready", opened: 30, shared: 10, checked: 20, leads: 3 }, { month: "2026-11-01", issued: 4, state: "small" }], benchmark: { organizations: 20, shared: 0.12, checked: 0.3, mine: { shared: 0.1, checked: 0.5 } } };
+  const rows = reportCsvRows(report);
+  it("saves the same file in another language: every word changes and no number does", () => {
+    const kept = new Set<string | number>(["WhatsApp", "Tally", "Pune, Maharashtra"]); // names, as typed
+    for (const { code, signedOff } of languages) {
+      const translated = reportCsvRows({ ...report, language: code });
+      if (code === "en") expect(signedOff && translated).toEqual(rows);
+      else {
+        expect(translated.map((row) => row.slice(2)).slice(1)).toEqual(rows.map((row) => row.slice(2)).slice(1));
+        for (const [index, row] of translated.entries()) for (const [column, value] of row.slice(0, 2).entries()) {
+          if (!kept.has(value)) expect(value, `${code} ${rows[index][column]}`).not.toBe(rows[index][column]);
+        }
+        expect(JSON.stringify(translated)).not.toMatch(/January|October|November|Scans|Shared|undefined|\{/);
+      }
+    }
+  });
   it("writes the same numbers to the file as to the screen", () => {
     for (const { name, count, rate } of journeySteps(journey)) expect(rows).toContainEqual(["From certificate to admission", name, count, rate === null ? "" : percent(rate)]);
     for (const table of Object.values(journeyTables(journey))) for (const [item, value] of table) expect(rows.some((row) => row[1] === item && row[2] === value)).toBe(true);

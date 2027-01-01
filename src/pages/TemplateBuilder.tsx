@@ -34,7 +34,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { hasGrowthPlan } from "@/lib/usage";
 import { normalizeVerticalAlign, resolveFieldValue, sanitizeText } from "@/lib/certificate-layout";
-import { certificateDesigns, designSettings, type CertificateDesign } from "@/lib/certificate-designs";
+import { certificateDesigns, designSettings, unreviewedDesigns, type CertificateDesign } from "@/lib/certificate-designs";
 import {
   artworkTypes, backgroundTypes, certificateFieldWidth, certificatePage, certificatePagePreset, certificatePagePresets, defaultCertificatePage,
   backgroundPictureNote, isCertificatePageSide, maxArtworkBytes, maxCertificatePageSide, minCertificatePageSide,
@@ -317,7 +317,7 @@ const TemplateBuilder = () => {
     void buildQrDataUrl(new URL("/verify", window.location.origin).href).then(setSampleQr, () => {});
   }, [previewing, sampleQr, showQrCode]);
 
-  const example = certificateDesigns.find((design) => design.artwork === backgroundUrl);
+  const example = [...certificateDesigns, ...unreviewedDesigns].find((design) => design.artwork === backgroundUrl);
   const canvasText = JSON.stringify([orgName, fields.map(({ label }) => label), example?.sampleName, example?.sampleData]);
   useEffect(() => {
     let active = true;
@@ -695,6 +695,7 @@ const TemplateBuilder = () => {
     if ("verification_description" in profilePatch) {
       profilePatch.verification_description = profilePatch.verification_description?.trim() || null;
     }
+    if ("share_caption" in profilePatch) profilePatch.share_caption = profilePatch.share_caption?.trim() || null;
     if ("verification_cta_label" in profilePatch || "verification_cta_url" in profilePatch) {
       const label = issuerProfile.verification_cta_label?.trim() || null;
       const url = verificationCtaUrl(issuerProfile.verification_cta_url);
@@ -1030,6 +1031,16 @@ const TemplateBuilder = () => {
               value={issuerProfile.verification_cta_url ?? ""}
               onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, verification_cta_url: event.target.value || null }))} />
           </div>
+          {hasGrowthPlan(usage.data) && (
+            <div className="space-y-1.5">
+              <Label htmlFor="editor-share-caption" className="text-xs">Words for sharing</Label>
+              <textarea id="editor-share-caption" rows={2} maxLength={300} placeholder="I finished {certificate} at {issuer}."
+                className="w-full rounded-md border bg-background p-2 text-sm"
+                value={issuerProfile.share_caption ?? ""}
+                onChange={(event) => setIssuerProfileChanges((previous) => ({ ...previous, share_caption: event.target.value || null }))} />
+              <p className="text-xs text-muted-foreground">Recipients start from these words when they share, and can change them. {"{certificate}"} and {"{issuer}"} are filled in for you.</p>
+            </div>
+          )}
         </div>
       </details>
     </div>

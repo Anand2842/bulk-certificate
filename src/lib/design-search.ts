@@ -67,8 +67,8 @@ export const designLabels: Record<string, LabelId[]> = {
   "event-hindi": ["participation", ...anyEvent],
   "corporate-service": ["service", "staff-awards"], "corporate-employee": ["achievement", "staff-awards"], "corporate-leadership": ["achievement", "staff-awards"],
   "corporate-training": trained,
-  // Held back until a native speaker signs off each language. The wording is the same in all four.
-  ...Object.fromEntries(["tamil", "telugu", "kannada", "malayalam"].flatMap((language): [string, LabelId[]][] => [
+  // The wording is the same in all six languages.
+  ...Object.fromEntries(["tamil", "telugu", "kannada", "malayalam", "bengali", "bhojpuri"].flatMap((language): [string, LabelId[]][] => [
     [`event-${language}`, ["participation", ...anyEvent]], [`coaching-${language}`, ["achievement"]],
     ...["it", "beauty", "healthcare", "skills"].map((sector): [string, LabelId[]] => [`${sector}-${language}`, trained]),
   ])),

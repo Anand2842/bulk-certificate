@@ -16,9 +16,11 @@ import { useFeatures } from "@/lib/features";
 import { cohortColumns, cohortNote, comparisons, groupColumns, journeySteps, journeyTables, monthName, percent, reportCsvRows, type Benchmark as BenchmarkResult, type Cohort, type Group, type Introductions, type Journey, type Sharer } from "@/lib/journey";
 import { formatRupees } from "@/lib/pricing";
 import { errorMessage } from "@/lib/utils";
+import { languages, type LanguageCode } from "../../supabase/functions/_shared/languages.ts";
 
 const number = (value: number) => value.toLocaleString("en-IN");
 const selectStyle = "h-11 max-w-56 rounded-lg border bg-card px-3 text-sm";
+const fileLanguages = languages.filter(({ signedOff }) => signedOff);
 const log = (organizationId: string, event: string) => { void supabase.rpc("log_report_event", { _organization_id: organizationId, _event: event }).then(() => {}); };
 
 /** From issue to admission: three numbers first, then where they come from. */
@@ -26,6 +28,7 @@ export default function CertificateReport({ organizationId, issuer }: { organiza
   const features = useFeatures();
   const [filters, setFilters] = useState({ batch: "", course: "", branch: "", template: "", from: "", to: "" });
   const [fee, setFee] = useState("");
+  const [fileLanguage, setFileLanguage] = useState<LanguageCode>("en");
   const [by, setBy] = useState<keyof typeof comparisons>("batch");
   // Everything on the page follows the same choices, so the parts add up to each other.
   const certificates = { _organization_id: organizationId, _batch_id: filters.batch || undefined, _course: filters.course || undefined, _branch: filters.branch || undefined,
@@ -110,8 +113,10 @@ export default function CertificateReport({ organizationId, issuer }: { organiza
             <select aria-label="Template" className={selectStyle} value={filters.template} onChange={set("template")}><option value="">All templates</option>{choices.data?.templates.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select>
             <div className="space-y-1"><Label htmlFor="report-from">Issued from</Label><Input id="report-from" type="date" className="w-40 bg-card" value={filters.from} max={filters.to || undefined} onChange={set("from")} /></div>
             <div className="space-y-1"><Label htmlFor="report-to">Issued until</Label><Input id="report-to" type="date" className="w-40 bg-card" value={filters.to} min={filters.from || undefined} onChange={set("to")} /></div>
+            {fileLanguages.length > 1 && <select aria-label="Language of the saved file" className={selectStyle} value={fileLanguage} onChange={(event) => setFileLanguage(event.target.value as LanguageCode)}>
+              {fileLanguages.map(({ code, nativeName }) => <option key={code} value={code}>{nativeName}</option>)}</select>}
             <Button variant="outline" disabled={loading} onClick={() => {
-              const rows = reportCsvRows({ journey, chosen, sharers: sharers.data ?? [], compared: groups.data && { by, groups: groups.data }, cohorts: cohorts.data ?? [], benchmark: benchmark.data });
+              const rows = reportCsvRows({ journey, chosen, sharers: sharers.data ?? [], compared: groups.data && { by, groups: groups.data }, cohorts: cohorts.data ?? [], benchmark: benchmark.data, language: fileLanguage });
               saveCertificateFile(new Blob(["\ufeff", Papa.unparse(rows, { escapeFormulae: true })], { type: "text/csv;charset=utf-8" }), "certificate-report.csv");
               log(organizationId, "analytics_exported");
             }}><Download /> Save as CSV</Button>

@@ -54,7 +54,7 @@ const Verify = () => {
   const [query, setQuery] = useState(tokenFromUrl || "");
   const [certificate, setCertificate] = useState<CertificateResult | null>(null);
   const [branding, setBranding] = useState<OrgBranding | null>(null);
-  const [issuerProfile, setIssuerProfile] = useState<(IssuerProfile & { token: string }) | null>(null);
+  const [issuerProfile, setIssuerProfile] = useState<(Omit<IssuerProfile, "share_caption"> & { token: string }) | null>(null);
   const [liveToken, setLiveToken] = useState<string | null>(null);
   const lookup = useRef(0);
   const counted = useRef("");
@@ -220,7 +220,7 @@ const Verify = () => {
   })();
 
   // A found certificate decides the language. Until then it is the visitor's own, where Qertiva has it.
-  const language = shownLanguage(certificate ? certificate.language : navigator.language?.slice(0, 2));
+  const language = shownLanguage(certificate ? certificate.language : navigator.language?.split("-")[0]);
   const text = verifyText(language);
   const displayName = branding?.org_name || text.pageTitle;
   const logoUrl = branding?.org_logo_url;

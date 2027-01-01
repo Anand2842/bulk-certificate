@@ -2,14 +2,17 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { NameListSuggestion, NameSuggestion } from "@/components/NameSuggestion";
 import { deliveryText } from "../../supabase/functions/_shared/delivery-languages.ts";
+import { reportLabel, reportLabels } from "./report-labels";
+import { shareText } from "./share-captions";
 import { suggestName } from "./transliterate";
-import { fillText, isSignedOff, languages, verifyText } from "./verify-languages";
+import { fillText, isSignedOff, languages, verifyText, type LanguageCode } from "./verify-languages";
 
 const strings = (value: unknown, path = ""): [string, string][] =>
   typeof value === "string" ? [[path, value]] : Object.entries(value as object).flatMap(([key, item]) => strings(item, `${path}.${key}`));
 const gaps = (value: string) => (value.match(/\{+\w+\}+/g) ?? []).sort();
 const script: Record<string, RegExp> = {
   hi: /[\u0900-\u097f]/, mr: /[\u0900-\u097f]/, ta: /[\u0b80-\u0bff]/, te: /[\u0c00-\u0c7f]/, kn: /[\u0c80-\u0cff]/, ml: /[\u0d00-\u0d7f]/,
+  bn: /[\u0980-\u09ff]/, bho: /[\u0900-\u097f]/,
 };
 const indian = languages.filter(({ code }) => code !== "en");
 
@@ -21,7 +24,7 @@ describe("languages", () => {
   });
 
   it.each(indian.map(({ code }) => code))("has every line in %s, in its own script and with the same gaps as English", (code) => {
-    for (const read of [verifyText, deliveryText]) {
+    for (const read of [verifyText, deliveryText, shareText, (lang: string) => Object.fromEntries(reportLabels.map((label) => [label, reportLabel(label, lang as LanguageCode)]))]) {
       const translated = Object.fromEntries(strings(read(code)));
       const english = strings(read("en"));
       expect(Object.keys(translated).sort()).toEqual(english.map(([key]) => key).sort());
@@ -48,6 +51,8 @@ describe("name suggestions", () => {
     expect(suggestName("Vipin Nair", "ml")).toBe("വിപിൻ നായർ");
     expect(suggestName("Nandini", "ta")).toBe("நந்தினி");
     expect(suggestName("Neha Singh", "hi")).toBe("नेहा सिंह");
+    expect(suggestName("Arun Kumar", "bn")).toBe("অরুণ কুমার");
+    expect(suggestName("Ravi Yadav", "bho")).toBe("रवि यादव");
     expect(suggestName("Dr. Ravi", "te")).toBe("Dr. రవి");
     expect(suggestName("ரவி", "ta")).toBe("");
   });
@@ -61,6 +66,12 @@ describe("name suggestions", () => {
     expect(onUse).toHaveBeenCalledExactlyOnceWith("அருண் குமார்");
     rerender(<NameSuggestion name="Arun Kumar" onUse={onUse} />);
     expect(container).toBeEmptyDOMElement(); // no language is signed off yet
+  });
+
+  it("is never used anywhere but behind those two buttons", () => {
+    const code = Object.entries(import.meta.glob<string>(["/src/**/*.{ts,tsx}", "/supabase/functions/**/*.ts", "!/src/**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true }));
+    expect(code.length).toBeGreaterThan(100);
+    expect(code.filter(([, text]) => /\bsuggestName\b/.test(text)).map(([file]) => file).sort()).toEqual(["/src/components/NameSuggestion.tsx", "/src/lib/transliterate.ts"]);
   });
 
   it("goes through a spreadsheet 50 names at a time, and keeps what the issuer typed", () => {

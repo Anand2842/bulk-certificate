@@ -27,6 +27,8 @@ interface RecipientView {
   org_name: string;
   org_logo_url: string | null;
   show_qertiva: boolean;
+  language: string | null;
+  share_caption: string | null;
   title: string;
   config: GenerationConfig | null;
 }
@@ -125,7 +127,7 @@ const RecipientCertificate = () => {
             {view.status === "active" && (
               <section aria-labelledby="share-heading" className="space-y-3 border-t pt-5">
                 <h2 id="share-heading" className="font-bold">Share it</h2>
-                <RecipientShare token={token} makePdf={view.config ? makePdf : undefined} color={view.config?.organizationColor} showQertiva={view.show_qertiva !== false}
+                <RecipientShare token={token} makePdf={view.config ? makePdf : undefined} color={view.config?.organizationColor} showQertiva={view.show_qertiva !== false} language={view.language} ownCaption={view.share_caption}
                   certificate={{
                     title: view.title, issuer: view.org_name, issuedAt: view.issued_at, code: view.serial_number,
                     link: certificateShareLink(verifyOrigin(), view.verification_token),

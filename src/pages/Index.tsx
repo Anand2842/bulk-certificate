@@ -76,7 +76,7 @@ export default function Index() {
               <SectionMark>Certificate templates</SectionMark>
               <h2 id="templates" tabIndex={-1} className="landing-title">Beautiful first. <em>Verifiable always.</em></h2>
             </div>
-            <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing, in {designLanguages}. Or bring your own blank template. Your identity stays yours.</p>
+            <p className="max-w-[21rem] text-lg text-muted-foreground">Start from a design worth framing{designLanguages !== "English" && `, in ${designLanguages}`}. Or bring your own blank template. Your identity stays yours.</p>
           </div>
           <DesignLibrary publicSite />
         </section>

@@ -7,6 +7,7 @@ import {
 const vectorFamily = "Arial, Helvetica, sans-serif";
 /** South Indian scripts. Each font is large, so it is fetched only when the text needs it. */
 const scriptFonts = [
+  { family: "Noto Sans Bengali", letters: /[\u0980-\u09FF]/, sample: "বাংলা" },
   { family: "Noto Sans Kannada", letters: /[\u0C80-\u0CFF]/, sample: "ಕನ್ನಡ" },
   { family: "Noto Sans Malayalam", letters: /[\u0D00-\u0D7F]/, sample: "മലയാളം" },
   { family: "Noto Sans Tamil", letters: /[\u0B80-\u0BFF]/, sample: "தமிழ்" },

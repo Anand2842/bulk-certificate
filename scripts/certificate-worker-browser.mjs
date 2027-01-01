@@ -7,7 +7,7 @@ const project = new URL("../", import.meta.url);
 const origin = "http://127.0.0.1";
 export const fontAssets = [
   ["/certificate-fonts.css", "src/lib/certificate-fonts.css", "text/css"],
-  ...["devanagari", "kannada", "malayalam", "tamil", "telugu"].map((script) =>
+  ...["bengali", "devanagari", "kannada", "malayalam", "tamil", "telugu"].map((script) =>
     [`/src/assets/noto-sans-${script}.woff2`, `src/assets/noto-sans-${script}.woff2`, "font/woff2"]),
 ];
 const designTypes = new Map([

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { FREE_CERTIFICATES } from "@/lib/pricing";
 import { Block, Faqs, Generator, Intro, Related, Samples, StartButton, Table, Wording, type Faq, type SitePage } from "./site";
 import { designSignupPath } from "@/lib/certificate-designs";
+import { isSignedOff } from "@/lib/verify-languages";
 
 type CertificatePage = {
   slug: string;
@@ -19,7 +20,12 @@ type CertificatePage = {
   care: { title: string; body: ReactNode };
   faqs: Faq[];
   related: string[];
+  /** Kept off the website, and out of every list and link. */
+  draft?: boolean;
 };
+
+/** Nothing here offers or shows Hindi or Marathi until a native speaker has signed it off. It then appears by itself. */
+const when = <T,>(code: string, ...items: T[]) => isSignedOff(code) ? items : [];
 
 const base = "/certificate-templates";
 
@@ -85,11 +91,11 @@ const pages: CertificatePage[] = [
     slug: "beauty-course-certificate-template", label: "Beauty courses",
     heading: "Beauty course certificate template",
     title: "Beauty Course Certificate Template: Makeup, Hair, Skin | Qertiva",
-    description: "Certificate templates for beauty academies: makeup artistry, hair styling and skin care, in English and Hindi. Wording and fields, with a QR code on each.",
-    intro: <p>Students frame a beauty certificate in their parlour and show it to brides and salon owners. So it has to look good on a wall and say exactly which course it was for. These designs cover makeup, hair and skin care, and one is in Hindi.</p>,
-    designs: ["beauty-makeup", "beauty-hair", "beauty-skincare", "beauty-hindi"],
+    description: "Certificate templates for beauty academies: makeup artistry, hair styling and skin care. Wording and fields, with a QR code on each.",
+    intro: <p>Students frame a beauty certificate in their parlour and show it to brides and salon owners. So it has to look good on a wall and say exactly which course it was for. These designs cover makeup, hair and skin care.</p>,
+    designs: ["beauty-makeup", "beauty-hair", "beauty-skincare", ...when("hi", "beauty-hindi")],
     parts: [
-      ["Student’s full name", "In English or Hindi. Both print correctly."],
+      ["Student’s full name", "As the student wants it on the wall. Check the spelling with them."],
       ["Exact course", "“Professional Bridal Makeup” tells a client more than “Beautician Course”."],
       ["Level", "Basic, advanced or professional, if your academy uses levels."],
       ["Duration", "Weeks or hours, including practical sessions."],
@@ -98,12 +104,12 @@ const pages: CertificatePage[] = [
     ],
     wording: [
       { text: "This is to certify that [name] has successfully completed the [level] course in [course] at [academy], including [hours] hours of practical training under [trainer]." },
-      { text: "यह प्रमाणित किया जाता है कि [नाम] ने [अकादमी] से [पाठ्यक्रम] का पाठ्यक्रम सफलतापूर्वक पूरा किया है।", lang: "hi" },
+      ...when("hi", { text: "यह प्रमाणित किया जाता है कि [नाम] ने [अकादमी] से [पाठ्यक्रम] का पाठ्यक्रम सफलतापूर्वक पूरा किया है।", lang: "hi" }),
     ],
     sheet: [["Name", "Course", "Level", "Date"], ["Simran Kaur", "Professional Bridal Makeup", "Advanced", "12 January 2027"], ["Pooja Shetty", "Hair Cutting and Styling", "Basic", "12 January 2027"]],
     care: { title: "Printing it for a frame", body: <p>Choose A4 landscape and print at actual size on thick paper, about 250 to 300 gsm. Keep the QR code at least 2 cm wide and scan one printed copy before you run the batch. Glossy lamination can reflect light and make a code harder to scan, so test the finish as well.</p> },
     faqs: [
-      { question: "Can the course name be in Hindi?", answer: "Yes. Names and course titles in Hindi print correctly, and one of the beauty designs is written entirely in Hindi." },
+      ...when("hi", { question: "Can the course name be in Hindi?", answer: "Yes. Names and course titles in Hindi print correctly, and one of the beauty designs is written entirely in Hindi." }),
       { question: "Can I use a brand’s name on the certificate?", answer: "Only with that brand’s permission. Naming a product line you trained with is not the same as being certified by the brand." },
       { question: "Can I make just one certificate?", answer: "Yes. You can type the details for one student by hand. No spreadsheet is needed." },
     ],
@@ -139,7 +145,7 @@ const pages: CertificatePage[] = [
     related: ["computer-course-certificate-format", "employee-appreciation-certificate-format", "workshop-certificate-template"],
   },
   {
-    slug: "participation-certificate-template-hindi", label: "Hindi participation",
+    slug: "participation-certificate-template-hindi", label: "Hindi participation", draft: !isSignedOff("hi"),
     heading: "Participation certificate template in Hindi",
     title: "Participation Certificate Template Hindi | सहभागिता प्रमाणपत्र | Qertiva",
     description: "सहभागिता प्रमाणपत्र: a participation certificate template in Hindi for schools, colleges and events. Hindi wording, names in Devanagari and a QR code.",
@@ -163,7 +169,7 @@ const pages: CertificatePage[] = [
     care: { title: "Typing Hindi names so they print properly", body: <p>Type names in Unicode, for example with Google Input Tools or the Hindi keyboard on your phone. Text typed in an old font such as Kruti Dev looks like Hindi only while that font is installed, and turns into English letters elsewhere. If you save the sheet as a CSV from Excel, choose “CSV UTF-8”.</p> },
     faqs: [
       { question: "Can one batch have Hindi and English names?", answer: "Yes. Each name prints in the script used in your sheet." },
-      { question: "Is there a Marathi design?", answer: "Yes, for training certificates. You can also upload your own Marathi or Hindi artwork and place the names on it." },
+      ...when("mr", { question: "Is there a Marathi design?", answer: "Yes, for training certificates. You can also upload your own Marathi or Hindi artwork and place the names on it." }),
       { question: "What is the difference between सहभागिता and योग्यता प्रमाणपत्र?", answer: "सहभागिता is for taking part. योग्यता is for merit, so it should go with a result." },
     ],
     related: ["workshop-certificate-template", "volunteer-certificate-format", "coaching-institute-certificate-template"],
@@ -286,29 +292,29 @@ const pages: CertificatePage[] = [
   {
     slug: "tailoring-course-certificate-format", label: "Tailoring and skill courses",
     heading: "Tailoring course certificate format",
-    title: "Tailoring Course Certificate Format in Hindi and English | Qertiva",
-    description: "A tailoring and stitching course certificate format in Hindi and English. Fields, sample wording and designs for skill centres, with a QR code on each.",
+    title: "Tailoring Course Certificate Format and Wording | Qertiva",
+    description: "A tailoring and stitching course certificate format. Fields, sample wording and designs for skill centres, with a QR code on each.",
     intro: <>
-      <p>Skill centres teach tailoring, wiring, repair and farming to people who often use the certificate to get a first job or a loan. This format names the skill and the training hours clearly, in Hindi or English.</p>
-      <p lang="hi">सिलाई, बिजली और अन्य कौशल प्रशिक्षण केंद्रों के लिए हिंदी और अंग्रेज़ी में प्रमाणपत्र।</p>
+      <p>Skill centres teach tailoring, wiring, repair and farming to people who often use the certificate to get a first job or a loan. This format names the skill and the training hours clearly.</p>
+      {isSignedOff("hi") && <p lang="hi">सिलाई, बिजली और अन्य कौशल प्रशिक्षण केंद्रों के लिए हिंदी और अंग्रेज़ी में प्रमाणपत्र।</p>}
     </>,
-    designs: ["skills-hindi", "skills-trade", "skills-marathi", "skills-agriculture"],
+    designs: ["skills-trade", "skills-agriculture", ...when("hi", "skills-hindi"), ...when("mr", "skills-marathi")],
     parts: [
-      ["Trainee’s full name · नाम", "Match the name on their Aadhaar or bank record, but never print the Aadhaar number."],
-      ["Course · पाठ्यक्रम", "“Tailoring and Garment Making” or “सिलाई एवं परिधान निर्माण”."],
+      ["Trainee’s full name", "Match the name on their Aadhaar or bank record, but never print the Aadhaar number."],
+      ["Course", "“Tailoring and Garment Making”, not just “Tailoring”."],
       ["Skills covered", "Measurement, cutting, stitching, machine care."],
-      ["Duration · अवधि", "Months and total hours."],
-      ["Centre · केंद्र", "Name, village or town, and district."],
+      ["Duration", "Months and total hours."],
+      ["Centre", "Name, village or town, and district."],
       ["QR code and code number", "A shop owner can check it with a phone."],
     ],
     wording: [
-      { text: "यह प्रमाणित किया जाता है कि [नाम] ने [केंद्र], [ज़िला] से [अवधि] का सिलाई एवं परिधान निर्माण प्रशिक्षण सफलतापूर्वक पूरा किया है।", lang: "hi" },
+      ...when("hi", { text: "यह प्रमाणित किया जाता है कि [नाम] ने [केंद्र], [ज़िला] से [अवधि] का सिलाई एवं परिधान निर्माण प्रशिक्षण सफलतापूर्वक पूरा किया है।", lang: "hi" }),
       { text: "This is to certify that [name] has completed [number] months ([hours] hours) of training in Tailoring and Garment Making at [centre], [district]." },
     ],
-    sheet: [["Name", "Course", "Duration", "Date"], ["सीमा यादव", "सिलाई एवं परिधान निर्माण", "3 माह", "12 जनवरी 2027"], ["Deepak Chauhan", "Electrical Wiring", "6 months", "12 January 2027"]],
+    sheet: [["Name", "Course", "Duration", "Date"], ["Seema Yadav", "Tailoring and Garment Making", "3 months", "12 January 2027"], ["Deepak Chauhan", "Electrical Wiring", "6 months", "12 January 2027"]],
     care: { title: "Your certificate and a government scheme certificate", body: <p>Training under a government skill scheme has its own assessment and its own certificate, issued by the body named in that scheme. Your centre’s certificate records your training. It does not replace that one, so do not use a scheme’s name or logo on it without authorisation.</p> },
     faqs: [
-      { question: "Can one sheet have Hindi and English rows?", answer: "Yes. Each certificate prints in the script used in its row." },
+      ...when("hi", { question: "Can one sheet have Hindi and English rows?", answer: "Yes. Each certificate prints in the script used in its row." }),
       { question: "Our centre has a slow connection. Will it work?", answer: "You need a connection to issue the certificates. Once you have downloaded the PDFs, you can print or share them without one." },
       { question: "Can I print these at a local shop?", answer: "Yes. Take the PDF on a pen drive or phone and print it on A4. Scan one printed copy first." },
     ],
@@ -338,7 +344,7 @@ function body(page: CertificatePage) {
     </Block>
     <Block title={page.care.title}>{page.care.body}</Block>
     <Faqs faqs={page.faqs} />
-    <Related title="Related formats" links={page.related.map((slug) => ({ path: pathOf(slug), label: pages.find((item) => item.slug === slug)!.heading }))} />
+    <Related title="Related formats" links={page.related.map((slug) => pages.find((item) => item.slug === slug)!).filter(({ draft }) => !draft).map(({ slug, heading }) => ({ path: pathOf(slug), label: heading }))} />
     <Generator design={page.designs[0]} />
   </>;
 }
@@ -347,7 +353,7 @@ export const certificatePages: SitePage[] = [
   {
     path: base,
     title: "Certificate Templates and Formats for India | Qertiva",
-    description: "Certificate formats for coaching, computer, beauty and skill courses, internships, workshops, volunteers and employees, in English and Hindi, with QR codes.",
+    description: "Certificate formats for coaching, computer, beauty and skill courses, internships, workshops, volunteers and employees, with wording and QR codes.",
     crumbs: [hub],
     body: <>
       <Intro mark="Certificate templates" title="Certificate templates and formats" actions={<StartButton />}>
@@ -355,7 +361,7 @@ export const certificatePages: SitePage[] = [
       </Intro>
       <section className="page-width">
         <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {pages.map(({ slug, label, heading, designs }, index) => (
+          {pages.filter(({ draft }) => !draft).map(({ slug, label, heading, designs }, index) => (
             <li key={slug} className="overflow-hidden rounded-2xl border bg-card">
               <a href={pathOf(slug)} className="group block">
                 <img src={`/samples/${designs[0]}.jpg`} width={1200} height={848} alt="" loading={index > 2 ? "lazy" : "eager"} className="h-auto w-full" />
@@ -369,7 +375,7 @@ export const certificatePages: SitePage[] = [
     </>,
   },
   ...pages.map((page): SitePage => ({
-    path: pathOf(page.slug), title: page.title, description: page.description, faqs: page.faqs,
+    path: pathOf(page.slug), title: page.title, description: page.description, faqs: page.faqs, draft: page.draft,
     image: `/samples/${page.designs[0]}.jpg`, crumbs: [hub, { name: page.heading, path: pathOf(page.slug) }], body: body(page),
   })),
 ];

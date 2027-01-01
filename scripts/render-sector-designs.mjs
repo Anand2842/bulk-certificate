@@ -85,6 +85,7 @@ const scripts = {
   hi: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"], mr: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"],
   ta: ["Noto Serif Tamil", "Noto Sans Tamil"], te: ["Noto Serif Telugu", "Noto Sans Telugu"],
   kn: ["Noto Serif Kannada", "Noto Sans Kannada"], ml: ["Noto Serif Malayalam", "Noto Sans Malayalam"],
+  bn: ["Noto Serif Bengali", "Noto Sans Bengali"], bho: ["Tiro Devanagari Hindi", "Noto Sans Devanagari"],
 };
 
 function page(design) {
@@ -100,7 +101,7 @@ function page(design) {
   return `<!doctype html><html lang="${design.lang}"><head><meta charset="utf-8">
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=clash-display@600&display=block">
     <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@500&display=block">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Tiro+Devanagari+Hindi&family=Noto+Sans+Devanagari:wght@400;600${["Kannada", "Malayalam", "Tamil", "Telugu"].map((script) => `&family=Noto+Serif+${script}:wght@600&family=Noto+Sans+${script}:wght@400;600`).join("")}&display=block">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Tiro+Devanagari+Hindi&family=Noto+Sans+Devanagari:wght@400;600${["Bengali", "Kannada", "Malayalam", "Tamil", "Telugu"].map((script) => `&family=Noto+Serif+${script}:wght@600&family=Noto+Sans+${script}:wght@400;600`).join("")}&display=block">
     <style>body{margin:0;width:${width}px;height:${height}px;position:relative;overflow:hidden;background:${paper}}
     svg.art{position:absolute;inset:0}p,h1{position:absolute;margin:0;white-space:nowrap}
     h1{font:${heading};color:${ink};${x};top:${left ? 98 : sans ? 90 : 95}px;line-height:1.35;font-synthesis:none}

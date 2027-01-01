@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FREE_CERTIFICATES } from "@/lib/pricing";
+import { languages } from "@/lib/verify-languages";
 import { pages, renderHome, renderPage } from "./entry";
 
 /** Old or unproven claims that must not come back. If a decision changes, change it here first. */
@@ -37,6 +38,14 @@ describe("banned claims", () => {
     const surfaces = [["/", renderHome().html], ...pages.filter(({ path, draft }) => !draft || ["/terms", "/privacy", "/refunds", "/about", "/contact"].includes(path)).map((page) => [page.path, renderPage(page)])];
     expect(surfaces.flatMap(([path, markup]) => found(text(markup)).map((claim) => `${path} ${claim}`))).toEqual([]);
     expect(FREE_CERTIFICATES).toBe(100);
+  });
+
+  it("do not offer a language that no native speaker has signed off", () => {
+    const waiting = languages.filter(({ signedOff }) => !signedOff).flatMap(({ name, nativeName }) => [name, nativeName]);
+    const surfaces = [["index.html", readFileSync("index.html", "utf8")], ["/", renderHome().html],
+      ...pages.filter(({ draft }) => !draft).map((page) => [page.path, `${page.title} ${page.description} ${JSON.stringify(page.faqs ?? [])} ${renderPage(page)}`])];
+    expect(waiting).toContain("Hindi");
+    expect(surfaces.flatMap(([path, markup]) => waiting.filter((name) => new RegExp(name, "i").test(markup)).map((name) => `${path} ${name}`))).toEqual([]);
   });
 
   it.each([

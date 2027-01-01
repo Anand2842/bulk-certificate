@@ -115,11 +115,10 @@ export const designSectors: Record<string, string> = {
   events: "Events",
   corporate: "Corporate awards",
 };
-/** Hindi and Marathi designs were already public when the sign-off rule began. Every other language waits for its reviewer. */
-const offeredLanguages = languages.filter(({ code, signedOff }) => signedOff || code === "hi" || code === "mr");
-const offeredNames = offeredLanguages.map(({ name }) => name);
-/** For copy: "English, Hindi or Marathi". */
-export const designLanguages = `${offeredNames.slice(0, -1).join(", ")} or ${offeredNames.at(-1)}`;
+/** A design in an Indian language is offered only once a native speaker has signed that language off. */
+const offeredNames = languages.filter(({ signedOff }) => signedOff).map(({ name }) => name);
+/** For copy: "English", then "English or Hindi", then "English, Hindi or Marathi". */
+export const designLanguages = [offeredNames.slice(0, -1).join(", "), offeredNames.at(-1)].filter(Boolean).join(" or ");
 
 /** Designs for particular sectors, at least five in each family. Artwork: scripts/render-sector-designs.mjs. */
 const allSectorTemplates = sectorDesigns.map((design): Design => {
@@ -219,7 +218,7 @@ export const designGroups: { id: string; label: string; designs: Design[] }[] = 
   ...Object.entries(designSectors).map(([id, label]) => ({ id, label, designs: sectorTemplates.filter(({ sector }) => sector === id) })),
   { id: "regional", label: "Indian languages", designs: sectorTemplates.filter(({ language }) => language) },
   { id: "general", label: "General", designs: certificateDesigns.filter((design) => !families.includes(design) && !sectorTemplates.includes(design)) },
-];
+].filter(({ designs }) => designs.length);
 
 export const templateFamilies = certificateDesigns.slice(0, families.length);
 export type CertificateDesign = (typeof certificateDesigns)[number];

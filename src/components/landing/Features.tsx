@@ -18,8 +18,7 @@ const soon = [
   { title: "End date reminders", detail: "Tell recipients before a certificate ends, and let them ask for a renewal." },
   { title: "Offers on the verification page", detail: "Show your next course below the result, and collect enquiries." },
   { title: "API, webhooks and Zoho CRM", detail: "Connect Qertiva to the systems you already use." },
-  { title: "Tamil, Telugu, Kannada and Malayalam designs", detail: "Six designs in each language, with names in the same script." },
-  { title: "Verification in Indian languages", detail: "Read the result in Hindi, Marathi, Tamil, Telugu, Kannada or Malayalam." },
+  { title: "Designs and verification in Indian languages", detail: "Each language opens once a native speaker has checked every line." },
   { title: "Alerts and comparisons", detail: "Hear when checks rise sharply, and compare batches, courses and months." },
 ];
 

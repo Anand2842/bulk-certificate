@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Brand } from "@/components/Brand";
 import { SectionMark } from "@/components/landing/SectionMark";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { certificateDesigns, designSignupPath } from "@/lib/certificate-designs";
+import { certificateDesigns, designSignupPath, unreviewedDesigns } from "@/lib/certificate-designs";
 import { policyLinks } from "@/lib/business";
 import { ENTERPRISE_EMAIL, FREE_CERTIFICATES, SUPPORT_WHATSAPP } from "@/lib/pricing";
 import { cn } from "@/lib/utils";
@@ -95,7 +95,7 @@ export function Samples({ ids }: { ids: string[] }) {
   return (
     <ul className="grid gap-5 sm:grid-cols-2">
       {ids.map((id, index) => {
-        const design = certificateDesigns.find((item) => item.id === id);
+        const design = [...certificateDesigns, ...unreviewedDesigns].find((item) => item.id === id); // A page on hold can show a design on hold.
         if (!design) throw new Error(`No design called ${id}`);
         return (
           <li key={id} className="overflow-hidden rounded-2xl border bg-card">

@@ -23,7 +23,7 @@ const files = [
   "src/lib/certificate-text.ts",
   "src/lib/certificate-helvetica-advances.ts",
   "src/lib/certificate-fonts.css",
-  ...["devanagari", "kannada", "malayalam", "tamil", "telugu"].map((script) => `src/assets/noto-sans-${script}.woff2`),
+  ...["bengali", "devanagari", "kannada", "malayalam", "tamil", "telugu"].map((script) => `src/assets/noto-sans-${script}.woff2`),
   ...designFiles,
 ];
 

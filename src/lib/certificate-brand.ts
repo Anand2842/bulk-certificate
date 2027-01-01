@@ -6,9 +6,11 @@ export interface IssuerProfile {
   verification_cta_url: string | null;
   /** The language of the verification page and emails. Used once it is signed off. */
   language: string | null;
+  /** The words suggested to recipients who share. Growth upwards. */
+  share_caption: string | null;
 }
 
-export const issuerProfileColumns = "brand_primary_color, brand_accent_color, verification_description, verification_cta_label, verification_cta_url, language";
+export const issuerProfileColumns = "brand_primary_color, brand_accent_color, verification_description, verification_cta_label, verification_cta_url, language, share_caption";
 
 export const issuerColorFields = [
   { key: "brand_primary_color", label: "Primary colour" },
@@ -22,6 +24,7 @@ export const emptyIssuerProfile: IssuerProfile = {
   verification_cta_label: null,
   verification_cta_url: null,
   language: null,
+  share_caption: null,
 };
 
 /** The Q seal is part of these designs. Certificates without Qertiva branding use the copy without it. */

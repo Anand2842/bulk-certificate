@@ -6,7 +6,7 @@ const site = "https://site.example";
 const item = { id: "33333333-3333-4333-8333-333333333331", email: "a@example.test", reply_to: null, recipient_name: "அருண் <b>குமார்</b>", recipient_token: "token-1",
   code: "QRT-1", org_name: "Asha & Sons", org_logo_url: null, color: null, show_qertiva: true, valid_until: "2027-03-05T18:29:59Z", note: "The register\nsays <i>Rao</i>" };
 const kinds = ["certificate", "unopened", "share", "ending", "request_declined"];
-const script = { hi: /[\u0900-\u097f]/, mr: /[\u0900-\u097f]/, ta: /[\u0b80-\u0bff]/, te: /[\u0c00-\u0c7f]/, kn: /[\u0c80-\u0cff]/, ml: /[\u0d00-\u0d7f]/ };
+const script = { hi: /[\u0900-\u097f]/, mr: /[\u0900-\u097f]/, ta: /[\u0b80-\u0bff]/, te: /[\u0c00-\u0c7f]/, kn: /[\u0c80-\u0cff]/, ml: /[\u0d00-\u0d7f]/, bn: /[\u0980-\u09ff]/, bho: /[\u0900-\u097f]/ };
 const english = (kind) => certificateMessage({ ...item, kind }, "mail@example.test", site);
 
 Deno.test("an email stays in English until its language is signed off", () => {

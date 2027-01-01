@@ -7,15 +7,15 @@ import { searchDesigns } from "./design-search";
 describe("built-in designs", () => {
   const sector = certificateDesigns.filter((design) => design.sector);
 
-  it("offers 30 sector designs, six of them in Hindi or Marathi", () => {
-    expect(sector).toHaveLength(30);
-    expect(sector.filter(({ language }) => language)).toHaveLength(6);
-    expect(designLanguages).toBe("English, Hindi or Marathi");
+  it("offers 24 sector designs, all in English", () => {
+    expect(sector).toHaveLength(24);
+    expect(sector.filter(({ language }) => language)).toEqual([]);
+    expect(designLanguages).toBe("English");
   });
 
-  it("keeps six designs in each South Indian language back until a native speaker signs them off", () => {
+  it("keeps every design in an Indian language back until a native speaker signs it off", () => {
     const count = (name: string) => unreviewedDesigns.filter(({ language }) => language === name).length;
-    expect(["Tamil", "Telugu", "Kannada", "Malayalam"].map(count)).toEqual([6, 6, 6, 6]);
+    expect(["Hindi", "Marathi", "Tamil", "Telugu", "Kannada", "Malayalam", "Bengali", "Bhojpuri"].map(count)).toEqual([5, 1, 6, 6, 6, 6, 6, 6]);
     expect(designGroups.flatMap(({ designs }) => designs).filter((design) => unreviewedDesigns.includes(design))).toEqual([]);
   });
 

@@ -10,8 +10,8 @@ const strong = (text: string) => <strong>{text}</strong>;
 const articles: Article[] = [
   {
     slug: "csv-format", heading: "Prepare your sheet", title: "How to Prepare a CSV or Excel Sheet for Certificates | Qertiva Help",
-    description: "Set up a CSV or Excel sheet for bulk certificates: headings, one person per row, Hindi names, leading zeros and the errors to look out for.",
-    summary: "Headings, Hindi names, leading zeros and common errors.",
+    description: "Set up a CSV or Excel sheet for bulk certificates: headings, one person per row, names in Indian scripts, leading zeros and the errors to look out for.",
+    summary: "Headings, names in Indian scripts, leading zeros and common errors.",
     intro: <p>Put headings in the first row and one person in each row after it. Only the name is required. Every other column can go on the certificate or be left out.</p>,
     body: <>
       <Block title="A sheet that works">
@@ -27,8 +27,8 @@ const articles: Article[] = [
           <>{strong("Spelling:")} names print exactly as typed, so check them before you upload.</>,
         ]} />
       </Block>
-      <Block title="Names in Indian languages">
-        <p>Names can be in Hindi, Marathi, Tamil, Telugu, Kannada or Malayalam, and one sheet can mix them with English. Check a few in the preview before you issue. Type them in Unicode, for example with Google Input Tools. Text in an old font such as Kruti Dev will not print correctly. If you save a CSV from Excel, choose “CSV UTF-8”. If names look like boxes or random letters in the preview, that is the reason.</p>
+      <Block title="Names in Indian scripts">
+        <p>One sheet can mix names in an Indian script with names in English. Check them in the preview before you issue. Type them in Unicode, for example with Google Input Tools. Text in an old font such as Kruti Dev will not print correctly. If you save a CSV from Excel, choose “CSV UTF-8”. If names look like boxes or random letters in the preview, that is the reason.</p>
       </Block>
       <Block title="Numbers that start with zero">
         <p>Excel turns 00124 into 124. Select the column, set its format to Text, and then type the numbers.</p>

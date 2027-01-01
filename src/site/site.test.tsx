@@ -7,8 +7,9 @@ const published = pages.filter(({ draft }) => !draft);
 const html = new Map(published.map((page) => [page.path, renderPage(page)]));
 
 describe("public pages", () => {
-  it("has ten certificate pages under the hub", () => {
-    expect(published.filter(({ path }) => path.startsWith("/certificate-templates/"))).toHaveLength(10);
+  it("has nine certificate pages under the hub, and holds the Hindi one back", () => {
+    expect(published.filter(({ path }) => path.startsWith("/certificate-templates/"))).toHaveLength(9);
+    expect(pages.find(({ path }) => path.endsWith("-hindi"))?.draft).toBe(true); // until a native speaker signs Hindi off
   });
 
   it("gives every page its own title and description, short enough for search results", () => {
