@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button-variants";
-import { creditPacks, ENTERPRISE_EMAIL, formatRupees, FREE_CERTIFICATES } from "@/lib/pricing";
+import { COUPON_NOTE, creditPacks, ENTERPRISE_EMAIL, ENTERPRISE_NOTE, formatRupees, FREE_CERTIFICATES, LAUNCH_OFFER, LAUNCH_OFFER_DATES, workedExample } from "@/lib/pricing";
 import { Block, Bullets, Intro, Related, Steps, Table, whatsAppLink, type SitePage } from "./site";
 
 type Article = { slug: string; heading: string; title: string; description: string; summary: string; intro: ReactNode; body: ReactNode };
@@ -91,17 +91,20 @@ const articles: Article[] = [
     intro: <p>Your organisation gets {FREE_CERTIFICATES} free certificates every year, QR verification included. After that you buy credits in packs. One credit issues one certificate.</p>,
     body: <>
       <Block title="Credit packs">
-        <Table caption="Credit packs" head={["Pack", "Certificates", "Until 18 February 2027", "Full price"]} rows={[
+        <Table caption="Credit packs" head={["Pack", "Certificates", LAUNCH_OFFER_DATES, "Full price"]} rows={[
           ...creditPacks.map(({ name, quantity, launchPaise, pricePaise }) => [name, quantity.toLocaleString("en-IN"), formatRupees(launchPaise), formatRupees(pricePaise)]),
           ["Enterprise", "10,000 or more", "Not in the offer", "Custom, ₹4–₹5 each"],
         ]} />
-        <p>The launch offer is 50% off Starter, Growth and Institute until 18 February 2027. Enterprise is priced separately and is not part of the offer.</p>
+        <p>The launch offer is {LAUNCH_OFFER}. {COUPON_NOTE} You can buy a pack more than once. Before and after those dates, packs are sold at the full price.</p>
+        <p><strong>Example.</strong> {workedExample(`${formatRupees(creditPacks[0].pricePaise)} (${formatRupees(creditPacks[0].launchPaise)} during the launch offer)`)}</p>
+        <p><strong>Enterprise.</strong> {ENTERPRISE_NOTE} It is priced separately and is not part of the offer.</p>
       </Block>
       <Block title="How credits work">
         <Bullets items={[
           "Free certificates are used first, then credits you bought.",
           "The free year starts with your first certificate. Unused free certificates do not carry over.",
-          "Bought credits do not expire.",
+          "Bought credits stay in your balance while your account is active.",
+          "Credits are used only when certificates are issued. If a batch cannot be issued, none are used.",
           "Reissuing a certificate uses one credit. Keeping one verifiable costs nothing.",
           "Organisations that share an email domain share one free allowance.",
         ]} />
@@ -126,7 +129,7 @@ const articles: Article[] = [
           "Include your organisation name, the payment ID from your receipt, the purchase date, the amount and the reason.",
           "We take those credits off your account and send the money back to the way you paid.",
         ]} />
-        <p>The refund is worked out from what you paid per credit. If you bought 500 credits for {formatRupees(creditPacks[1].launchPaise)} and used 100, the refund for the other 400 is {formatRupees(Math.floor(creditPacks[1].launchPaise * 400 / 500))}.</p>
+        <p>The refund is worked out from what you paid per credit. If you bought 500 credits for {formatRupees(creditPacks[1].launchPaise)} and used 100, the refund for the other 400 is {formatRupees(Math.floor(creditPacks[1].launchPaise * 400 / 500))}. If you bought more than one pack, the oldest credits count as used first.</p>
       </Block>
       <Block title="When the money arrives"><p>Within 7 to 10 business days of approval. Your bank may take longer to show it. Your credits page shows when a refund is on its way and when it is complete.</p></Block>
       <Block title="A mistake on a certificate"><p>You do not need a refund for a wrong name. Open Manage beside the certificate and choose Correct name. The QR code stays the same and no credit is used. To change anything else, reissue the certificate. That uses one credit, and the old code then shows that it was replaced.</p></Block>

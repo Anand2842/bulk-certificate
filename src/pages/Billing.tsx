@@ -12,9 +12,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { usePublicCoupons } from "@/hooks/use-public-coupons";
 import { loadCreditOrders, receiptNumber } from "@/lib/credit-orders";
 import { POLICIES_APPROVED } from "@/lib/business";
-import { creditPacks, ENTERPRISE_EMAIL, formatRupees, GST_NOTE, launchOfferActive, quoteCreditPack } from "@/lib/pricing";
+import { COUPON_NOTE, creditPacks, ENTERPRISE_EMAIL, ENTERPRISE_NOTE, formatRupees, GST_NOTE, launchOfferActive, quoteCreditPack } from "@/lib/pricing";
 import { openRazorpayCheckout } from "@/lib/razorpay-checkout";
-import { longDate } from "@/lib/usage";
+import { count, longDate } from "@/lib/usage";
 import { useAuth } from "@/contexts/AuthContext";
 
 const Billing = () => {
@@ -169,12 +169,26 @@ const Billing = () => {
             <div>
               <p className="text-sm text-muted-foreground">You can issue</p>
               <p className="text-xl font-extrabold" aria-live="polite">{wallet.isPending ? "Checking…" : !wallet.data ? "Balance unavailable" : `${wallet.data.available.toLocaleString("en-IN")} certificates`}</p>
-              {wallet.data && <p className="text-sm text-muted-foreground">{wallet.data.free_left.toLocaleString("en-IN")} free, {wallet.data.paid_left.toLocaleString("en-IN")} extra credits. Free ones are used first.</p>}
             </div>
           </div>
           <Button variant="ghost" size="sm" disabled={wallet.isFetching} onClick={() => { void wallet.refetch(); }}>Refresh balance</Button>
         </div>
-        {wallet.data && <div className="[&_[role=progressbar]]:bg-card"><UsageMeter usage={wallet.data} buyLink={false} /></div>}
+        {wallet.data && <>
+          <dl className="grid gap-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-muted-foreground">Free balance</dt>
+              <dd className="text-lg font-bold">{count(wallet.data.free_left)}</dd>
+              <dd className="text-muted-foreground">{wallet.data.resets_at ? "Resets every year." : "The year starts with your first certificate."} Unused ones do not carry over.</dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground">Paid balance</dt>
+              <dd className="text-lg font-bold">{count(wallet.data.paid_left, "credit")}</dd>
+              <dd className="text-muted-foreground">Stays in your balance while your account is active.</dd>
+            </div>
+          </dl>
+          <div className="[&_[role=progressbar]]:bg-card"><UsageMeter usage={wallet.data} buyLink={false} /></div>
+          <p className="text-sm text-muted-foreground">Free certificates are used first, then paid credits. They are used only when certificates are issued. If a batch cannot be issued, none are used.</p>
+        </>}
       </div>
       <div className="grid items-start gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,0.86fr)]">
         <fieldset disabled={busy || applying} className="workspace-panel space-y-3 p-4 sm:p-5">
@@ -212,6 +226,7 @@ const Billing = () => {
               </p>
             )}
             {applied && <p className="text-sm text-muted-foreground">{applied.percent}% discount applied</p>}
+            {offer && <p className="text-sm text-muted-foreground">Launch offer applied: 50% off, rounded down to the rupee. {COUPON_NOTE}</p>}
           </div>
           <div className="flex justify-between border-t pt-4 font-semibold"><span>Total payable</span><span>{total === null ? "—" : formatRupees(total)}</span></div>
           <p className="text-sm text-muted-foreground">{GST_NOTE}{POLICIES_APPROVED && <> <a href="/refunds" target="_blank" rel="noreferrer" className="font-medium text-foreground underline">Refund policy</a></>}</p>
@@ -243,7 +258,7 @@ const Billing = () => {
       )}
       <PermittedQuotes />
       <BrandingByPlan />
-      <p className="mt-6 text-sm text-muted-foreground">Issuing 10,000 or more certificates? We agree the scope and support with you.{" "}
+      <p className="mt-6 text-sm text-muted-foreground"><strong className="text-foreground">Enterprise.</strong> {ENTERPRISE_NOTE}{" "}
         <a href={`mailto:${ENTERPRISE_EMAIL}?subject=Enterprise%20pricing`} className="font-medium text-foreground underline">Contact sales</a>
       </p>
     </div>

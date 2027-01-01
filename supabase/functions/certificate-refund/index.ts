@@ -7,7 +7,7 @@ serveSignedIn(async (input, caller) => {
 
   // Checks that the caller is support staff and takes the unused credits out of the balance.
   const { data: refund, error } = await caller.rpc("begin_credit_refund", {
-    _order_id: input.orderId, _quantity: input.quantity, _reason: input.reason,
+    _order_id: input.orderId, _quantity: input.quantity, _reason: input.reason, ...(input.after7Days === true && { _after_7_days: true }),
   });
   if (error) {
     const message = readableError(error);

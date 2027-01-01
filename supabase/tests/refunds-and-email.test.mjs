@@ -89,6 +89,9 @@ Deno.test("refunds and certificate emails", async (test) => {
       assert.deepEqual(await (await call(refund, { orderId: "o", quantity: 20, reason: "Asked" })).json(), { status: "pending", amount: 9980 });
       assert.equal(providerCalls[0].headers.get("x-refund-idempotency"), refundId);
       assert.equal(called("record_credit_refund")[0]._provider_refund_id, "rfnd_1");
+      assert.equal("_after_7_days" in called("begin_credit_refund")[0], false);
+      await call(refund, { orderId: "o", quantity: 20, reason: "Asked in time", after7Days: true });
+      assert.equal(called("begin_credit_refund")[1]._after_7_days, true);
     });
 
     await test.step("a refusal returns the credits, an unclear answer does not", async () => {

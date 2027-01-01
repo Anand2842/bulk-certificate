@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { PAID_TO } from "@/lib/business";
 import { loadCreditOrders, receiptNumber } from "@/lib/credit-orders";
-import { formatRupees } from "@/lib/pricing";
+import { creditPacks, formatRupees } from "@/lib/pricing";
 import { longDate } from "@/lib/usage";
 
 /** A payment receipt to print or save as a PDF. It is not a tax invoice. */
@@ -21,15 +21,16 @@ const Receipt = () => {
     return <p role="alert" className="p-8 text-sm">{orders.isError ? "Could not load this receipt. Refresh the page to try again." : "This receipt is not available."} <Link className="underline" to="/billing">Back to credits</Link></p>;
   }
 
+  const pack = creditPacks.find(({ quantity }) => quantity === order.quantity);
   const rows: [string, string][] = [
     ["Receipt number", receiptNumber(order)],
     ["Paid on", longDate(order.paid_at!)],
     ["Paid by", user?.email ?? ""],
     ["Paid to", PAID_TO],
-    ["Payment ID", order.payment_id ?? ""],
-    ["Item", `${order.quantity.toLocaleString("en-IN")} certificate credits`],
+    ["Payment reference (payment ID)", order.payment_id ?? ""],
+    ["Item", `${pack ? `${pack.name} pack, ` : ""}${order.quantity.toLocaleString("en-IN")} certificate credits`],
     ...(order.coupon_code ? [["Coupon", order.coupon_code] as [string, string]] : []),
-    ["Amount paid", formatRupees(order.amount_paise)],
+    ["Total paid", formatRupees(order.amount_paise)],
     ...order.refunds.filter(({ status }) => status !== "failed").map((refund): [string, string] =>
       [refund.status === "processed" ? `Refunded on ${longDate(refund.created_at)}` : "Refund on its way", formatRupees(refund.amount_paise)]),
   ];
@@ -50,6 +51,7 @@ const Receipt = () => {
             </div>
           ))}
         </dl>
+        {order.payment_id?.startsWith("pay_mock") && <p className="text-sm font-bold">Test payment. No money was taken.</p>}
         <p className="text-sm text-muted-foreground">This receipt confirms payment. It is not a GST tax invoice, and no GST was charged.</p>
       </section>
     </main>

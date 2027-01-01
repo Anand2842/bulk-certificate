@@ -149,11 +149,11 @@ Deploy the `certificate-checkout`, `certificate-refund` and `razorpay-webhook` S
 
 If checkout closes before the result appears, **Check payment** on the credits screen can recover recent captured payments. Test order creation, confirmation, webhooks, and recovery locally with `deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/checkout-recovery.test.mjs`.
 
-Support staff refund unused credits from the support screen. The credits are taken back first and returned if Razorpay refuses the refund. Each payment has a receipt at `/receipt/:id`. It is not a GST invoice.
+Support staff refund unused credits from the support screen. `begin_credit_refund()` allows only credits from that payment that are still unused, counting the oldest credits as used first, at the price paid. After 7 days it needs support to confirm that the customer asked in time or that the fault was ours. The credits are taken back first and returned if Razorpay refuses the refund. Each payment has a receipt at `/receipt/:id`. It is not a GST invoice.
 
-Self-serve orders offer Starter (100), Growth (500), and Institute (2,000) packs. Launch prices end at midnight IST on 19 February 2027, in both `src/lib/pricing.ts` and `quote_certificate_credits()`. No GST is charged or shown. Orders of 10,000 or more use the enterprise contact on the pricing page.
+Self-serve orders offer Starter (100), Growth (500), and Institute (2,000) packs. Launch prices run from midnight IST on 19 January 2027 to midnight IST on 19 February 2027, in both `src/lib/pricing.ts` and `quote_certificate_credits()`. No GST is charged or shown. Orders of 10,000 or more use the enterprise contact on the pricing page.
 
-Publish approved coupon codes by adding rows to `public.certificate_coupons` with the code, percentage discount, optional end date, `enabled=true` and `is_public=true`. The pricing page shows active public codes. Checkout applies the discount on the server.
+Publish approved coupon codes by adding rows to `public.certificate_coupons` with the code, percentage discount, optional end date, `enabled=true` and `is_public=true`. The pricing page shows active public codes. Checkout applies the discount on the server. Coupons never stack: during the launch offer `quote_certificate_credits()` refuses them and the pages hide them.
 
 ### Free certificates
 

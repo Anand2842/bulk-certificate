@@ -73,7 +73,7 @@ const terms: Section[] = [
     "6.5 Verification availability depends on internet connectivity and third-party infrastructure. We work to keep verification continuously available but do not guarantee uninterrupted access; temporary unavailability does not invalidate a certificate."],
   ["7. Credits, pricing and payment",
     "7.1 One credit generates one certificate. Credits are consumed at generation, whether or not you download or deliver the resulting certificates.",
-    "7.2 Current pricing: Starter ₹999 for 100 certificates · Growth ₹3,999 for 500 · Institute ₹11,999 for 2,000 · Enterprise (10,000+) at custom pricing. Launch offer: 50% off Starter, Growth and Institute until 18 February 2027; Enterprise custom pricing is excluded from the launch offer. We may change pricing for future purchases at any time; changes do not affect credits already purchased.",
+    "7.2 Current pricing: Starter ₹999 for 100 certificates · Growth ₹3,999 for 500 · Institute ₹11,999 for 2,000 · Enterprise (10,000+) at custom pricing. Launch offer: 50% off Starter, Growth and Institute from 19 January to 18 February 2027; Enterprise custom pricing is excluded from the launch offer. We may change pricing for future purchases at any time; changes do not affect credits already purchased.",
     "7.3 No GST is charged. The price shown is the total payable. Receipts are payment receipts, not GST tax invoices, so no input tax credit is available on them.",
     "7.4 The total payable, including all charges, is displayed before payment. Payments are processed by Razorpay through the methods shown at checkout (UPI, cards, netbanking and others). We do not collect or store your card, UPI PIN or netbanking credentials.",
     "7.5 Credits are added to your account after successful payment confirmation from Razorpay. If payment succeeds but credits are not added, contact support with your payment reference; we will add the credits or refund you, as set out in the Refund Policy.",
@@ -203,7 +203,7 @@ const contact: Section[] = [
 ];
 
 const legal: { path: string; label: string; description: string; intro: string; content: Section[] }[] = [
-  { path: "/terms", label: "Terms of Service", description: "The terms for using Qertiva to design, issue and verify certificates, including credits, verification, your responsibilities and ours.", intro: dates, content: terms },
+  { path: "/terms", label: "Terms of Service", description: "The terms for using Qertiva to design, issue and verify certificates, including credits, verification, your responsibilities and ours.", intro: dates.replace("31 December 2026", "1 January 2027"), content: terms },
   { path: "/privacy", label: "Privacy Policy", description: "What personal data Qertiva collects from account holders, certificate recipients and visitors, why, who handles it, and your rights.", intro: dates, content: privacy },
   { path: "/refunds", label: "Refund and Cancellation Policy", description: "Which Qertiva payments can be refunded, the 7-day window, how to ask, and how long the money takes to arrive.",
     intro: `${dates} This Policy forms part of our Terms of Service. Qertiva sells digital credits for certificate generation; there is no physical shipment for credit packs, and no subscription to cancel unless a plan expressly states otherwise.`, content: refunds },

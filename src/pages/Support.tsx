@@ -43,11 +43,8 @@ type Scoreboard = Record<"days" | "certificates" | "print_certificates" | "batch
 
 const when = (value: string | null) => value ? new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "Never";
 const number = (value: number) => value.toLocaleString("en-IN");
-/** The Refund Policy counts 7 days from the purchase to the customer's request, so this informs support and blocks nothing. */
-const refundWindow = (paidAt: string) => {
-  const end = new Date(new Date(paidAt).getTime() + 7 * 86_400_000);
-  return end > new Date() ? `Refund requests accepted until ${when(end.toISOString())}` : `Refund requests closed on ${when(end.toISOString())}. Refund only if they asked before then`;
-};
+/** The Refund Policy counts 7 days from the purchase to the customer's request. After that begin_credit_refund() needs support to confirm. */
+const refundsEnd = (paidAt: string) => new Date(new Date(paidAt).getTime() + 7 * 86_400_000);
 const words = (value: string) => value.replace(/_/g, " ");
 
 const Support = () => {
@@ -223,21 +220,23 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
 function OrderItem({ order }: { order: CreditOrder }) {
   const refunded = order.refunds.filter(({ status }) => status !== "failed").reduce((sum, { quantity }) => sum + quantity, 0);
   const pending = order.refunds.find(({ status }) => status === "pending");
+  const end = refundsEnd(order.paid_at ?? order.created_at), closed = end < new Date();
   return (
     <li className="space-y-2 py-3">
       <p><span className="font-semibold">{number(order.quantity)} credits · {formatRupees(order.amount_paise)}</span> · {order.paid_at ? `Paid ${when(order.paid_at)} · ${receiptNumber(order)}` : `Not paid · started ${when(order.created_at)}`}{order.coupon_code && ` · ${order.coupon_code}`}</p>
       {order.payment_id && <p className="break-all text-muted-foreground">{order.payment_id}</p>}
       {order.problem && <p className="text-destructive">{order.problem}</p>}
       {order.refunds.map((refund) => <p key={refund.id}>Refund {formatRupees(refund.amount_paise)} for {number(refund.quantity)} credits · {refund.status} · {when(refund.created_at)}</p>)}
-      {order.paid_at && !pending && refunded < order.quantity && <p className="text-muted-foreground">{refundWindow(order.paid_at)}.</p>}
+      {order.paid_at && !pending && refunded < order.quantity && <p className="text-muted-foreground">Refund requests {closed ? "closed on" : "accepted until"} {when(end.toISOString())}. Only unused credits from this payment.</p>}
       {order.paid_at && (pending || refunded < order.quantity) && (
         <ChangeForm danger label={pending ? "Check refund" : "Refund"} onSubmit={async (reason, _requestId, form) => {
           const result = await callFunction<{ status: string; amount: number }>("certificate-refund", {
-            orderId: order.id, quantity: pending?.quantity ?? Number(form.get("quantity")), reason,
+            orderId: order.id, quantity: pending?.quantity ?? Number(form.get("quantity")), reason, after7Days: form.has("after-7-days"),
           }, "Could not refund this payment.");
           return `${formatRupees(result.amount)} ${result.status === "processed" ? "refunded" : "refund started. Razorpay will confirm it"}.`;
         }}>
           {!pending && <Input name="quantity" type="number" min={1} max={order.quantity - refunded} step={1} required defaultValue={order.quantity - refunded} aria-label="Unused credits to refund" className="w-28" />}
+          {!pending && closed && <label className="flex items-center gap-2"><input type="checkbox" name="after-7-days" required /> They asked before then, or the fault was ours</label>}
         </ChangeForm>
       )}
     </li>

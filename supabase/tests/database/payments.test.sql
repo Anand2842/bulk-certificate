@@ -1,17 +1,12 @@
 BEGIN;
 DO $$
-DECLARE buyer uuid := t.person('buyer@pay.in'); staff uuid := t.person('staff@qertiva.in'); org uuid; o uuid; r jsonb; refund uuid; entry record;
+DECLARE buyer uuid := t.person('buyer@pay.in'); staff uuid := t.person('staff@qertiva.in'); org uuid; o uuid; r jsonb; refund uuid;
 BEGIN
   org := t.org(buyer, 'Pay Institute');
   INSERT INTO public.support_staff (user_id) VALUES (staff);
-  -- Prices are checked in the database. There is no Enterprise pack to discount.
+  -- Prices are checked in the database. launch-offer.test.sql checks the offer dates.
   PERFORM t.fails(format('SELECT public.create_certificate_credit_order(%L, 100, NULL, 100)', buyer), 'PT409');
   PERFORM t.fails('SELECT * FROM public.quote_certificate_credits(10000)', 'PT400');
-  IF now() < '2027-02-19 00:00+05:30' THEN
-    FOR entry IN SELECT * FROM (VALUES (100, 99900), (500, 399900), (2000, 1199900)) AS p(quantity, full_price) LOOP
-      PERFORM t.is((SELECT total_paise FROM public.quote_certificate_credits(entry.quantity)), (entry.full_price + 100) / 2 - 100, 'launch price ' || entry.quantity);
-    END LOOP;
-  END IF;
 
   SELECT public.create_certificate_credit_order(buyer, 100, NULL, (SELECT total_paise FROM public.quote_certificate_credits(100))) INTO o;
   UPDATE public.certificate_credit_orders SET provider_order_id = 'order_A', amount_paise = 49900 WHERE id = o;
