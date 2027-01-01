@@ -237,10 +237,10 @@ export const waitForImages = (container: HTMLElement): Promise<void> => {
 };
 
 /** Helper: build a QR code data URL for embedding. */
-export const buildQrDataUrl = (url: string) =>
+export const buildQrDataUrl = (url: string, margin = 1) =>
   QRCode.toDataURL(url, {
     width: 200,
-    margin: 1,
+    margin,
     color: { dark: "#1a2540", light: "#ffffff" },
     errorCorrectionLevel: "M",
   });

@@ -16,6 +16,8 @@ public/fonts/clash-display-variable.woff2
 # Pages waiting for legal sign-off. This repository is public.
 src/site/*.draft.tsx
 output/launch/
+# January artwork and its prompts. See docs/asset-intake.md
+output/asset-intake/
 # Made by scripts/language-review.mjs
 output/language-review/
 *.local

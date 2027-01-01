@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { certificateArtwork } from "./certificate-brand";
 import { certificateDesigns, designGroups, designLanguages, templateFamilies, unreviewedDesigns } from "./certificate-designs";
+import { searchDesigns } from "./design-search";
 
 describe("built-in designs", () => {
   const sector = certificateDesigns.filter((design) => design.sector);
@@ -42,5 +43,11 @@ describe("built-in designs", () => {
     const shown = new Set(designGroups.flatMap(({ designs }) => designs));
     expect(certificateDesigns.filter((design) => !shown.has(design))).toEqual([]);
     expect(designGroups.every(({ designs }) => designs.length > 0)).toBe(true);
+  });
+
+  it("does not offer a birth certificate, which only the government can issue, but keeps the artwork that issued ones are drawn from", () => {
+    expect([...certificateDesigns, ...unreviewedDesigns].filter((design) => /birth/i.test(JSON.stringify(design)))).toEqual([]);
+    expect(searchDesigns("birth certificate", certificateDesigns)).toEqual([]);
+    expect(existsSync("public/designs/birth.png")).toBe(true);
   });
 });

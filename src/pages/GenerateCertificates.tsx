@@ -28,7 +28,9 @@ import type { Tables } from "@/integrations/supabase/types";
 import { builtInIssuanceTemplate, certificateDesigns, designGroups, pendingDesignPrefix, type CertificateDesign } from "@/lib/certificate-designs";
 import { builtInTemplateId, saveCertificateDesign } from "@/lib/save-certificate-design";
 import { defaultWorkspaceName, resolveWorkspace } from "@/lib/workspace";
+import { checkFit, READABLE_SIZE, type FieldFit } from "@/lib/certificate-fit";
 import { sanitizeText } from "@/lib/certificate-layout";
+import { loadCertificateTextFonts } from "@/lib/certificate-text";
 import {
   certificateEntryFields, certificateGenerationConfig, mapCertificateRecipient,
   MAX_CERTIFICATE_BATCH_SIZE, normalizeSpreadsheetLabel as normalize, verificationFieldMapping, type IssuanceTemplate, type RecipientRow,
@@ -79,6 +81,8 @@ const GenerateCertificates = () => {
   const [mappedDesignColumn, setMappedDesignColumn] = useState("");
   const [designAssignments, setDesignAssignments] = useState(new Map<string, string>());
   const [reviewDesignId, setReviewDesignId] = useState("");
+  const [fits, setFits] = useState<Map<string, FieldFit[]> | null>(null);
+  const [reviewField, setReviewField] = useState("");
   const [batchName, setBatchName] = useState("");
   const [orgName, setOrgName] = useState("");
   const [workspaceUnnamed, setWorkspaceUnnamed] = useState(false);
@@ -253,8 +257,11 @@ const GenerateCertificates = () => {
   const fieldsReady = designMappings.length === neededIds.length && !!neededIds.length;
   const previewDesign = designMappings.find(({ id }) => id === reviewDesignId) ?? designMappings[0];
   const group = previewDesign ? groups.get(previewDesign.id) : undefined;
+  const previewFits = (previewDesign && fits?.get(previewDesign.id)) ?? [];
+  const previewFit = previewFits.find(({ key }) => key === reviewField) ?? previewFits[0];
+  const tooLong = designMappings.flatMap(({ id, template }) => (fits?.get(id) ?? []).filter(({ state }) => state !== "fits").map((fit) => ({ ...fit, design: template.name })));
   const summary = group && previewDesign
-    ? mapCertificateRecipient(group.sample, nameColumn, emailColumn, previewDesign.mapping, previewDesign.savedMapping, phoneColumn) : null;
+    ? mapCertificateRecipient(previewFit ? csvRows[previewFit.row] : group.sample, nameColumn, emailColumn, previewDesign.mapping, previewDesign.savedMapping, phoneColumn) : null;
   const showSampleQr = previewDesign?.template.show_qr_code !== false;
   useEffect(() => {
     if (step !== "configure" || !showSampleQr || sampleQr) return;
@@ -308,7 +315,7 @@ const GenerateCertificates = () => {
     setFormAttempted(false);
   }
 
-  function review(event: FormEvent) {
+  async function review(event: FormEvent) {
     event.preventDefault();
     setFormAttempted(true);
     if (!fieldsReady || !nameColumn || !csvRows.length || csvRows.length > MAX_CERTIFICATE_BATCH_SIZE || blankRows.length
@@ -319,6 +326,21 @@ const GenerateCertificates = () => {
     if (pagesNeedWork) return; // each problem is shown on its page
     if (!isSingle && spreadsheet) localStorage.setItem(columnsKey(spreadsheet.headers), JSON.stringify({ name: nameColumn, email: emailColumn }));
     setIssueError("");
+    setReviewField("");
+    try {
+      await loadCertificateTextFonts(JSON.stringify(csvRows));
+      const checked = new Map(designMappings.map(({ id, template, visibleFields, mapping, savedMapping }) => {
+        const rows = csvRows.flatMap((_, index) => rowDesignIds[index] === id ? [index] : []);
+        const recipients = rows.map((index) => mapCertificateRecipient(csvRows[index], nameColumn, emailColumn, mapping, savedMapping, phoneColumn));
+        return [id, checkFit(template, visibleFields, recipients).map((fit) => ({ ...fit, row: rows[fit.row], rows: fit.rows.map((row) => rows[row]) }))];
+      }));
+      setFits(checked);
+      // Open on the design with the worst problem. Each design opens on its hardest row.
+      const worst = ["over", "small"].flatMap((state) => [...checked].filter(([, [hardest]]) => hardest?.state === state))[0];
+      setReviewDesignId(worst?.[0] ?? "");
+    } catch {
+      setFits(null);
+    }
     setStep("configure");
   }
 
@@ -641,6 +663,22 @@ const GenerateCertificates = () => {
       {step === "configure" && previewDesign && summary && (
         <section aria-labelledby="review-heading" className="space-y-5">
           <h2 id="review-heading" ref={heading} tabIndex={-1} className="text-2xl font-extrabold tracking-tight">{count === 1 ? "Review your certificate" : "Review your certificates"}</h2>
+          {!fits && <p role="alert" className="rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm">Could not check whether every name fits. Look at your longest names before you issue.</p>}
+          {tooLong.length > 0 && (
+            <div role="alert" className="space-y-2 break-words rounded-lg border border-warning/30 bg-warning-soft p-4 text-sm">
+              <p className="font-bold">{tooLong.some(({ state }) => state === "over") ? "Some text does not fit this design" : "Some text will print very small"}</p>
+              <ul className="list-disc space-y-1 pl-5">
+                {tooLong.map(({ key, label, value, state, fontSize, rows, design }) => (
+                  <li key={`${design} ${key}`}>
+                    <span className="font-semibold">{label}{designMappings.length > 1 && ` (${design})`}:</span>{" "}
+                    “{value}” {state === "over" ? "runs out of its space or over something else on the certificate." : `shrinks to ${Math.floor(fontSize)} pt. Below ${READABLE_SIZE} pt is hard to read.`}
+                    {!isSingle && ` ${listRows(rows.map((row) => numbers[row]))}${rows.length > 1 ? " have this problem." : "."}`}
+                  </li>
+                ))}
+              </ul>
+              <p>Shorten the text, or choose a design with more room. Your text is never shortened for you. You can still issue, and it will print exactly as the preview shows.</p>
+            </div>
+          )}
           <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
             <figure className="workspace-panel min-w-0 overflow-hidden">
               <figcaption className="space-y-2 break-words px-4 py-3 text-sm font-semibold">
@@ -648,12 +686,21 @@ const GenerateCertificates = () => {
                   <div className="grid gap-1">
                     <Label htmlFor="review-design">Preview by design</Label>
                     <select id="review-design" className="w-fit max-w-full rounded-lg border border-input bg-card px-2 py-1"
-                      value={previewDesign.id} onChange={(event) => setReviewDesignId(event.target.value)}>
+                      value={previewDesign.id} onChange={(event) => { setReviewDesignId(event.target.value); setReviewField(""); }}>
                       {designMappings.map(({ id, template }) => <option key={id} value={id}>{template.name} · {groups.get(id)?.count}</option>)}
                     </select>
                   </div>
                 )}
-                <span>{summary.recipientName}{count > 1 && " · Sample recipient"}</span>
+                {count > 1 && new Set(previewFits.map(({ row }) => row)).size > 1 && (
+                  <div className="grid gap-1">
+                    <Label htmlFor="review-field">Preview the longest</Label>
+                    <select id="review-field" className="w-fit max-w-full rounded-lg border border-input bg-card px-2 py-1"
+                      value={previewFit?.key} onChange={(event) => setReviewField(event.target.value)}>
+                      {previewFits.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                  </div>
+                )}
+                <span>{summary.recipientName}{count > 1 && (previewFit ? ` · Longest ${previewFit.label.toLowerCase()} in this list` : " · Sample recipient")}</span>
               </figcaption>
               <div className="bg-muted p-3 sm:p-5">
                 <div className="overflow-hidden rounded-sm shadow-md">

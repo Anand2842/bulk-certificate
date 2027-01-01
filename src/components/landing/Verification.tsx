@@ -5,6 +5,7 @@ import { QertivaMark } from "@/components/Brand";
 import { Button } from "@/components/ui/button";
 import { certificateVerdict } from "@/lib/verdict";
 import { SectionMark } from "./SectionMark";
+import { samplePath } from "@/lib/sample-certificate";
 import { useSampleQr } from "./use-sample-qr";
 
 const points = [
@@ -29,7 +30,7 @@ const outcomes = [
 ];
 
 export default function Verification() {
-  const sampleQr = useSampleQr();
+  const sampleQr = useSampleQr(samplePath, 4);
   const [selected, setSelected] = useState(0);
   const { icon: Icon, tone, badge, title, detail } = outcomes[selected];
 
@@ -62,7 +63,7 @@ export default function Verification() {
             <div className="relative mx-auto mt-5 grid size-48 place-items-center rounded-[20px] bg-background">
               <span aria-hidden="true" className="absolute left-3 top-3 size-8 rounded-tl-[10px] border-l-[3.5px] border-t-[3.5px] border-brand-ink" />
               <span aria-hidden="true" className="absolute bottom-3 right-3 size-8 rounded-br-[10px] border-b-[3.5px] border-r-[3.5px] border-brand-ink" />
-              {sampleQr && <img src={sampleQr} alt="Sample QR code that opens the verification page" className="size-32" />}
+              {sampleQr && <img src={sampleQr} alt="QR code that opens the record of our sample certificate" className="size-32" />}
               <span key={selected} aria-hidden="true" className="scan-beam absolute inset-x-3.5 h-[3.5px] rounded-full bg-brand-red" />
             </div>
             <div aria-live="polite" className="mt-6">

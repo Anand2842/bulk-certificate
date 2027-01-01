@@ -207,16 +207,6 @@ export const certificateDesigns: Design[] = [
       field("achievement", "Achievement", 72, 24, "#394481"),
     ],
   },
-  {
-    id: "birth", name: "Birth certificate", category: "Vital records",
-    surface: "bg-[#dcece3]", artwork: "/designs/birth.png", sampleName: "Aarav Mehta",
-    sampleData: { date_of_birth: "14 May 2026", place_of_birth: "Pune, India" },
-    fields: [
-      oneLine(field("recipient_name", "Child’s full name", 46.5, 40, "#234c40")),
-      field("date_of_birth", "Date of birth", 65.5, 23, "#234c40"),
-      field("place_of_birth", "Place of birth", 76, 21, "#234c40"),
-    ],
-  },
   ...sectorTemplates,
 ];
 

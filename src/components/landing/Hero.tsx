@@ -1,13 +1,16 @@
 import { ArrowUpRight, Check } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { DesignArtwork } from "@/components/DesignGallery";
-import { certificateDesigns, designSignupPath } from "@/lib/certificate-designs";
+import CertificatePreview from "@/components/CertificatePreview";
+import { builtInIssuanceTemplate, certificateDesigns, designSignupPath } from "@/lib/certificate-designs";
 import { beforeLaunch, FREE_CERTIFICATES } from "@/lib/pricing";
+import { sampleCertificate, samplePath } from "@/lib/sample-certificate";
 import { SectionMark } from "./SectionMark";
 import { useSampleQr } from "./use-sample-qr";
 
-const featuredDesign = certificateDesigns.find(({ id }) => id === "signal")!;
+const featuredDesign = certificateDesigns.find(({ id }) => id === sampleCertificate.design)!;
+// The code is larger than on the design itself, so a phone can read it from the screen.
+const sampleTemplate = { ...builtInIssuanceTemplate(featuredDesign), qr_size: 112, qr_code_x: 87, qr_code_y: 83.5 };
 const chapters = ["Certificate templates", "Bulk QR generation", "Traceability"];
 const marquee = ["Design", "Generate", "Verify", "Templates", "Bulk QR", "Traceability"];
 
@@ -26,7 +29,7 @@ function Seal() {
 }
 
 export default function Hero() {
-  const sampleQr = useSampleQr();
+  const sampleQr = useSampleQr(samplePath, 4);
 
   return (
     <section aria-labelledby="hero-title" className="on-ink relative overflow-hidden bg-brand-ink pt-[4.5rem] text-brand-paper">
@@ -62,11 +65,16 @@ export default function Hero() {
         </div>
         <div className="mx-auto w-full min-w-0 max-w-[36rem]">
           <div className="relative">
-            <DesignArtwork design={featuredDesign} qrDataUrl={sampleQr} instant className="-rotate-2 rounded-lg shadow-[0_50px_110px_#0009]" />
+            <figure aria-label="Sample certificate" className="-rotate-2 overflow-hidden rounded-lg shadow-[0_50px_110px_#0009]">
+              <CertificatePreview template={sampleTemplate} fields={featuredDesign.fields} recipientName={sampleCertificate.recipientName}
+                recipientData={sampleCertificate.recipientData} orgName={sampleCertificate.issuer} certificateId={sampleCertificate.code} qrDataUrl={sampleQr} instant />
+            </figure>
             <Seal />
           </div>
           <div className="mt-7 flex flex-wrap items-center justify-end gap-x-4 text-sm">
-            <span className="text-brand-stone">Sample certificate</span>
+            <span className="text-brand-stone">Sample certificate. The details are made up.</span>
+            <Link to={samplePath} className="inline-flex items-center rounded-sm font-bold hover:underline">See its record</Link>
+            <a href="/samples/qertiva-sample-certificate.pdf" className="inline-flex items-center rounded-sm font-bold hover:underline">Print-ready PDF</a>
             <Link to={designSignupPath(featuredDesign.id)} className="inline-flex items-center gap-1 rounded-sm font-bold hover:underline">
               Use this template <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </Link>

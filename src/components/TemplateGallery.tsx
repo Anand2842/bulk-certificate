@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { certificateDesigns, type CertificateDesign } from "@/lib/certificate-designs";
 import { backgroundTypes } from "@/lib/certificate-page";
+import { searchDesigns } from "@/lib/design-search";
 import { cn } from "@/lib/utils";
 
 interface TemplateGalleryProps {
@@ -17,11 +18,7 @@ interface TemplateGalleryProps {
 }
 
 export function TemplateGallery({ query, onSearch, selectedDesign, onChoose, onUpload, uploading, canUpload }: TemplateGalleryProps) {
-  const words = query.toLowerCase().trim().split(/\s+/);
-  const designs = certificateDesigns.filter((design) => {
-    const keywords = [design.name, design.category, design.searchTerms].join(" ").toLowerCase();
-    return words.every((word) => keywords.includes(word));
-  });
+  const designs = searchDesigns(query, certificateDesigns);
 
   return (
     <div>

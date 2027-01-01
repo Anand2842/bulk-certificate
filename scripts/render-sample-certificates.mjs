@@ -19,7 +19,7 @@ await page.setContent(`<base href="http://127.0.0.1:5199/"><style>body{margin:0}
 await page.evaluate(() => import("/src/lib/certificate-fonts.css"));
 const ids = await page.evaluate(async () => {
   const { certificateDesigns, unreviewedDesigns } = await import("/src/lib/certificate-designs.ts");
-  return [...certificateDesigns, ...unreviewedDesigns].map(({ id }) => id).filter((id) => id !== "birth");
+  return [...certificateDesigns, ...unreviewedDesigns].map(({ id }) => id);
 });
 const redraw = process.argv.includes("--redraw");
 let drawn = 0;
