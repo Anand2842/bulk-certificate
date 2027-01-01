@@ -13,7 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { endOfDay, indiaDay } from "@/lib/features";
 import { formatRupees } from "@/lib/pricing";
-import type { PublicOffer } from "@/lib/scan-offer";
+import { offerRules, type PublicOffer } from "@/lib/scan-offer";
 import { count, longDate } from "@/lib/usage";
 import { usePurchase } from "@/lib/use-purchase";
 import { errorMessage } from "@/lib/utils";
@@ -21,21 +21,24 @@ import { verifyText } from "@/lib/verify-languages";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 
 type Offer = PublicOffer & {
-  id: string; kind: string; headline_b: string | null; line_b: string | null; batch_id: string | null; course: string | null;
+  id: string; kind: string; headline_b: string | null; line_b: string | null; action_b: PublicOffer["action"] | null; phone_b: string | null; url_b: string | null; batch_id: string | null; course: string | null;
   issued_from: string | null; issued_to: string | null; shows_from: string; shows_until: string | null; status: "draft" | "review" | "live" | "paused" | "removed";
   removed_reason: string | null; appeal: string | null; spend_paise: number | null; shown: number; pressed: number; leads: number;
 };
 type Overview = {
-  limit: number; plan: string; review: boolean; blocked: boolean; hide_introduction: boolean; trial: boolean; courses: string[]; offers: Offer[];
+  limit: number; plan: string; review: boolean; blocked: boolean; hide_introduction: boolean; trial: boolean; included: boolean; costs: Cost[]; courses: string[]; offers: Offer[];
   period: { source: string; level: string; ends_at: string } | null; prices: { level: string; days: number; amount_paise: number }[] | null;
 };
-type Results = { compares: boolean; enough: boolean; winner: "a" | "b" | null; cost_per_lead_paise: number | null; statuses: Record<string, number>;
-  sides: Record<"a" | "b", Record<"shown" | "pressed" | "leads" | "admitted", number>> };
+type Cost = { source: string; starts_at: string; ends_at: string; paid_paise: number; leads: number; doubtful: number; admitted: number };
+type Results = { compares: boolean; judged: "answered" | "pressed"; since: string; enough: boolean; winner: "a" | "b" | null; cost_per_lead_paise: number | null; statuses: Record<string, number>;
+  sides: Record<"a" | "b", Record<"shown" | "pressed" | "answered" | "leads" | "admitted", number>> };
 
 const kinds = { course: "Next course", demo: "Free demo class", webinar: "Webinar", scholarship: "Scholarship", centre: "Visit a centre", renewal: "Renewal or refresher", link: "Something else" };
 const actions = { form: "Leave name and mobile number", whatsapp: "Chat on WhatsApp", call: "Call", link: "Open a web page" };
 const statusText = { draft: "Draft", review: "Being checked", live: "Live", paused: "Paused", removed: "Removed" };
 const levels: Record<string, string> = { starter: "Starter", growth: "Growth", institute: "Institute" };
+/** Promised to issuers. The person who checks offers has to keep it. */
+const checkTime = "1 working day";
 const selectStyle = "h-11 w-full rounded-lg border border-input bg-card px-3 text-sm";
 
 /** Offers the issuer shows under a certificate's record. */
@@ -53,7 +56,7 @@ export default function ScanOffers({ organizationId, issuer }: { organizationId:
   });
   if (overview.isPending) return <p role="status" className="workspace-panel p-6 text-sm text-muted-foreground">Loading offers…</p>;
   if (overview.isError) return <p role="alert" className="workspace-panel p-6 text-sm">{errorMessage(overview.error, "Could not load offers.")} <Button variant="outline" size="sm" onClick={() => void overview.refetch()}>Try again</Button></p>;
-  const { offers, limit, blocked, trial, period, prices, plan, courses, review, hide_introduction } = overview.data;
+  const { offers, limit, blocked, trial, included, costs, period, prices, plan, courses, review, hide_introduction } = overview.data;
 
   async function run(action: () => PromiseLike<{ error: unknown }>) {
     setError("");
@@ -73,11 +76,17 @@ export default function ScanOffers({ organizationId, issuer }: { organizationId:
       {blocked && <p role="alert" className="workspace-panel p-4 text-sm">Offers are switched off for this workspace because three were removed. Contact support. Your certificates and their verification are not affected.</p>}
       {!blocked && limit === 0 && !prices && <p className="workspace-panel p-4 text-sm">Your own offers come with the Growth plan and above. <Link to="/billing" className="font-semibold underline">See packs</Link></p>}
       {!blocked && limit === 0 && prices && offers.some(({ status }) => status === "live") && <p className="workspace-panel p-4 text-sm">Your offers are not showing. Choose a period below to show them again.</p>}
-      {period && <p className="text-sm">{period.source === "trial" ? "Your free trial" : `Your ${levels[period.level]} offers`} runs until {longDate(period.ends_at)}.</p>}
-      {trial && !blocked && <Button variant="outline" onClick={() => void run(() => supabase.rpc("start_offer_trial", { _organization_id: organizationId }))}>Try Growth offers free for 30 days</Button>}
+      {period && <p className="text-sm">{period.source === "trial" ? "Your free trial runs" : period.source === "included" ? "The time included with your plan runs" : `Your ${levels[period.level]} offers run`} until {longDate(period.ends_at)}.</p>}
+      {(trial || included) && !blocked && (
+        <div className="space-y-1">
+          <Button variant="outline" onClick={() => void run(() => supabase.rpc("start_offer_trial", { _organization_id: organizationId }))}>{trial ? "Try Growth offers free for 30 days" : "Start the 90 days included with your plan"}</Button>
+          <p className="text-xs text-muted-foreground">The days count from when you press it, once for each account. If you pay before they end, the paid days are added after them.</p>
+        </div>
+      )}
       {prices && !blocked && <BuyOffers organizationId={organizationId} prices={prices} onPaid={() => void overview.refetch()} />}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      {review && limit > 0 && <p className="text-sm text-muted-foreground">We check your first offers before they go live.</p>}
+      {review && limit > 0 && <p className="text-sm text-muted-foreground">A person checks your first offers before they go live, within {checkTime}.{offers.filter(({ status }) => status === "removed").length < 2 && " Once one has been live for 7 days, new ones go live at once."}</p>}
+      {costs.length > 0 && <Costs costs={costs} />}
       {!offers.length && limit > 0 && <p className="workspace-panel p-6 text-sm text-muted-foreground">You have no offers yet.</p>}
       {offers.map((offer) => (
         <article key={offer.id} aria-label={offer.headline} className="workspace-panel space-y-3 p-4 text-sm sm:p-5">
@@ -120,7 +129,7 @@ function Appeal({ offer, onSend }: { offer: Offer; onSend: (message: string) => 
   return (
     <div className="space-y-2">
       <p>Removed: {offer.removed_reason}</p>
-      {offer.appeal ? <p className="text-muted-foreground">You asked us to look again. We will email you.</p> : (
+      {offer.appeal ? <p className="text-muted-foreground">You asked us to look again. We will email you within {checkTime}.</p> : (
         <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void onSend(message); }}>
           <Input required maxLength={500} aria-label="Why should we look again?" placeholder="Why should we look again?" value={message} onChange={(event) => setMessage(event.target.value)} className="min-w-0 flex-1" />
           <Button type="submit" variant="outline">Ask for another look</Button>
@@ -148,6 +157,27 @@ function TestScan({ organizationId, offerId }: { organizationId: string; offerId
   return <div className="flex flex-wrap items-center gap-2"><Button variant="ghost" size="sm" onClick={() => void find()}>Test it with your phone</Button>{state.message && <span role="status" className="text-muted-foreground">{state.message}</span>}</div>;
 }
 
+/** What was paid for offers, beside the enquiries that came in that time. What an issuer spends elsewhere is kept with each offer. */
+function Costs({ costs }: { costs: Cost[] }) {
+  const each = (paid: number, people: number) => people ? formatRupees(Math.round(paid / people)) : "—";
+  return (
+    <details className="workspace-panel p-4 text-sm">
+      <summary className="cursor-pointer font-semibold">What each enquiry costs</summary>
+      <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[32rem] text-left">
+        <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="py-1">Period</th>{["You paid", "Enquiries", "For each", "Admitted", "For each"].map((name, index) => <th key={index} scope="col" className="py-1 text-right">{name}</th>)}</tr></thead>
+        <tbody>{costs.map(({ source, starts_at, ends_at, paid_paise, leads, doubtful, admitted }) => (
+          <tr key={starts_at + source} className="border-t">
+            <th scope="row" className="py-1 font-medium">{longDate(starts_at)} to {longDate(ends_at)}{paid_paise === 0 && " (free)"}</th>
+            <td className="py-1 text-right tabular-nums">{formatRupees(paid_paise)}</td><td className="py-1 text-right tabular-nums">{leads.toLocaleString("en-IN")}{doubtful > 0 && ` (${doubtful} to check)`}</td>
+            <td className="py-1 text-right tabular-nums">{each(paid_paise, leads)}</td><td className="py-1 text-right tabular-nums">{admitted.toLocaleString("en-IN")}</td><td className="py-1 text-right tabular-nums">{each(paid_paise, admitted)}</td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      <p className="mt-2 text-xs text-muted-foreground">The price is the same however many people ask. Requests to renew are not counted here: they come without buying offers.</p>
+    </details>
+  );
+}
+
 function OfferResults({ offer }: { offer: Offer }) {
   const [open, setOpen] = useState(false);
   const results = useQuery({
@@ -159,6 +189,8 @@ function OfferResults({ offer }: { offer: Offer }) {
     },
   });
   const data = results.data;
+  const name = (side: "a" | "b") => side === "a" ? offer.headline : [offer.headline_b ?? offer.headline, offer.action_b && actions[offer.action_b]].filter(Boolean).join(" · ");
+  const rate = (side: "a" | "b") => data && data.sides[side].shown ? `${(100 * Math.min(1, data.sides[side][data.judged] / data.sides[side].shown)).toFixed(1)}%` : "—";
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="cursor-pointer font-semibold">Results</summary>
@@ -169,14 +201,16 @@ function OfferResults({ offer }: { offer: Offer }) {
           {data.compares && (
             <>
               <div className="overflow-x-auto"><table className="w-full min-w-80 text-left">
-                <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="py-1">Wording</th>{["Shown", "Pressed", "Enquiries", "Admitted"].map((name) => <th key={name} scope="col" className="py-1 text-right">{name}</th>)}</tr></thead>
+                <thead className="text-xs text-muted-foreground"><tr><th scope="col" className="py-1">Version</th>{["Shown", "Pressed", "Enquiries", "Admitted", data.judged === "answered" ? "Asked" : "Pressed, %"].map((name) => <th key={name} scope="col" className="py-1 text-right">{name}</th>)}</tr></thead>
                 <tbody>{(["a", "b"] as const).map((side) => (
-                  <tr key={side} className="border-t"><th scope="row" className="break-words py-1 font-medium">{side === "a" ? offer.headline : offer.headline_b ?? offer.headline}</th>
-                    {(["shown", "pressed", "leads", "admitted"] as const).map((key) => <td key={key} className="py-1 text-right tabular-nums">{data.sides[side][key].toLocaleString("en-IN")}</td>)}</tr>
+                  <tr key={side} className="border-t"><th scope="row" className="break-words py-1 font-medium">{name(side)}</th>
+                    {(["shown", "pressed", "leads", "admitted"] as const).map((key) => <td key={key} className="py-1 text-right tabular-nums">{data.sides[side][key].toLocaleString("en-IN")}</td>)}<td className="py-1 text-right font-semibold tabular-nums">{rate(side)}</td></tr>
                 ))}</tbody>
               </table></div>
-              <p>{data.winner ? `“${data.winner === "a" ? offer.headline : offer.headline_b ?? offer.headline}” is doing better. Edit the offer to use only that wording.`
-                : data.enough ? "There is no clear difference yet. Keep both running, or keep the one you prefer." : "It is too early to choose. Each wording needs to be shown on 100 certificates, with 20 answers between them."}</p>
+              <p>{data.winner ? `“${name(data.winner)}” is doing better. Edit the offer to use only that version.`
+                : data.enough ? "There is no clear difference yet. Keep both running, or keep the one you prefer." : `It is too early to choose. Each version needs to be shown on 100 certificates, with 20 ${data.judged === "answered" ? "answers" : "presses"} between them.`}</p>
+              {data.winner && <p className="text-xs text-muted-foreground">This is likely, not certain. If both were equal, a gap this large would still come up by chance about once in 100 comparisons, and about 7 times in 100 if you look every day.</p>}
+              <p className="text-xs text-muted-foreground">Counted since {longDate(data.since)}, when a visitor could last see a change. Each certificate counts once. {data.judged === "answered" ? "The version that more people answered wins." : "The version that more people pressed wins, because we cannot see what happens in a chat, on a call or on your website."}</p>
             </>
           )}
         </div>
@@ -185,7 +219,7 @@ function OfferResults({ offer }: { offer: Offer }) {
   );
 }
 
-const blank = { kind: "course", headline: "", line: "", headline_b: "", line_b: "", image_url: "", fee: "", starts_on: "", city: "", action: "form", phone: "", url: "", batch_id: "", course: "", issued_from: "", issued_to: "", shows_from: "", shows_until: "", spend: "" };
+const blank = { kind: "course", headline: "", line: "", headline_b: "", line_b: "", action_b: "", phone_b: "", url_b: "", image_url: "", fee: "", starts_on: "", city: "", action: "form", phone: "", url: "", batch_id: "", course: "", issued_from: "", issued_to: "", shows_from: "", shows_until: "", spend: "" };
 type Draft = typeof blank;
 
 function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClose }: {
@@ -239,9 +273,10 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
     else onClose();
   }
 
-  const second = canCompare && wording === "b" && draft.headline_b.trim() !== "";
+  const compares = canCompare && Boolean(draft.headline_b.trim() || draft.line_b.trim() || draft.action_b);
+  const second = compares && wording === "b";
   const result = verifyText("en").results[draft.kind === "renewal" ? "ended" : "active"].title;
-  const preview = { ...Object.fromEntries((["line", "image_url", "fee", "starts_on", "city", "phone", "url"] as const).map((key) => [key, draft[key] || null])), action: draft.action, headline: draft.headline || "Your headline", ...(second && { headline: draft.headline_b, line: draft.line_b || draft.line || null }) } as PublicOffer;
+  const preview = { ...Object.fromEntries((["line", "image_url", "fee", "starts_on", "city", "phone", "url"] as const).map((key) => [key, draft[key] || null])), action: draft.action, headline: draft.headline || "Your headline", ...(second && { headline: draft.headline_b.trim() || draft.headline || "Your headline", line: draft.line_b || draft.line || null, ...(draft.action_b && { action: draft.action_b, phone: draft.phone_b || null, url: draft.url_b || null }) }) } as PublicOffer;
   return (
     <section aria-label={offer ? "Edit offer" : "New offer"} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <form className="workspace-panel space-y-4 p-4 sm:p-5" onSubmit={(event) => void save(event, true)}>
@@ -264,12 +299,19 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
           <div className="grid gap-4 sm:grid-cols-2">{field("issued_from", "Issued from (optional)", { type: "date" })}{field("issued_to", "Issued until (optional)", { type: "date" })}{field("shows_from", "Show from (optional)", { type: "date" })}{field("shows_until", "Show until (optional)", { type: "date", min: indiaDay() })}</div>
         </fieldset>
         {canCompare && (
-          <details className="border-t pt-4" open={Boolean(draft.headline_b || draft.line_b || draft.spend)}><summary className="cursor-pointer text-sm font-bold">Compare two wordings, and count the cost</summary>
+          <details className="border-t pt-4" open={Boolean(offer && (offer.headline_b || offer.line_b || offer.action_b || offer.spend_paise))}><summary className="cursor-pointer text-sm font-bold">Compare two versions, and count the cost</summary>
             <div className="mt-3 space-y-4">{field("headline_b", "Second headline", { maxLength: 60 })}{field("line_b", "Second line", { maxLength: 120 })}
-              <p className="text-xs text-muted-foreground">Half of your certificates show the second wording. The same certificate always shows the same one.</p>
+              <div className="space-y-1.5"><Label htmlFor="offer-action-b">Second button</Label><select id="offer-action-b" className={selectStyle} value={draft.action_b} onChange={set("action_b")}><option value="">Same as the first</option>{Object.entries(actions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
+              {(draft.action_b === "whatsapp" || draft.action_b === "call") && field("phone_b", "Second mobile number", { type: "tel" })}
+              {draft.action_b === "link" && field("url_b", "Second web address", { type: "url", placeholder: "https://" })}
+              <p className="text-xs text-muted-foreground">Half of your certificates show the second version. The same certificate always shows the same one. Leave a box empty to keep what the first version has. If you change what visitors see, the count starts again.</p>
               {field("spend", "What you spent on this offer, in rupees", { type: "number", min: 0, step: "0.01" })}</div>
           </details>
         )}
+        <details className="border-t pt-4 text-sm"><summary className="cursor-pointer font-bold">What an offer cannot say</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">{offerRules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+          <p className="mt-2 text-muted-foreground">An offer that breaks these rules, or misleads people, is taken down. You are told why and can ask for another look. After three removals, offers end for the workspace.</p>
+        </details>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={saving}>{saving ? "Saving…" : offer?.status === "live" ? "Save" : "Save and publish"}</Button>
@@ -279,7 +321,7 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
       </form>
       <aside aria-label="Preview" className="space-y-2">
         <h2 className="text-sm font-bold">On a phone</h2>
-        {canCompare && draft.headline_b.trim() && <select aria-label="Wording to preview" className={selectStyle} value={wording} onChange={(event) => setWording(event.target.value)}><option value="a">First wording</option><option value="b">Second wording</option></select>}
+        {compares && <select aria-label="Version to preview" className={selectStyle} value={wording} onChange={(event) => setWording(event.target.value)}><option value="a">First version</option><option value="b">Second version</option></select>}
         {/* Boxes to type in have larger text on a phone than on the screen this is made on. */}
         <div className="mx-auto max-w-[22.5rem] rounded-[28px] border-8 border-foreground bg-background p-3 [&_input]:text-base">
           <p className={`mb-3 rounded-xl border bg-card p-3 text-center text-sm font-bold ${draft.kind === "renewal" ? "text-warning" : "text-success"}`}>{result}</p>
@@ -305,6 +347,7 @@ function BuyOffers({ organizationId, prices, onPaid }: { organizationId: string;
           {prices.map(({ level, days, amount_paise }, index) => <option key={index} value={index}>{levels[level]}, {count(days, "day")}: {formatRupees(amount_paise)}</option>)}
         </select></div>
       <Button disabled={busy} onClick={pay}>{busy ? "Working…" : "Pay"}</Button>
+      <p className="w-full text-xs text-muted-foreground">You pay once. It does not renew by itself. Codes and the launch offer do not apply.</p>
       {message && <p role={message.error ? "alert" : "status"} className={`w-full text-sm ${message.error ? "text-destructive" : ""}`}>{message.text}</p>}
     </div>
   );

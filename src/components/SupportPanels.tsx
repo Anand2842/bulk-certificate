@@ -9,41 +9,47 @@ import { creditPacks } from "@/lib/pricing";
 import { offerReasons, type PublicOffer } from "@/lib/scan-offer";
 import { longDate } from "@/lib/usage";
 
-type QueuedOffer = PublicOffer & { id: string; organization_id: string; org_name: string; status: string; headline_b: string | null; line_b: string | null; removed_reason: string | null; appeal: string | null; removed_before: number;
+const longTime = (value: string) => new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+
+type QueuedOffer = PublicOffer & { id: string; organization_id: string; org_name: string; status: string; headline_b: string | null; line_b: string | null; removed_reason: string | null; appeal: string | null; removed_before: number; updated_at: string; action_b: string | null; phone_b: string | null; url_b: string | null;
+  history: { status: string; headline: string; reason: string | null; who: string | null; at: string }[];
   reports: { reason: keyof typeof offerReasons; detail: string | null }[] };
 
-/** Offers that wait for a first check, were reported by a visitor, or whose issuer asked for another look. */
-export function OfferQueue({ onOpen }: { onOpen: (id: string) => void }) {
+/** Offers that wait for a first check, were reported by a visitor, or whose issuer asked for another look. For one organisation: all of its offers, so any can be taken down. */
+export function OfferQueue({ organizationId, onOpen }: { organizationId?: string; onOpen?: (id: string) => void }) {
   const queue = useQuery({
-    queryKey: ["support-offers"],
+    queryKey: ["support-offers", organizationId],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("support_offer_queue");
+      const { data, error } = await supabase.rpc("support_offer_queue", { _organization_id: organizationId });
       if (error) throw error;
       return data as unknown as QueuedOffer[];
     },
   });
   return (
-    <Panel title="Offers to check">
-      {queue.isPending ? <Loading /> : queue.isError ? <Problem error={queue.error} /> : !queue.data.length ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p> : (
+    <Panel title={organizationId ? "Offers" : "Offers to check"}>
+      {queue.isPending ? <Loading /> : queue.isError ? <Problem error={queue.error} /> : !queue.data.length ? <p className="text-sm text-muted-foreground">{organizationId ? "No offers." : "Nothing is waiting."}</p> : (
         <ul className="divide-y text-sm">{queue.data.map((offer) => (
           <li key={offer.id} className="grid gap-4 py-4 sm:grid-cols-[18rem_minmax(0,1fr)]">
             <OfferCard offer={offer} issuer={offer.org_name} />
             <div className="min-w-0 space-y-2">
-              <p><span className="break-words font-semibold">{offer.org_name}</span> · {offer.status === "review" ? "waiting for a first check" : offer.status} · {offer.removed_before} removed before</p>
+              <p><span className="break-words font-semibold">{offer.org_name}</span> · {offer.status === "review" ? `waiting since ${longTime(offer.updated_at)}` : offer.status} · {offer.removed_before} removed before</p>
               {(offer.url || offer.phone) && <p className="break-all text-muted-foreground">{offer.url ?? offer.phone}</p>}
-              {(offer.headline_b || offer.line_b) && <p className="break-words">Second wording: {[offer.headline_b, offer.line_b].filter(Boolean).join(" · ")}</p>}
+              {(offer.headline_b || offer.line_b || offer.action_b) && <p className="break-words">Second version: {[offer.headline_b, offer.line_b, offer.action_b, offer.phone_b, offer.url_b].filter(Boolean).join(" · ")}</p>}
               {offer.reports.map((report, index) => <p key={index} className="break-words">Reported: {offerReasons[report.reason]}{report.detail && `. ${report.detail}`}</p>)}
               {offer.removed_reason && <p className="break-words">Removed: {offer.removed_reason}</p>}
               {offer.appeal && <p className="break-words">The issuer says: {offer.appeal}</p>}
               <ChangeForm label="Decide" onSubmit={async (reason, _requestId, form) => {
-                const { error } = await supabase.rpc("support_decide_offer", { _id: offer.id, _allow: form.get("decision") === "allow", _reason: reason });
+                const { error } = await supabase.rpc("support_decide_offer", { _id: offer.id, _allow: form.get("decision") === "allow", _reason: reason, _seen: offer.updated_at });
                 if (error) throw error;
                 return "Saved.";
               }}>
                 <select name="decision" aria-label="Decision" className={selectStyle}><option value="allow">Allow</option><option value="remove">Remove</option></select>
               </ChangeForm>
               <p className="text-xs text-muted-foreground">The issuer reads the reason for a removal. Three removals end offers for that workspace.</p>
-              <Button size="sm" variant="outline" onClick={() => onOpen(offer.organization_id)}>Open organisation</Button>
+              <details className="text-xs text-muted-foreground"><summary className="cursor-pointer">History</summary>
+                <ol>{offer.history.map((change, index) => <li key={index} className="break-words">{longTime(change.at)} · {change.status} · {change.headline}{change.reason && ` · ${change.reason}`} · {change.who ?? "not signed in"}</li>)}</ol>
+              </details>
+              {onOpen && <Button size="sm" variant="outline" onClick={() => onOpen(offer.organization_id)}>Open organisation</Button>}
             </div>
           </li>
         ))}</ul>

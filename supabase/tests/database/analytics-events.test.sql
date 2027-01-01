@@ -30,7 +30,7 @@ BEGIN
   PERFORM public.log_certificate_verification('QRT-2026-0000000000000000', 'x', true); -- finds nothing, so it belongs to nobody
   PERFORM public.log_certificate_verification_cta(cert.verification_token);
   PERFORM public.log_scan_offer(cert.id, 'shown', offer); PERFORM public.log_scan_offer(cert.id, 'pressed', offer); PERFORM public.log_scan_offer(cert.id, 'shown');
-  PERFORM public.submit_scan_lead(cert.id, offer, 'Asha Secret', '9876543210', 'I agree'); PERFORM public.submit_scan_lead(cert.id, offer, 'Asha Secret', '9876543210', 'I agree');
+  PERFORM public.submit_scan_lead(cert.id, offer, 'Asha Secret', '9876543210', 'I agree, Event Institute'); PERFORM public.submit_scan_lead(cert.id, offer, 'Asha Secret', '9876543210', 'I agree, Event Institute');
   -- An offer of one institute cannot be counted on the certificate of another, and a certificate's own ID does not stand in for its private link.
   PERFORM public.log_scan_offer(foreign_cert.id, 'shown', offer); PERFORM public.log_recipient_event(foreign_cert.id, 'certificate_view');
   EXECUTE 'RESET ROLE'; PERFORM t.login(a);

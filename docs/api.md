@@ -13,10 +13,12 @@ curl -H "Authorization: Bearer qk_…" "https://<address>/functions/v1/api/leads
 | Address | Returns | Plan |
 | --- | --- | --- |
 | `/stats` | The numbers on the Reports page. No names | Growth |
-| `/leads` | Enquiries, oldest first, 200 at a time | Growth |
+| `/leads` | Enquiries, oldest first, about 200 at a time. `total` is how many you have in all. `version` is `a` or `b`, the version of the offer the person answered | Growth |
 | `/certificates` | Certificates with their status, end date and number of checks, oldest first, about 500 at a time | Institute |
 
-For the next page, send `after` with the last `created_at` (enquiries) or `issued_at` (certificates) that you received. An empty list means you have everything. Certificates from one batch share a time and are never split, so a page can hold more than 500.
+For the next page, send `after` with the last `created_at` (enquiries) or `issued_at` (certificates) that you received. An empty list means you have everything. Certificates from one batch share a time and are never split, so a page can hold more than 500. The same goes for enquiries that came at the same moment.
+
+To check your CRM against us, count the enquiry `id`s you hold and compare with `total`. If you have fewer, read again from the start and keep each `id` once. `/leads` does not send an enquiry again when its status changes: use the `lead.updated` webhook for that. The file from the Enquiries page has the same ids.
 
 Errors are `{ "error": "…" }` with status 400, 401 (key), 403 (plan), 404 or 429 (wait a minute).
 

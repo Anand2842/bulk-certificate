@@ -19,6 +19,15 @@ export const offerReasons = {
   other: "Something else",
 };
 
+/** What the database refuses, in its own words (offer_problem). */
+export const offerRules = [
+  "An offer cannot promise a job, income, admission or result.",
+  "An offer cannot sell qualifications or help with cheating.",
+  "An offer cannot make medical or money promises.",
+  "An offer cannot be for network marketing.",
+  "An offer cannot look like part of the verification result or name Qertiva.",
+];
+
 export const whatsAppLink = (phone: string, headline: string) =>
   `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Hello, I saw “${headline}” on a certificate page and would like to know more.`)}`;
 

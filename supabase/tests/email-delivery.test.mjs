@@ -32,7 +32,7 @@ Deno.test("a copy, a verified sender and no Qertiva name from Growth upwards", (
 });
 
 Deno.test("emails to the issuer carry numbers and codes, never a person's details", () => {
-  for (const kind of ["lead", "ending", "monthly_report", "scan_spike", "scan_drop", "delivery_problem", "correction_request", "offer_removed", "email_suspended", "sender_stopped", "batch_copy"]) {
+  for (const kind of ["lead", "ending", "monthly_report", "scan_spike", "scan_drop", "delivery_problem", "correction_request", "offer_removed", "offer_approved", "email_suspended", "sender_stopped", "batch_copy"]) {
     const message = issuerMessage({ id: item.id, email: "owner@example.test", org_name: "Asha Institute", kind, data: { headline: "Tally\r\nBcc: x", name: "Secret Person", phone: "9999999999" } }, "mail@example.test", site);
     assert.doesNotMatch(message.subject, /[\r\n]/);
     assert.doesNotMatch(message.html + message.text, /Secret Person|9999999999|undefined|NaN/);

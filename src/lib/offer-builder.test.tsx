@@ -9,8 +9,8 @@ const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc, from } }));
 
 const issuer = "Sunrise Institute";
-const overview = { limit: 3, plan: "growth", review: false, blocked: false, hide_introduction: false, trial: false, courses: ["Tally"], offers: [] as object[], period: null, prices: null as object[] | null };
-const live = { id: "offer-1", kind: "course", headline: "Advanced Tally", line: null, headline_b: null, line_b: null, image_url: null, fee: null, starts_on: null, city: null, action: "form", phone: null, url: null,
+const overview = { limit: 3, plan: "growth", review: false, blocked: false, hide_introduction: false, trial: false, included: false, costs: [] as object[], courses: ["Tally"], offers: [] as object[], period: null, prices: null as object[] | null };
+const live = { id: "offer-1", kind: "course", headline: "Advanced Tally", line: null, headline_b: null, line_b: null, action_b: null, phone_b: null, url_b: null, image_url: null, fee: null, starts_on: null, city: null, action: "form", phone: null, url: null,
   batch_id: null, course: null, issued_from: null, issued_to: null, shows_from: "2027-01-01T00:00:00Z", shows_until: null, status: "live", removed_reason: null, appeal: null, spend_paise: null, shown: 0, pressed: 0, leads: 0 };
 let listed: object;
 let onPage: object;
@@ -66,8 +66,8 @@ describe("the preview is what a visitor sees", () => {
     fireEvent.click(await screen.findByRole("button", { name: "New offer" }));
     const preview = within(screen.getByRole("complementary", { name: "Preview" }));
     type("Headline", "Advanced Tally"); type("One line about it (optional)", "The next step.");
-    expect(preview.queryByLabelText("Wording to preview")).toBeNull();
-    type("Second headline", "Tally with GST"); type("Wording to preview", "b");
+    expect(preview.queryByLabelText("Version to preview")).toBeNull();
+    type("Second headline", "Tally with GST"); type("Version to preview", "b");
     expect(preview.getByRole("region", { name: "Tally with GST" })).toHaveTextContent("The next step."); // as the database does when the second line is empty
     type("Second line", "Weekend classes"); expect(preview.getByRole("region")).toHaveTextContent("Weekend classes");
     type("Second headline", ""); expect(preview.getByRole("region", { name: "Advanced Tally" })).toBeInTheDocument();

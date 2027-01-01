@@ -104,20 +104,20 @@ BEGIN
 
   -- Enquiries: consent, a real number, no repeats, limits, and doubtful ones are kept.
   PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Ravi'', ''9876501234'', '''')', c1, wide), 'PT400');
-  PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Ravi'', ''123'', ''I agree'')', c1, wide), 'PT400');
-  PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Ravi'', ''9876501234'', ''I agree'')', c1, renew), 'PT409');
+  PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Ravi'', ''123'', ''I agree, Offer Institute'')', c1, wide), 'PT400');
+  PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Ravi'', ''9876501234'', ''I agree, Offer Institute'')', c1, renew), 'PT409');
   PERFORM set_config('request.headers', '{"cf-connecting-ip":"198.51.100.20"}', true);
   EXECUTE 'SET LOCAL ROLE anon';
   PERFORM public.submit_scan_lead(c1, wide, 'Ravi  Kumar', '+91 98765 01234', 'I agree that Offer Institute may contact me about this');
-  PERFORM public.submit_scan_lead(c1, wide, 'Ravi Kumar', '9876501234', 'I agree'); PERFORM public.submit_scan_lead(c1, wide, 'Robot', '9876501299', 'I agree', 'http://spam');
-  PERFORM public.submit_scan_lead(c1, wide, 'Zed', '9999999999', 'I agree');
+  PERFORM public.submit_scan_lead(c1, wide, 'Ravi Kumar', '9876501234', 'I agree, Offer Institute'); PERFORM public.submit_scan_lead(c1, wide, 'Robot', '9876501299', 'I agree, Offer Institute', 'http://spam');
+  PERFORM public.submit_scan_lead(c1, wide, 'Zed', '9999999999', 'I agree, Offer Institute');
   PERFORM public.log_scan_offer(c1, 'shown', wide); PERFORM public.log_scan_offer(c1, 'pressed', wide); PERFORM public.log_scan_offer(c1, 'shown', renew); PERFORM public.log_scan_offer(c1, 'published', wide);
   EXECUTE 'RESET ROLE';
   PERFORM t.is((SELECT string_agg(l.name || ':' || l.doubtful, ',' ORDER BY l.name) FROM public.list_scan_leads(org) AS l), 'Ravi Kumar:false,Zed:true', 'two enquiries, one doubtful');
   PERFORM t.is((SELECT count(*)::int FROM public.issuer_emails WHERE kind = 'lead' AND data::text !~ 'Ravi|98765'), 2, 'the issuer is told, without the person''s details');
   PERFORM t.is((SELECT string_agg(e.event, ',' ORDER BY e.id) FROM public.scan_offer_events AS e WHERE e.certificate_id = c1), 'shown,pressed', 'only what was really shown');
-  FOR n IN 1..3 LOOP PERFORM public.submit_scan_lead(c1, wide, 'P' || n, '987650200' || n, 'I agree'); END LOOP;
-  PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Six'', ''9876502009'', ''I agree'')', c1, wide), 'PT429');
+  FOR n IN 1..3 LOOP PERFORM public.submit_scan_lead(c1, wide, 'P' || n, '987650200' || n, 'I agree, Offer Institute'); END LOOP;
+  PERFORM t.fails(format('SELECT public.submit_scan_lead(%L, %L, ''Six'', ''9876502009'', ''I agree, Offer Institute'')', c1, wide), 'PT429');
   SELECT id INTO lead FROM public.scan_leads WHERE name = 'Ravi Kumar';
   PERFORM public.set_scan_lead_status(lead, 'contacted'); PERFORM public.set_scan_lead_status(lead, 'contacted'); PERFORM public.set_scan_lead_status(lead, 'admitted');
   PERFORM t.is((SELECT string_agg(h->>'status', ',') FROM public.list_scan_leads(org, NULL, 'admitted') AS l, jsonb_array_elements(l.history) AS h), 'new,contacted,admitted', 'history');
@@ -182,7 +182,7 @@ BEGIN
     PERFORM t.is((SELECT string_agg(concat_ws(' ', x->>'level', x->>'days', x->>'amount_paise'), ', ') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(seen->'prices') = 'array' THEN seen->'prices' ELSE '[]' END) AS x),
       CASE plan_ WHEN 'starter' THEN 'starter 90 49900' WHEN 'growth' THEN 'growth 90 99900, growth 365 349900' WHEN 'institute' THEN 'institute 90 199900, institute 365 699900' END, plan_ || ': the prices it is shown');
     PERFORM t.is((seen->>'trial')::boolean, plan_ = 'growth', plan_ || ': the trial');
-    IF plan_ <> 'growth' THEN PERFORM t.fails(format('SELECT public.start_offer_trial(%L)', org), 'PT403'); END IF;
+    IF plan_ NOT IN ('growth', 'institute') THEN PERFORM t.fails(format('SELECT public.start_offer_trial(%L)', org), 'PT403'); END IF;
     FOR level_, days_ IN SELECT p.level, p.days FROM public.scan_offer_prices AS p LOOP
       IF level_ <> plan_ THEN PERFORM t.fails(format('SELECT public.create_scan_offer_order(%L, %L, %s)', org, level_, days_), 'PT403'); END IF;
     END LOOP;

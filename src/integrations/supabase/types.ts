@@ -913,6 +913,7 @@ export type Database = {
           phone: string
           serial_number: string
           status: string
+          variant: string
         }[]
       }
       list_scan_offers: {
@@ -1118,6 +1119,7 @@ export type Database = {
           _allow: boolean
           _id: string
           _reason: string
+          _seen?: string
         }
         Returns: undefined
       }
@@ -1126,7 +1128,7 @@ export type Database = {
         Returns: Json
       }
       support_offer_queue: {
-        Args: Record<PropertyKey, never>
+        Args: { _organization_id?: string }
         Returns: Json
       }
       support_resume_email: {

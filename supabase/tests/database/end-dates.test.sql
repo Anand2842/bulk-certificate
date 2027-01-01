@@ -39,8 +39,8 @@ BEGIN
   -- After the end: the record stays, and the page can ask for a renewal.
   SELECT array_agg(id) INTO ids FROM public.certificates WHERE batch_id = batch AND status = 'active'; UPDATE public.certificates SET valid_until = now() - interval '1 hour' WHERE id = ids[1];
   PERFORM t.is(public.can_request_renewal(ids[1]), true, 'ended'); PERFORM t.is(public.can_request_renewal(ids[2]), false, 'not ended'); PERFORM t.is(public.can_request_renewal(c1.id), false, 'revoked');
-  PERFORM t.fails(format('SELECT public.request_renewal(%L, ''Asha'', ''9876543210'', '''')', ids[1]), 'PT400'); PERFORM t.fails(format('SELECT public.request_renewal(%L, ''Asha'', ''9876543210'', ''Yes'')', ids[2]), 'PT409');
-  PERFORM public.request_renewal(ids[1], 'Asha', '9876543210', 'Yes, contact me'); PERFORM public.request_renewal(ids[1], 'Asha', '9876543210', 'Yes, contact me');
+  PERFORM t.fails(format('SELECT public.request_renewal(%L, ''Asha'', ''9876543210'', '''')', ids[1]), 'PT400'); PERFORM t.fails(format('SELECT public.request_renewal(%L, ''Asha'', ''9876543210'', ''Yes, End Institute'')', ids[2]), 'PT409');
+  PERFORM public.request_renewal(ids[1], 'Asha', '9876543210', 'Yes, End Institute may contact me'); PERFORM public.request_renewal(ids[1], 'Asha', '9876543210', 'Yes, End Institute may contact me');
   PERFORM t.is((SELECT count(*)::integer FROM public.scan_leads WHERE offer_id IS NULL AND organization_id = org), 1, 'one enquiry'); 
   PERFORM t.is((SELECT status FROM public.get_certificate_verification_page((SELECT serial_number FROM public.certificates WHERE id = ids[1]))), 'ended', 'still verifiable');
   PERFORM t.is(public.extend_certificates(org, now() + interval '1 year', 'Renewed', ARRAY[ids[1]]), 1, 'an ended one can be extended'); PERFORM t.is((SELECT status FROM public.get_certificate_verification_page((SELECT serial_number FROM public.certificates WHERE id = ids[1]))), 'active', 'and is valid again');

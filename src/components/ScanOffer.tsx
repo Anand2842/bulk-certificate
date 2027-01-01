@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, MessageCircle, Phone, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,13 +20,20 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
   const text = verifyText(language).offer;
   const ended = status === "ended" || status === "expired";
   const [hidden, setHidden] = useState(false);
+  const queryClient = useQueryClient();
+  const queryKey = ["scan-offer", certificateId, status]; // a certificate can end while its page is open
   const { data: offer } = useQuery({
-    queryKey: ["scan-offer", certificateId, status], // a certificate can end while its page is open
+    queryKey,
     enabled: status === "active" || ended,
     retry: false,
-    staleTime: Infinity, // the result refreshes every 30 seconds; the offer stays still while someone fills it in
+    staleTime: Infinity,
     refetchOnWindowFocus: false,
-    queryFn: async () => (await supabase.rpc("get_scan_offer", { _certificate_id: certificateId })).data as unknown as Shown | null,
+    refetchInterval: ({ state }) => state.data?.type === "offer" ? 30_000 : false, // an offer that is taken down also leaves the pages that are already open
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_scan_offer", { _certificate_id: certificateId });
+      // A dropped connection is not a takedown: keep what is there, for someone may be filling it in.
+      return (error ? queryClient.getQueryData<Shown | null>(queryKey) ?? null : data) as unknown as Shown | null;
+    },
   });
   const { data: renewable } = useQuery({
     queryKey: ["can-renew", certificateId],
@@ -66,7 +73,7 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
     return <Introduction branded={offer.branded} language={language} campaign={certificateId} onPress={() => log("pressed")} onHide={hide} />;
   }
   return (
-    <OfferCard offer={offer} issuer={offer.issuer} language={language} onHide={hide} onPress={() => log("pressed")}
+    <OfferCard key={offer.id} offer={offer} issuer={offer.issuer} language={language} onHide={hide} onPress={() => log("pressed")}
       campaign={offer.id}
       onSend={async (lead) => {
         const { error } = await supabase.rpc("submit_scan_lead", { _certificate_id: certificateId, _offer_id: offer.id, ...lead });

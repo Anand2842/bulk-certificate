@@ -11,7 +11,7 @@ import { errorMessage } from "@/lib/utils";
 type Lead = Database["public"]["Functions"]["list_scan_leads"]["Returns"][number];
 export const leadStatuses: Record<string, string> = { new: "New", contacted: "Contacted", admitted: "Admitted", not_interested: "Not interested" };
 const when = (value: string) => new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
-const PAGE = 500;
+const PAGE = 500; // a page can hold more, because enquiries that share one time are never split
 
 async function leadsBefore(organizationId: string, status: string, before?: string) {
   const { data, error } = await supabase.rpc("list_scan_leads", { _organization_id: organizationId, _status: status || undefined, _before: before });
@@ -23,12 +23,13 @@ async function leadsBefore(organizationId: string, status: string, before?: stri
 export default function Enquiries({ organizationId }: { organizationId: string }) {
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
   const leads = useInfiniteQuery({
     queryKey: ["scan-leads", organizationId, status],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => leadsBefore(organizationId, status, pageParam),
-    getNextPageParam: (page) => page.length === PAGE ? page[page.length - 1].created_at : undefined,
+    getNextPageParam: (page) => page.length >= PAGE ? page[page.length - 1].created_at : undefined,
   });
   const rows = leads.data?.pages.flat() ?? [];
 
@@ -42,6 +43,7 @@ export default function Enquiries({ organizationId }: { organizationId: string }
   async function save() {
     setSaving(true);
     setError("");
+    setSaved("");
     try {
       const all: Lead[] = [];
       for (;;) {
@@ -49,10 +51,11 @@ export default function Enquiries({ organizationId }: { organizationId: string }
         all.push(...page);
         if (page.length < PAGE) break;
       }
-      const csv = Papa.unparse([["Received", "Name", "Mobile", "Status", "Offer", "Batch", "Course", "Certificate number", "Agreed to", "Check this number"],
-        ...all.map((lead) => [when(lead.created_at), lead.name, `+${lead.phone}`, leadStatuses[lead.status], lead.headline, lead.batch, lead.course, lead.serial_number, lead.consent, lead.doubtful ? "Yes" : ""])],
+      const csv = Papa.unparse([["Received", "Name", "Mobile", "Status", "Offer", "Batch", "Course", "Certificate number", "Agreed to", "Check this number", "Version", "Enquiry ID"],
+        ...all.map((lead) => [when(lead.created_at), lead.name, `+${lead.phone}`, leadStatuses[lead.status], lead.headline, lead.batch, lead.course, lead.serial_number, lead.consent, lead.doubtful ? "Yes" : "", lead.offer_id ? (lead.variant === "b" ? "Second" : "First") : "", lead.id])],
       { escapeFormulae: true });
       saveCertificateFile(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }), "enquiries.csv");
+      setSaved(`Saved ${all.length.toLocaleString("en-IN")} ${all.length === 1 ? "enquiry" : "enquiries"}.`);
     } catch (failure) {
       setError(errorMessage(failure, "Could not save the list. Try again."));
     } finally {
@@ -70,6 +73,7 @@ export default function Enquiries({ organizationId }: { organizationId: string }
         <Button variant="outline" disabled={saving || !rows.length} onClick={() => void save()}><Download /> {saving ? "Preparing…" : "Save as CSV"}</Button>
       </div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {saved && <p role="status" className="text-sm">{saved}</p>}
       <div className="workspace-panel divide-y">
         {leads.isPending ? <p role="status" className="p-6 text-sm text-muted-foreground">Loading enquiries…</p>
           : leads.isError ? <p role="alert" className="p-6 text-sm">Could not load enquiries. <Button variant="outline" size="sm" onClick={() => void leads.refetch()}>Try again</Button></p>

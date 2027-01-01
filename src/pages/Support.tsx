@@ -181,6 +181,7 @@ function OrganisationPanel({ id, onCertificate }: { id: string; onCertificate: (
           <select name="change" aria-label="What to change" className={selectStyle}><option value="resume">Start sending email again</option><option value="unblock">Allow offers again</option><option value="test">Mark as a test organisation</option><option value="real">Mark as a real organisation</option></select>
         </ChangeForm>
       </Panel>
+      <OfferQueue organizationId={id} />
       <Panel title="Payments">
         <List empty="No payments.">{orders.map((order) => <OrderItem key={order.id} order={order} />)}</List>
       </Panel>

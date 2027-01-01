@@ -2,7 +2,7 @@ export type IssuerEmail = {
   id: string;
   email: string;
   org_name: string;
-  kind: "lead" | "ending" | "monthly_report" | "scan_spike" | "scan_drop" | "delivery_problem" | "correction_request" | "offer_removed" | "email_suspended" | "sender_stopped" | "batch_copy";
+  kind: "lead" | "ending" | "monthly_report" | "scan_spike" | "scan_drop" | "delivery_problem" | "correction_request" | "offer_removed" | "offer_approved" | "email_suspended" | "sender_stopped" | "batch_copy";
   data: Record<string, string | number | null>;
 };
 
@@ -38,6 +38,7 @@ function words({ id, kind, data }: IssuerEmail): { subject: string; numbers?: [s
     case "delivery_problem": return { subject: "Some certificate emails did not arrive", lines: [`${n("failed")} of ${n("sent")} emails for ${oneLine(data.batch)} did not arrive.`, "Correct the addresses and send them again."], button: "See the batch", path: "/dashboard?view=batches" };
     case "correction_request": return { subject: "Someone asked you to correct a certificate", lines: [`About certificate ${oneLine(data.code)}.`, "Approve or decline the request. The person is told either way."], button: "See the request", path: "/dashboard" };
     case "offer_removed": return { subject: "Your offer was taken off the verification page", lines: [`Offer: ${oneLine(data.headline)}`, `Reason: ${oneLine(data.reason)}`, "You can ask us to look again."], button: "See the offer", path: "/dashboard?view=offers" };
+    case "offer_approved": return { subject: "Your offer passed our check", lines: [`Offer: ${oneLine(data.headline)}`, "It can now show under the result when someone checks one of your certificates."], button: "See the offer", path: "/dashboard?view=offers" };
     case "sender_stopped": return { subject: "Your own sending address stopped working", lines: [`The DNS records for ${oneLine(data.address)} are missing or changed.`, "Certificate emails still go out, from our address, until this is fixed."], button: "See the records", path: "/dashboard?view=emails" };
     case "batch_copy": return { subject: `Certificates sent: ${oneLine(data.batch)}`, lines: [`${n("sent")} of ${n("total")} certificates in this batch were emailed. Each person got a private link to their own.`, "This is the only email you get for this batch."], button: "See the batch", path: "/dashboard?view=batches" };
     case "email_suspended": return { subject: "Your certificate emails are paused", lines: [`In 30 days, ${n("bounced")} of ${n("sent")} emails bounced and ${n("complained")} were reported as spam.`, "Certificates and verification still work. Contact support to start sending again."], button: "Open your dashboard", path: "/dashboard?view=batches" };
