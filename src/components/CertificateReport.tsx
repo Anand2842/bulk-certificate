@@ -13,7 +13,7 @@ import VerificationFunnel from "@/components/VerificationFunnel";
 import { supabase } from "@/integrations/supabase/client";
 import { saveCertificateFile } from "@/lib/certificate-download";
 import { useFeatures } from "@/lib/features";
-import { cohortColumns, cohortNote, comparisons, groupColumns, journeySteps, journeyTables, monthName, percent, reportCsvRows, type Benchmark as BenchmarkResult, type Cohort, type Group, type Journey, type Sharer } from "@/lib/journey";
+import { cohortColumns, cohortNote, comparisons, groupColumns, journeySteps, journeyTables, monthName, percent, reportCsvRows, type Benchmark as BenchmarkResult, type Cohort, type Group, type Introductions, type Journey, type Sharer } from "@/lib/journey";
 import { formatRupees } from "@/lib/pricing";
 import { errorMessage } from "@/lib/utils";
 
@@ -100,7 +100,7 @@ export default function CertificateReport({ organizationId, issuer }: { organiza
             {three.map(([label, value]) => <div key={label}><dt className="text-sm text-muted-foreground">{label}</dt><dd className="text-3xl font-extrabold sm:text-4xl">{number(value)}</dd></div>)}
           </dl>
         )}
-      {journey && !journey.full && <><p className="text-sm text-muted-foreground">A scan is one opened result on the verification page. A share is one press of a share button; we cannot see whether it was posted.</p><GrowthNote /></>}
+      {journey && !journey.full && <><p className="text-sm text-muted-foreground">A scan is one opened result on the verification page. A share is one press of a share button; we cannot see whether it was posted.</p><IntroductionCount organizationId={organizationId} /><GrowthNote /></>}
       {journey?.full && (
         <>
           <div role="group" aria-label="Choose certificates" className="flex flex-wrap items-end gap-3">
@@ -147,6 +147,27 @@ function Bars({ rows, most }: { rows: { name: string; value: number; note?: stri
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Free and Starter only, because only their certificates show Qertiva's card. */
+function IntroductionCount({ organizationId }: { organizationId: string }) {
+  const { data } = useQuery({
+    queryKey: ["introductions", organizationId], retry: false,
+    queryFn: async () => (await supabase.rpc("get_introductions", { _organization_id: organizationId })).data as unknown as Introductions | null,
+  });
+  if (!data?.shown) return null;
+  return (
+    <section aria-labelledby="introductions-heading" className="workspace-panel space-y-3 p-4 sm:p-5">
+      <div>
+        <h2 id="introductions-heading" className="font-bold">Introductions to Qertiva</h2>
+        <p className="text-sm text-muted-foreground">Under a result, your plan shows a card from Qertiva. These are totals for all your certificates. We do not tell you who anyone was.</p>
+      </div>
+      <dl className="grid grid-cols-3 gap-4 text-sm">
+        {[["Card seen", number(data.shown)], ["Button pressed", number(data.pressed)], ["Joined Qertiva", data.joined === null ? "Fewer than 3" : number(data.joined)]]
+          .map(([label, value]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
+      </dl>
+    </section>
   );
 }
 

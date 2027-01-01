@@ -19,7 +19,7 @@ Qertiva does not run a separate event tool. Each fact is a row the database writ
 | `shared` | `whatsapp`, `linkedin_post`, `linkedin_profile`, `instagram_story`, `instagram_post`, `facebook`, `x`, `telegram`, `other` | The recipient presses a share button. We cannot see whether they then post it, so say "shares started" or "shares", never "posts". `other` also covers shares from before the platform was recorded | | `certificate_verifications`, `share` and `linkedin` |
 | `scanned` | `qr_or_link`, `typed`, `not_known` | The public verification page shows a certificate, whatever its status. One opened result counts once. Pressing Verify again, typing the number of the certificate just scanned, or the page updating itself adds nothing. Opening the page again is a new scan. `not_known` is from before 31 December | Codes that find nothing. They belong to no organisation | `certificate_verifications`, `verification` |
 | `issuer_link_clicked` | | Someone presses the issuer's own button on the verification page | | `certificate_verifications`, `issuer_cta_click` |
-| `funnel_impression` | `issuer`, `qertiva` | An offer, or Qertiva's own line, is shown under a result | Offers that are switched off | `scan_offer_events`, `shown` |
+| `funnel_impression` | `issuer`, `qertiva` | An offer, or Qertiva's own line, is shown under a result. Since 1 January 2027 that is when the visitor scrolls to it, not when the page opens | Offers that are switched off, or that nobody scrolled to. The renewal card, which is not an offer | `scan_offer_events`, `shown` |
 | `funnel_click` | `issuer`, `qertiva` | It is pressed | Hiding it | `scan_offer_events`, `pressed` |
 | `funnel_lead` | `issuer`, `renewal` | Someone sends their name and number, with consent, about an offer or to renew a certificate | The same number for the same offer within a day | `scan_leads` |
 
@@ -73,7 +73,7 @@ Dates and months are counted from midnight to midnight, India time. Email and me
 | Any support action | `support_actions`: who, what, why, when |
 | The handover's `verification_viewed`, `recipient_portal_viewed`, `share_completed`, `enquiry_clicked`, `delivery_opened`, `lead_submitted` | `scanned`, `opened`, `shared`, `issuer_link_clicked`, `message_opened`, `funnel_lead` above. `get_batch_email_report()` also counts an `opened` after the email left as an opened email |
 | `lead_status_changed` | `scan_lead_changes` |
-| `qertiva_funnel_signup_attributed` | `auth.users`: `utm_source` `certificate`, and the certificate's internal id in `utm_campaign` |
+| `qertiva_funnel_signup_attributed` | `auth.users`: `utm_source` `certificate`, and the certificate's internal id in `utm_campaign`. The first visit's campaign is kept, so someone an advert brought first stays with the advert. The issuer gets only a total (`get_introductions`), and none below three people |
 | `analytics_viewed`, `analytics_exported`, `comparison_viewed`, `benchmark_viewed`, `export_started`, `export_completed` | `report_events` |
 | `monthly_report_sent`, `monthly_report_opened` | `issuer_emails`, kind `monthly_report`: `sent_at`, `opened_at`. Opened means that the owner pressed the button in the email, or that the email service reported it. Kept once. Totals on the Support page (`support_report_emails`) |
 | Alerts sent | `issuer_emails`, kinds `scan_spike`, `scan_drop`, `delivery_problem` |

@@ -10,6 +10,41 @@ BEGIN
   END LOOP;
 END $$;
 
+-- F2. Qertiva's card: Free and Starter only, sign-ups traced to the certificate, and totals for the issuer that point to nobody.
+DO $$
+DECLARE a uuid := t.person('o@intro.in'); other uuid := t.person('p@intro.in'); org uuid; batch uuid; c uuid[]; plan_ text; n integer; got jsonb; joined uuid;
+BEGIN
+  org := t.org(a, 'Introduction Institute'); PERFORM t.org(other, 'Someone Else'); PERFORM t.login(a); batch := t.issue(org, 3); SELECT array_agg(id ORDER BY serial_number) INTO c FROM public.certificates WHERE batch_id = batch;
+  PERFORM public.log_scan_offer(c[1], 'shown'); PERFORM t.is(public.get_introductions(org), '{"shown": 0, "joined": null, "pressed": 0}'::jsonb, 'nothing is counted while it is switched off');
+  UPDATE public.feature_switches SET enabled = true WHERE name = 'scan_offers';
+  FOREACH plan_ IN ARRAY ARRAY['free', 'starter', 'growth', 'institute', 'enterprise'] LOOP
+    IF plan_ <> 'free' THEN INSERT INTO public.account_plans (account_id, plan) VALUES (a, plan_) ON CONFLICT (account_id) DO UPDATE SET plan = plan_; END IF;
+    PERFORM t.is(public.get_scan_offer(c[1]), jsonb_build_object('type', 'introduction', 'branded', plan_ IN ('free', 'starter')), plan_ || ': the card, or the plain line');
+  END LOOP;
+  DELETE FROM public.account_plans WHERE account_id = a;
+
+  PERFORM public.log_scan_offer(c[1], 'shown'); PERFORM public.log_scan_offer(c[1], 'pressed'); PERFORM public.log_scan_offer(c[2], 'shown'); PERFORM public.log_scan_offer(c[2], 'hidden');
+  PERFORM t.is(public.get_introductions(org), '{"shown": 2, "joined": null, "pressed": 1}'::jsonb, 'seen and pressed');
+  FOR n IN 1..5 LOOP
+    joined := t.person('visitor' || n || '@intro.in');
+    -- The third has not confirmed the address yet. The fifth came from an advert that borrowed the certificate's id.
+    UPDATE auth.users SET email_confirmed_at = CASE WHEN n <> 3 THEN now() END, raw_user_meta_data = jsonb_build_object('full_name', 'Visitor ' || n, 'utm_source', CASE n WHEN 5 THEN 'advert' ELSE 'certificate' END, 'utm_campaign', c[1 + n % 2]) WHERE id = joined;
+    PERFORM t.is(public.get_introductions(org)->>'joined', CASE WHEN n >= 4 THEN '3' END, 'joined after ' || n);
+  END LOOP;
+  got := public.get_introductions(org); PERFORM t.is(got, '{"shown": 2, "joined": 3, "pressed": 1}'::jsonb, 'three totals and nothing else');
+  PERFORM t.login(other); PERFORM t.fails(format('SELECT public.get_introductions(%L)', org), '42501'); PERFORM t.login(a);
+
+  INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'institute');
+  PERFORM t.is(public.get_certificate_journey(org)->'introductions', got, 'the full report says the same');
+  PERFORM t.is(public.get_certificate_journey(org, batch)->'introductions'->>'joined', NULL::text, 'not for one batch'); PERFORM t.is(public.get_certificate_journey(org, NULL, 'Tally')->'introductions'->>'joined', NULL::text, 'nor one course');
+  PERFORM t.is(public.get_certificate_journey(org, NULL, NULL, NULL, current_date - 1)->'introductions'->>'joined', NULL::text, 'nor some dates');
+  UPDATE public.feature_switches SET enabled = false WHERE name = 'scan_offers';
+  DELETE FROM public.account_plans WHERE account_id = a;
+END $$;
+SET LOCAL ROLE anon;
+SELECT t.fails('SELECT public.get_introductions(gen_random_uuid())', '42501'), t.fails('SELECT public.introduction_counts(gen_random_uuid())', '42501');
+RESET ROLE;
+
 DO $$
 DECLARE a uuid := t.person('o@offers.in'); s uuid := t.person('s@support.in'); org uuid; b1 uuid; b2 uuid; c1 uuid; c2 uuid; offer uuid; wide uuid; course uuid; renew uuid; extra uuid; shown jsonb; lead uuid; n integer;
   base jsonb := '{"kind":"course","headline":"Advanced Tally","action":"form"}';
@@ -102,11 +137,100 @@ BEGIN
   PERFORM t.fails(format('SELECT public.support_unblock_offers(%L, ''Please'')', org), '42501');
 END $$;
 
+-- The slot on the verification page, for each state of a certificate and each plan: an offer only while it is active, a renewal once it has ended, and nothing else.
+DO $$
+DECLARE plan_ text; state_ text; a uuid; org uuid; c uuid; got jsonb; own boolean;
+BEGIN
+  UPDATE public.feature_switches SET enabled = true WHERE name = 'end_date_reminders';
+  FOREACH plan_ IN ARRAY ARRAY['free', 'starter', 'growth', 'institute'] LOOP
+    a := t.person(plan_ || '@slot.in'); org := t.org(a, 'Slot ' || plan_);
+    IF plan_ <> 'free' THEN INSERT INTO public.account_plans (account_id, plan) VALUES (a, plan_); END IF;
+    PERFORM t.login(a); PERFORM t.issue(org, 4);
+    FOREACH own IN ARRAY ARRAY[false, true] LOOP
+      IF own THEN INSERT INTO public.scan_offers (organization_id, kind, headline, action, status, published_at) VALUES (org, 'course', 'Next course', 'form', 'live', now()); END IF;
+      FOREACH state_ IN ARRAY ARRAY['active', 'ended', 'revoked', 'reissued'] LOOP
+        SELECT x.id INTO c FROM public.certificates AS x WHERE x.organization_id = org AND x.recipient_name = 'Person ' || array_position(ARRAY['active', 'ended', 'revoked', 'reissued'], state_);
+        IF state_ = 'ended' THEN UPDATE public.certificates SET valid_until = now() - interval '1 day' WHERE id = c; ELSIF state_ <> 'active' THEN UPDATE public.certificates SET status = state_ WHERE id = c; END IF;
+        got := public.get_scan_offer(c);
+        PERFORM t.is(CASE WHEN got IS NULL THEN 'nothing' WHEN got->>'type' = 'offer' THEN 'offer' WHEN (got->>'branded')::boolean THEN 'from Qertiva' ELSE 'plain line' END,
+          CASE WHEN state_ <> 'active' THEN 'nothing' WHEN own AND plan_ IN ('growth', 'institute') THEN 'offer' WHEN plan_ IN ('free', 'starter') THEN 'from Qertiva' ELSE 'plain line' END, concat_ws(', ', plan_, state_, CASE WHEN own THEN 'with an offer' END));
+        PERFORM t.is(public.can_request_renewal(c), state_ = 'ended', plan_ || ', renewal when ' || state_);
+      END LOOP;
+    END LOOP;
+  END LOOP;
+  PERFORM t.is(public.get_scan_offer(gen_random_uuid()), NULL::jsonb, 'an unknown certificate');
+  UPDATE public.feature_switches SET enabled = false WHERE name IN ('scan_offers', 'end_date_reminders');
+  PERFORM t.is((SELECT count(*)::int FROM public.certificates AS x WHERE public.get_scan_offer(x.id) IS NOT NULL OR public.can_request_renewal(x.id)), 0, 'switched off, the slot is empty everywhere');
+  UPDATE public.feature_switches SET enabled = true WHERE name = 'scan_offers';
+END $$;
+
+-- F3. Who gets an offer of their own. Before prices are on: Growth and above. After: each plan buys only its own price, and Free has none.
+DO $$
+DECLARE plan_ text; level_ text; days_ integer; a uuid; org uuid; c uuid; offer uuid; bought jsonb; seen jsonb; n integer := 0;
+  base jsonb := '{"kind":"course","headline":"Next course","action":"form"}';
+BEGIN
+  FOREACH plan_ IN ARRAY ARRAY['free', 'starter', 'growth', 'institute', 'enterprise'] LOOP
+    a := t.person(plan_ || '@gate.in'); org := t.org(a, 'Gate ' || plan_); PERFORM t.login(a); PERFORM t.issue(org, 1); SELECT id INTO c FROM public.certificates WHERE organization_id = org;
+    IF plan_ <> 'free' THEN INSERT INTO public.account_plans (account_id, plan) VALUES (a, plan_); END IF;
+    UPDATE public.feature_switches SET enabled = false WHERE name IN ('scan_offer_prices', 'scan_offer_trial');
+    PERFORM t.is(public.scan_offer_limit(org), CASE plan_ WHEN 'growth' THEN 3 WHEN 'institute' THEN 1000 WHEN 'enterprise' THEN 1000 ELSE 0 END, plan_ || ': offers before prices are on');
+    IF plan_ IN ('free', 'starter') THEN PERFORM t.fails(format('SELECT public.save_scan_offer(%L, %L)', org, base), 'PT403'); END IF;
+
+    UPDATE public.feature_switches SET enabled = true WHERE name IN ('scan_offer_prices', 'scan_offer_trial');
+    PERFORM t.is(public.scan_offer_limit(org), CASE plan_ WHEN 'enterprise' THEN 1000 ELSE 0 END, plan_ || ': nothing before it is bought');
+    seen := public.list_scan_offers(org);
+    PERFORM t.is((SELECT string_agg(concat_ws(' ', x->>'level', x->>'days', x->>'amount_paise'), ', ') FROM jsonb_array_elements(CASE WHEN jsonb_typeof(seen->'prices') = 'array' THEN seen->'prices' ELSE '[]' END) AS x),
+      CASE plan_ WHEN 'starter' THEN 'starter 90 49900' WHEN 'growth' THEN 'growth 90 99900, growth 365 349900' WHEN 'institute' THEN 'institute 90 199900, institute 365 699900' END, plan_ || ': the prices it is shown');
+    PERFORM t.is((seen->>'trial')::boolean, plan_ = 'growth', plan_ || ': the trial');
+    IF plan_ <> 'growth' THEN PERFORM t.fails(format('SELECT public.start_offer_trial(%L)', org), 'PT403'); END IF;
+    FOR level_, days_ IN SELECT p.level, p.days FROM public.scan_offer_prices AS p LOOP
+      IF level_ <> plan_ THEN PERFORM t.fails(format('SELECT public.create_scan_offer_order(%L, %L, %s)', org, level_, days_), 'PT403'); END IF;
+    END LOOP;
+    CONTINUE WHEN plan_ IN ('free', 'enterprise');
+
+    PERFORM t.fails(format('SELECT public.save_scan_offer(%L, %L)', org, base), 'PT403');
+    n := n + 1; bought := public.create_scan_offer_order(org, plan_, 90); PERFORM public.link_scan_offer_order((bought->>'id')::uuid, 'order_gate' || n);
+    PERFORM t.is(public.scan_offer_limit(org), 0, plan_ || ': an order that is not paid gives nothing');
+    PERFORM public.settle_scan_offer_order('order_gate' || n, 'pay_gate' || n, (bought->>'amount_paise')::int);
+    PERFORM t.is(public.scan_offer_limit(org), CASE plan_ WHEN 'starter' THEN 1 WHEN 'growth' THEN 3 ELSE 1000 END, plan_ || ': paid for');
+    offer := public.save_scan_offer(org, base); UPDATE public.scan_offers SET status = 'live', published_at = now() - interval '8 days' WHERE id = offer;
+    PERFORM t.is(public.get_scan_offer(c)->>'headline', 'Next course', plan_ || ': the offer is on the page');
+    IF plan_ = 'starter' THEN PERFORM t.fails(format('SELECT public.set_scan_offer_status(%L, true)', public.save_scan_offer(org, base)), 'PT403'); END IF;
+    UPDATE public.scan_offer_periods SET starts_at = now() - interval '91 days', ends_at = now() - interval '1 second' WHERE organization_id = org;
+    PERFORM t.is(public.get_scan_offer(c)->>'branded', (plan_ = 'starter')::text, plan_ || ': when it ends, the page goes back');
+  END LOOP;
+  UPDATE public.feature_switches SET enabled = false WHERE name IN ('scan_offer_prices', 'scan_offer_trial');
+END $$;
+
+-- F3. Which certificates an offer reaches: all, one batch, one course or some dates, and never another institute's.
+DO $$
+DECLARE a uuid := t.person('a@target.in'); b uuid := t.person('b@target.in'); org uuid; other uuid; b1 uuid; b2 uuid; foreign_batch uuid; offer uuid; kind_ text; target record; today date := (now() AT TIME ZONE 'Asia/Kolkata')::date;
+BEGIN
+  org := t.org(a, 'Target Institute'); other := t.org(b, 'Other Institute'); INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'growth'), (b, 'growth');
+  PERFORM t.login(b); foreign_batch := t.issue(other, 1); PERFORM t.login(a); b1 := t.issue(org, 2); b2 := t.issue(org, 1);
+  UPDATE public.certificates SET recipient_data = '{"Course Name":"  Python "}' WHERE batch_id = b1 AND recipient_name = 'Person 2';
+  UPDATE public.certificates SET recipient_data = '{"Course Name":"python"}' WHERE batch_id = b2;
+  UPDATE public.certificates SET recipient_data = '{"Course Name":"Python"}' WHERE batch_id = foreign_batch;
+  PERFORM t.fails(format('SELECT public.save_scan_offer(%L, %L)', org, jsonb_build_object('kind', 'course', 'headline', 'X', 'action', 'form', 'batch_id', foreign_batch)), 'PT400');
+  PERFORM t.fails(format('SELECT public.save_scan_offer(%L, %L)', other, '{"kind":"course","headline":"X","action":"form"}'), '42501');
+  FOREACH kind_ IN ARRAY ARRAY['course', 'demo', 'webinar', 'scholarship', 'renewal'] LOOP
+    UPDATE public.certificates SET valid_until = CASE WHEN kind_ = 'renewal' THEN now() - interval '1 day' END WHERE organization_id IN (org, other);
+    FOR target IN SELECT * FROM (VALUES ('everyone', '{}'::jsonb, 3), ('first batch', jsonb_build_object('batch_id', b1), 2), ('second batch', jsonb_build_object('batch_id', b2), 1), ('course', '{"course":"Python"}', 2), ('another course', '{"course":"Java"}', 0),
+        ('issued from today', jsonb_build_object('issued_from', today), 3), ('issued from tomorrow', jsonb_build_object('issued_from', today + 1), 0), ('issued until today', jsonb_build_object('issued_to', today), 3),
+        ('issued until yesterday', jsonb_build_object('issued_to', today - 1), 0), ('later', '{"shows_from":"2099-01-01"}', 0)) AS v(name, rule, reached) LOOP
+      offer := public.save_scan_offer(org, jsonb_build_object('kind', kind_, 'headline', 'Hello', 'action', 'form') || target.rule); UPDATE public.scan_offers SET status = 'live', published_at = now() WHERE id = offer;
+      PERFORM t.is((SELECT count(*)::int FROM public.certificates AS c WHERE public.get_scan_offer(c.id)->>'id' = offer::text), target.reached, kind_ || ', ' || target.name);
+      PERFORM t.is((SELECT count(*)::int FROM public.certificates AS c WHERE c.organization_id <> org AND public.get_scan_offer(c.id)->>'id' = offer::text), 0, kind_ || ', no other institute');
+      DELETE FROM public.scan_offers WHERE id = offer;
+    END LOOP;
+  END LOOP;
+END $$;
+
 -- Prices and the trial, each behind its own switch.
 DO $$
 DECLARE a uuid := t.person('p@prices.in'); org uuid := t.org(a, 'Price Institute'); bought jsonb; until timestamptz;
 BEGIN
-  PERFORM t.login(a);
+  PERFORM t.login(a); INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'growth');
   PERFORM t.is(public.list_scan_offers(org)->>'prices', NULL::text, 'prices are not shown'); PERFORM t.fails(format('SELECT public.create_scan_offer_order(%L, ''growth'', 90)', org), 'PT403');
   PERFORM t.fails(format('SELECT public.start_offer_trial(%L)', org), 'PT403');
   UPDATE public.feature_switches SET enabled = true WHERE name IN ('scan_offer_prices', 'scan_offer_trial');
@@ -117,7 +241,7 @@ BEGIN
   PERFORM public.link_scan_offer_order((bought->>'id')::uuid, 'order_x');
   PERFORM t.fails('SELECT public.settle_scan_offer_order(''order_x'', ''pay_x'', 100)', 'PT409'); PERFORM t.is(public.settle_scan_offer_order('order_other', 'pay_x', 100), NULL::timestamptz, 'not ours');
   until := public.settle_scan_offer_order('order_x', 'pay_x', 99900); PERFORM t.is(public.settle_scan_offer_order('order_x', 'pay_x', 99900), until, 'settled once');
-  PERFORM t.is(public.scan_offer_limit(org), 3, 'paid for'); PERFORM t.is((SELECT count(*)::int FROM public.scan_offer_periods WHERE source = 'paid'), 1, 'one period');
+  PERFORM t.is(public.scan_offer_limit(org), 3, 'paid for'); PERFORM t.is((SELECT count(*)::int FROM public.scan_offer_periods WHERE organization_id = org AND source = 'paid'), 1, 'one period');
   bought := public.create_scan_offer_order(org, 'growth', 90); PERFORM public.link_scan_offer_order((bought->>'id')::uuid, 'order_y');
   PERFORM t.is(public.settle_scan_offer_order('order_y', 'pay_y', 99900), until + interval '90 days', 'renewing early adds to the end');
 END $$;

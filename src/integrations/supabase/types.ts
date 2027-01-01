@@ -1177,6 +1177,10 @@ export type Database = {
         Args: { _organization_id: string }
         Returns: boolean
       }
+      get_introductions: {
+        Args: { _organization_id: string }
+        Returns: Json
+      }
       get_monthly_report: {
         Args: { _organization_id: string; _month: string }
         Returns: Json

@@ -3,7 +3,7 @@ import { certificateMessage } from "../../supabase/functions/certificate-email/m
 import { Brand } from "@/components/Brand";
 import CertificatePreview from "@/components/CertificatePreview";
 import { IssuerBrand } from "@/components/PublicLayout";
-import { IntroductionLine, OfferCard } from "@/components/ScanOffer";
+import { Introduction, OfferCard } from "@/components/ScanOffer";
 import { useSampleQr } from "@/components/landing/use-sample-qr";
 import { builtInIssuanceTemplate, certificateDesigns } from "@/lib/certificate-designs";
 import { certificateEmailEnabled } from "@/lib/certificate-email";
@@ -91,8 +91,8 @@ export default function BrandingPreview() {
             </div>
           </Panel>
           {showQertiva ? (
-            <Panel title="Under the result" soon={!offers} words={`A line about Qertiva.${plan === "starter" ? " The offers add-on replaces it with an offer of your own." : ""}`}>
-              <div className="p-5"><IntroductionLine branded campaign="sample" /></div>
+            <Panel title="Under the result" soon={!offers} words={`A card about Qertiva, with a button to create a free account.${plan === "starter" ? " The offers add-on replaces it with an offer of your own." : ""}`}>
+              <div className="p-5"><Introduction branded campaign="sample" /></div>
             </Panel>
           ) : (
             <>
@@ -100,7 +100,7 @@ export default function BrandingPreview() {
                 <div className="p-5"><OfferCard offer={offer} issuer={issuer} /></div>
               </Panel>
               <Panel title="Under the result, without the add-on" soon={!offers} words="A plain line that does not name Qertiva but links to its website. You can hide it.">
-                <div className="p-5"><IntroductionLine branded={false} campaign="sample" /></div>
+                <div className="p-5"><Introduction branded={false} campaign="sample" /></div>
               </Panel>
             </>
           )}

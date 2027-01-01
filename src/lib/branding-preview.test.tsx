@@ -83,7 +83,7 @@ describe.each(plans)("the branding preview for %s", (plan, name) => {
     cleanup();
     offer = null;
     open(<Routes><Route path="/verify/:id" element={<Verify />} /></Routes>, "/verify/sample-qr");
-    const card = (await screen.findByText("Record found — compare details")).closest("[aria-live] > div > div");
+    const card = (await screen.findByText("Record found — compare details")).closest("[aria-live] > div");
     expect(shown.lines[0]).toBe(card!.textContent);
     expect(shown.header).toBe(screen.getByRole("banner").firstElementChild!.firstElementChild!.textContent);
     expect(shown.lines[1]).toBe(screen.queryByText(/^Verification by/)?.textContent);
@@ -111,7 +111,7 @@ describe.each(plans)("the branding preview for %s", (plan, name) => {
     cleanup();
     offer = { type: "introduction", branded };
     open(<Routes><Route path="/verify/:id" element={<Verify />} /></Routes>, "/verify/sample-qr");
-    expect((await screen.findByText(/^Issue certificates like this/)).closest("p")).toHaveTextContent(line!);
+    expect((await screen.findByText(/^Issue certificates like this/)).closest(branded ? "section" : "p")).toHaveTextContent(line!);
   });
 });
 

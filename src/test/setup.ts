@@ -14,4 +14,11 @@ if (typeof window !== "undefined") {
       dispatchEvent: () => {},
     }),
   });
+  // Everything counts as on the screen. Tests of what loads late replace this.
+  window.IntersectionObserver = class {
+    constructor(private seen: IntersectionObserverCallback) {}
+    observe() { this.seen([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver); }
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+  window.scrollTo = () => {};
 }

@@ -1,5 +1,7 @@
 /** What get_certificate_journey returns. Free and Starter get only three totals. */
 export type Journey = { full: false; issued: number; scans: number; shares: number } | FullJourney;
+/** What Qertiva's own card or line brought. `joined` is missing for fewer than three people, and for anything less than all certificates. */
+export type Introductions = { shown: number; pressed: number; joined: number | null };
 type Counts = Record<string, number>;
 export interface FullJourney {
   full: true; issued: number; delivered: number; opened: number; downloaded: number; shared: number; checked: number; shown: number; pressed: number;
@@ -8,7 +10,7 @@ export interface FullJourney {
   places: { city: string | null; region: string | null; checks: number }[];
   months: { month: string; checks: number; shares: number; leads: number }[];
   emails: Record<"sent" | "delivered" | "opened" | "not_delivered", number>;
-  introductions: Record<"shown" | "pressed" | "joined", number>;
+  introductions: Introductions;
 }
 
 export type Sharer = { id: string; recipient_name: string; course: string | null; shares: number; checks: number; leads: number };
@@ -62,7 +64,7 @@ export function journeyTables(journey: FullJourney) {
     places: journey.places.map(({ city, region, checks }): [string, number] => [[city, region].filter(Boolean).join(", ") || "Places with fewer than three scans", checks]),
     platforms: sorted(journey.platforms, platformNames),
     emails: journey.emails.sent ? [["Sent", journey.emails.sent], ["Delivered", journey.emails.delivered], ["Opened", journey.emails.opened], ["Did not arrive", journey.emails.not_delivered]] as [string, number][] : [],
-    introductions: known([["Saw it", journey.introductions.shown], ["Pressed it", journey.introductions.pressed], ["Joined Qertiva from it", journey.introductions.joined]]),
+    introductions: known([["Saw it", journey.introductions.shown], ["Pressed it", journey.introductions.pressed], ["Joined Qertiva from it", journey.introductions.joined ?? 0]]),
   };
 }
 

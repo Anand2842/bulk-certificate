@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
+﻿import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { Button } from "@/components/ui/button";
@@ -58,7 +58,7 @@ const Verify = () => {
   const [liveToken, setLiveToken] = useState<string | null>(null);
   const lookup = useRef(0);
   const counted = useRef("");
-  const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error" | "too-many">("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "found" | "not-found" | "network-error" | "too-many">(tokenFromUrl ? "loading" : "idle");
   const invalidateLookup = useCallback(() => { lookup.current++; }, []);
 
   /** One opened result is one check. Pressing Verify again, or typing the number of the certificate just scanned, adds nothing. */
@@ -230,6 +230,13 @@ const Verify = () => {
   const issuerOnly = status === "found" && branding?.show_qertiva === false;
   // Until a scanned code has been looked up, it is not known whose name belongs in the header.
   const opening = Boolean(tokenFromUrl) && (status === "idle" || status === "loading");
+  const answering = status !== "idle";
+  const mark = logoUrl || primary ? (
+    <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-secondary text-xs font-bold text-primary"
+      style={primary ? { backgroundColor: primary, color: brandTextOn(primary) } : undefined}>
+      {logoUrl ? <img src={logoUrl} alt="" className="size-5 rounded object-contain" /> : [...displayName][0]}
+    </span>
+  ) : undefined;
 
   return (
     <PublicLayout verifyLabel={text.pageTitle} brand={issuerOnly ? <IssuerBrand name={displayName} logo={logoUrl} /> : opening ? <span /> : undefined}>
@@ -238,37 +245,38 @@ const Verify = () => {
         <title>{branding?.org_name ? `${branding.org_name} · ${text.pageTitle}` : opening ? text.pageTitle : `${text.pageTitle} · Qertiva`}</title>
         {(logoUrl || issuerOnly) && <link rel="icon" href={logoUrl || "data:,"} />}
       </Helmet>
-      <div className="space-y-5">
-        <div>
-          <span className="mb-4 grid size-12 place-items-center rounded-xl bg-secondary text-primary"
-            style={primary ? { backgroundColor: primary, color: brandTextOn(primary) } : undefined}>
-            {logoUrl ? <img src={logoUrl} alt={displayName} className="size-9 rounded object-contain" /> : <ShieldCheck />}
-          </span>
+      <div>
+        {/* The answer always comes first. Once there is one, the heading is only for screen readers, and the form moves below it. */}
+        <div className={answering ? "sr-only" : "mb-5"}>
+          {!answering && <span className="mb-4 grid size-12 place-items-center rounded-xl bg-secondary text-primary"><ShieldCheck /></span>}
           <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{text.pageTitle}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{text.intro}</p>
+          {!answering && <p className="mt-2 text-sm text-muted-foreground">{text.intro}</p>}
         </div>
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void handleVerify(query.trim(), query !== tokenFromUrl); }}>
-          <Label htmlFor="verify-query">{text.codeLabel}</Label>
-          <div className="flex flex-wrap items-center gap-2">
-            <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
-              invalidateLookup();
-              setQuery(event.target.value);
-              setBranding(null);
-              setIssuerProfile(null);
-              setLiveToken(null);
-              if (status !== "idle") setStatus("idle");
-            }} />
-            <Button type="submit" disabled={status === "loading"}>
-              {status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Search />}
-              {text.verify}
-            </Button>
-          </div>
-        </form>
         <div aria-live="polite" aria-busy={status === "loading"}>
-          {/* ✅ Record found, and active */}
+          {/* Holds the place of the answer, so nothing moves when it arrives. */}
+          {status === "loading" && (
+            <div aria-hidden="true" className="grid min-h-[28rem] place-items-center rounded-[20px] border bg-card">
+              <span className="size-8 animate-spin rounded-full border-2 border-border border-t-primary" />
+            </div>
+          )}
+
+          {/* Record found: active, revoked, ended or reissued */}
+          {status === "found" && certificate && (
+            <ResultCard certificate={certificate} displayName={displayName} language={language} visibleFields={isActive ? visibleFields : undefined} mark={mark} />
+          )}
+
+          {/* ❌ Not found */}
+          {status === "not-found" && <ProblemCard kind="notFound" text={text} />}
+
+          {status === "too-many" && <ProblemCard kind="tooMany" text={text} />}
+
+          {/* 📡 Network error */}
+          {status === "network-error" && <ProblemCard kind="offline" text={text} onRetry={() => handleVerify(query.trim(), query !== tokenFromUrl)} />}
+        </div>
+        <div className={`space-y-5 ${answering ? "mt-5" : ""}`}>
+          {/* What can be done with an active certificate */}
           {status === "found" && certificate && isActive && (
-            <div className="space-y-4">
-              <ResultCard certificate={certificate} displayName={displayName} language={language} visibleFields={visibleFields} />
+            <>
               <details className="rounded-xl border p-4">
                 <summary className="cursor-pointer text-sm font-bold">{text.linkedIn}</summary>
                 <div className="pt-3">
@@ -296,40 +304,44 @@ const Verify = () => {
                   )}
                 </section>
               )}
-            </div>
+            </>
+          )}
+          {status === "found" && (
+            <p className="text-center text-xs text-muted-foreground">{fillText(text.problem, { issuer: displayName })}</p>
           )}
 
-          {/* ⚠️ Revoked, ended or reissued */}
-          {status === "found" && certificate && !isActive && (
-            <ResultCard certificate={certificate} displayName={displayName} language={language} />
-          )}
-
-          {/* The issuer's own offer, or a way to ask for a renewal. Digital certificates only, and never in the way of the result. */}
+          {/* The one place for an offer, or a way to ask for a renewal. Digital certificates only. Never on a revoked or replaced certificate. */}
           {status === "found" && certificate && issuerProfile && ["active", "ended", "expired"].includes(certificate.status) && (
-            <ErrorBoundary fallback={null}>
-              <Suspense fallback={null}>
-                <div className="mt-4 empty:hidden">
-                  <ScanOffer key={certificate.id} certificateId={certificate.id} status={certificate.status} issuer={displayName} language={language} />
-                </div>
-              </Suspense>
-            </ErrorBoundary>
+            <WhenReached key={`${certificate.id}:${certificate.status}`}>
+              <ErrorBoundary fallback={null}>
+                <Suspense fallback={null}>
+                  <ScanOffer certificateId={certificate.id} status={certificate.status} issuer={displayName} language={language} />
+                </Suspense>
+              </ErrorBoundary>
+            </WhenReached>
           )}
 
-          {/* ❌ Not found */}
-          {status === "not-found" && <ProblemCard kind="notFound" text={text} />}
-
-          {status === "too-many" && <ProblemCard kind="tooMany" text={text} />}
-
-          {/* 📡 Network error */}
-          {status === "network-error" && <ProblemCard kind="offline" text={text} onRetry={() => handleVerify(query.trim(), query !== tokenFromUrl)} />}
-
+          <form className={`space-y-2 ${answering ? "border-t pt-5" : ""}`} onSubmit={(event) => { event.preventDefault(); window.scrollTo(0, 0); void handleVerify(query.trim(), query !== tokenFromUrl); }}>
+            <Label htmlFor="verify-query">{text.codeLabel}</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input id="verify-query" className="min-w-0 flex-1" value={query} required onChange={(event) => {
+                invalidateLookup();
+                setQuery(event.target.value);
+                setBranding(null);
+                setIssuerProfile(null);
+                setLiveToken(null);
+                if (status !== "idle") setStatus("idle");
+              }} />
+              <Button type="submit" disabled={status === "loading"}>
+                {status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Search />}
+                {text.verify}
+              </Button>
+            </div>
+          </form>
+          {status === "found" && !issuerOnly && (
+            <VerifiedBy text={text} />
+          )}
         </div>
-        {status === "found" && (
-          <p className="text-center text-xs text-muted-foreground">{fillText(text.problem, { issuer: displayName })}</p>
-        )}
-        {status === "found" && !issuerOnly && (
-          <VerifiedBy text={text} />
-        )}
       </div>
     </PublicLayout>
   );
@@ -337,14 +349,30 @@ const Verify = () => {
 
 /* ─── Sub-components ──────────────────────────── */
 
-const Row = ({ label, value }: { label: string; value: string }) => (
+/** Waits until the visitor has nearly scrolled to it. Before that nothing is fetched, and nothing counts as shown. */
+const WhenReached = ({ children }: { children: ReactNode }) => {
+  const place = useRef<HTMLDivElement>(null);
+  const [reached, setReached] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      setReached(true);
+    }, { rootMargin: "0px 0px 100px" });
+    observer.observe(place.current!);
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={place}>{reached && children}</div>;
+};
+
+const Row = ({ label, value }: { label: string; value: ReactNode }) => (
   <div className="flex justify-between py-2.5 border-b border-border last:border-0">
     <span className="text-muted-foreground">{label}</span>
     <span className="font-medium text-foreground text-right max-w-[60%] break-words">{value}</span>
   </div>
 );
 
-const card = "rounded-[20px] border bg-card p-6 animate-fade-up";
+const card = "rounded-[20px] border bg-card p-6"; // No fade: it replaces the quick first answer, which must not blink.
 const badge = "mb-3 flex h-14 w-14 items-center justify-center rounded-full";
 
 /** Free and Starter only. */
@@ -353,11 +381,13 @@ export const VerifiedBy = ({ text }: { text: VerifyText }) => (
 );
 
 /** Also drawn in the branding preview, so that shows what a visitor sees. */
-export const ResultCard = ({ certificate, displayName, language, visibleFields = [] }: {
+export const ResultCard = ({ certificate, displayName, language, visibleFields = [], mark }: {
   certificate: CertificateResult;
   displayName: string;
   language: LanguageCode;
   visibleFields?: [string, string][];
+  /** The issuer's logo or colour, beside its name. */
+  mark?: ReactNode;
 }) => {
   const { results, rows, states, compare } = verifyText(language);
   const { status } = certificate;
@@ -381,7 +411,7 @@ export const ResultCard = ({ certificate, displayName, language, visibleFields =
           </span>
         </div>
         {certificate.recipient_name && <Row label={rows.issuedTo} value={certificate.recipient_name} />}
-        <Row label={rows.issuedBy} value={displayName} />
+        <Row label={rows.issuedBy} value={mark ? <span className="inline-flex items-center gap-2">{mark} {displayName}</span> : displayName} />
         <Row label={rows.issuedOn} value={languageDate(certificate.issued_at, language)} />
         {certificate.valid_until && ["active", "ended"].includes(status) && <Row label={rows.validUntil} value={languageDate(certificate.valid_until, language)} />}
         <Row label={rows.codeNumber} value={certificate.serial_number} />

@@ -13,15 +13,15 @@ type Shown = { type: "introduction"; branded: boolean } | ({ type: "offer"; id: 
 type Props = { certificateId: string; status: string; issuer: string; language?: LanguageCode };
 
 /**
- * What the issuer offers, under a finished result. Asked for only after the result shows, and silent if anything goes wrong:
- * it must never delay, cover or replace the answer. The database decides what may show.
+ * What the issuer offers, under a finished result. Asked for only once the visitor reaches it, and silent if anything goes wrong:
+ * it must never delay, cover or replace the answer. The database decides what may show. Every card says who it is from and can be closed.
  */
 export default function ScanOffer({ certificateId, status, issuer, language = "en" }: Props) {
   const text = verifyText(language).offer;
   const ended = status === "ended" || status === "expired";
   const [hidden, setHidden] = useState(false);
   const { data: offer } = useQuery({
-    queryKey: ["scan-offer", certificateId],
+    queryKey: ["scan-offer", certificateId, status], // a certificate can end while its page is open
     enabled: status === "active" || ended,
     retry: false,
     staleTime: Infinity, // the result refreshes every 30 seconds; the offer stays still while someone fills it in
@@ -36,19 +36,23 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
     queryFn: async () => (await supabase.rpc("can_request_renewal", { _certificate_id: certificateId })).data ?? false,
   });
   const offerId = offer?.type === "offer" ? offer.id : undefined;
-  const key = offer && `offer-hidden:${offerId ?? "introduction"}`;
+  const key = offer ? `offer-hidden:${offerId ?? "introduction"}` : renewable ? `offer-hidden:renewal:${certificateId}` : undefined;
   const visible = Boolean(key && !hidden && !localStorage.getItem(key));
+  const counted = visible && Boolean(offer); // asking for a renewal is not an offer
   const log = (event: "shown" | "pressed" | "hidden") => {
     void supabase.rpc("log_scan_offer", { _certificate_id: certificateId, _event: event, _offer_id: offerId }).then(() => {});
   };
 
   useEffect(() => {
-    if (visible) void supabase.rpc("log_scan_offer", { _certificate_id: certificateId, _event: "shown", _offer_id: offerId }).then(() => {});
-  }, [visible, certificateId, offerId]);
+    if (counted) void supabase.rpc("log_scan_offer", { _certificate_id: certificateId, _event: "shown", _offer_id: offerId }).then(() => {});
+  }, [counted, certificateId, offerId]);
 
-  if (renewable) {
+  if (!visible) return null;
+  const hide = () => { setHidden(true); localStorage.setItem(key!, "1"); if (offer) log("hidden"); };
+  if (!offer) {
     return (
       <section aria-labelledby="renewal-heading" className="space-y-3 rounded-xl border p-4">
+        <SlotHeader from={issuer} language={language} onHide={hide} />
         <h2 id="renewal-heading" className="font-bold">{text.renew}</h2>
         <p className="text-sm text-muted-foreground">{fillText(text.renewLine, { issuer })}</p>
         <LeadForm issuer={issuer} language={language} onSend={async (lead) => {
@@ -58,10 +62,8 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
       </section>
     );
   }
-  if (!offer || !visible) return null;
-  const hide = () => { localStorage.setItem(key!, "1"); setHidden(true); log("hidden"); };
   if (offer.type === "introduction") {
-    return <IntroductionLine branded={offer.branded} language={language} campaign={certificateId} onPress={() => log("pressed")} onHide={hide} />;
+    return <Introduction branded={offer.branded} language={language} campaign={certificateId} onPress={() => log("pressed")} onHide={hide} />;
   }
   return (
     <OfferCard offer={offer} issuer={offer.issuer} language={language} onHide={hide} onPress={() => log("pressed")}
@@ -77,16 +79,34 @@ export default function ScanOffer({ certificateId, status, issuer, language = "e
   );
 }
 
-/** Qertiva's own line, where the issuer has no offer. From Growth upwards it does not name Qertiva, and the issuer can hide it. */
-export function IntroductionLine({ branded, language = "en", campaign, onPress, onHide }: {
+function SlotHeader({ from, language = "en", onHide }: { from: string; language?: LanguageCode; onHide?: () => void }) {
+  const text = verifyText(language).offer;
+  return (
+    <div className="flex items-start justify-between gap-2">
+      <p className="break-words text-xs font-semibold text-muted-foreground">{fillText(text.from, { issuer: from })}</p>
+      <Button variant="ghost" size="icon" className="-mr-2 -mt-2 shrink-0" aria-label={text.hide} onClick={onHide}><X /></Button>
+    </div>
+  );
+}
+
+/** What shows where the issuer has no offer. Free and Starter: Qertiva's card, with a way to sign up. From Growth upwards: one plain line that does not name Qertiva, and the issuer can hide it. */
+export function Introduction({ branded, language = "en", campaign, onPress, onHide }: {
   branded: boolean; language?: LanguageCode; campaign: string; onPress?: () => void; onHide?: () => void;
 }) {
   const text = verifyText(language).offer;
+  const source = `utm_source=certificate&utm_medium=verification_page&utm_campaign=${campaign}`; // index.html keeps it until the sign-up
+  if (branded) {
+    return (
+      <section aria-label={fillText(text.from, { issuer: "Qertiva" })} className="space-y-3 rounded-xl border p-4 text-left text-sm">
+        <SlotHeader from="Qertiva" language={language} onHide={onHide} />
+        <p>{fillText(text.introduction, { count: "100" })}</p>
+        <Button asChild variant="outline"><a href={`/login?mode=signup&${source}`} target="_blank" rel="noopener" onClick={onPress}>{text.join}</a></Button>
+      </section>
+    );
+  }
   return (
     <p className="flex items-center justify-between gap-2 rounded-xl border px-4 py-2 text-sm">
-      <a href={`/?utm_source=certificate&utm_medium=verification_page&utm_campaign=${campaign}`} onClick={onPress} className="underline-offset-2 hover:underline">
-        {fillText(branded ? text.introduction : text.introductionPlain, { count: "100" })}
-      </a>
+      <a href={`/?${source}`} onClick={onPress} className="underline-offset-2 hover:underline">{fillText(text.introductionPlain, { count: "100" })}</a>
       <Button variant="ghost" size="icon" aria-label={text.hide} onClick={onHide}><X /></Button>
     </p>
   );
@@ -106,10 +126,7 @@ export function OfferCard({ offer, issuer, language = "en", campaign, onHide, on
   );
   return (
     <section aria-labelledby={heading} className="space-y-3 rounded-xl border p-4 text-left">
-      <div className="flex items-start justify-between gap-2">
-        <p className="break-words text-xs font-semibold text-muted-foreground">{fillText(text.from, { issuer })}</p>
-        <Button variant="ghost" size="icon" className="-mr-2 -mt-2" aria-label={text.hide} onClick={onHide}><X /></Button>
-      </div>
+      <SlotHeader from={issuer} language={language} onHide={onHide} />
       {offer.image_url && <img src={offer.image_url} alt="" loading="lazy" referrerPolicy="no-referrer" className="max-h-48 w-full rounded-lg object-cover" />}
       <div>
         <h2 id={heading} className="break-words font-bold">{offer.headline}</h2>
@@ -122,7 +139,7 @@ export function OfferCard({ offer, issuer, language = "en", campaign, onHide, on
       {offer.action === "form" && (open
         ? <LeadForm issuer={issuer} language={language} onSend={onSend} />
         : <Button variant="outline" onClick={() => { setOpen(true); onPress?.(); }}>{text.details}</Button>)}
-      {onReport && <ReportOffer text={text} onReport={onReport} />}
+      <ReportOffer text={text} onReport={onReport} />
     </section>
   );
 }
@@ -165,7 +182,7 @@ function LeadForm({ issuer, language = "en", onSend }: { issuer: string; languag
   );
 }
 
-function ReportOffer({ text, onReport }: { text: ReturnType<typeof verifyText>["offer"]; onReport: (reason: string, detail: string) => Promise<void> }) {
+function ReportOffer({ text, onReport }: { text: ReturnType<typeof verifyText>["offer"]; onReport?: (reason: string, detail: string) => Promise<void> }) {
   const [state, setState] = useState<"idle" | "sent">("idle");
   const [error, setError] = useState("");
   const id = useId();
@@ -175,6 +192,7 @@ function ReportOffer({ text, onReport }: { text: ReturnType<typeof verifyText>["
       <summary className="cursor-pointer">{text.report}</summary>
       <form className="mt-2 space-y-2" onSubmit={async (event) => {
         event.preventDefault();
+        if (!onReport) return;
         const form = new FormData(event.currentTarget);
         try {
           await onReport(String(form.get("reason")), String(form.get("detail")));

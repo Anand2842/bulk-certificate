@@ -17,6 +17,7 @@ import type { PublicOffer } from "@/lib/scan-offer";
 import { count, longDate } from "@/lib/usage";
 import { usePurchase } from "@/lib/use-purchase";
 import { errorMessage } from "@/lib/utils";
+import { verifyText } from "@/lib/verify-languages";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 
 type Offer = PublicOffer & {
@@ -70,7 +71,7 @@ export default function ScanOffers({ organizationId, issuer }: { organizationId:
         {limit > 0 && <Button onClick={() => setEditing("new")}><Plus /> New offer</Button>}
       </div>
       {blocked && <p role="alert" className="workspace-panel p-4 text-sm">Offers are switched off for this workspace because three were removed. Contact support. Your certificates and their verification are not affected.</p>}
-      {!blocked && limit === 0 && !prices && <p className="workspace-panel p-4 text-sm">Offers come with a paid plan. <Link to="/billing" className="font-semibold underline">See packs</Link></p>}
+      {!blocked && limit === 0 && !prices && <p className="workspace-panel p-4 text-sm">Your own offers come with the Growth plan and above. <Link to="/billing" className="font-semibold underline">See packs</Link></p>}
       {!blocked && limit === 0 && prices && offers.some(({ status }) => status === "live") && <p className="workspace-panel p-4 text-sm">Your offers are not showing. Choose a period below to show them again.</p>}
       {period && <p className="text-sm">{period.source === "trial" ? "Your free trial" : `Your ${levels[period.level]} offers`} runs until {longDate(period.ends_at)}.</p>}
       {trial && !blocked && <Button variant="outline" onClick={() => void run(() => supabase.rpc("start_offer_trial", { _organization_id: organizationId }))}>Try Growth offers free for 30 days</Button>}
@@ -87,10 +88,10 @@ export default function ScanOffers({ organizationId, issuer }: { organizationId:
             </div>
             {offer.status !== "removed" && (
               <div className="flex flex-wrap gap-1">
-                <Button variant="outline" size="sm" onClick={() => setEditing(offer)}>Edit</Button>
+                {limit > 0 && <Button variant="outline" size="sm" onClick={() => setEditing(offer)}>Edit</Button>}
                 {offer.status === "live" || offer.status === "review"
                   ? <Button variant="outline" size="sm" onClick={() => void run(() => supabase.rpc("set_scan_offer_status", { _id: offer.id, _publish: false }))}>Pause</Button>
-                  : <Button size="sm" onClick={() => void run(() => supabase.rpc("set_scan_offer_status", { _id: offer.id, _publish: true }))}>Publish</Button>}
+                  : limit > 0 && <Button size="sm" onClick={() => void run(() => supabase.rpc("set_scan_offer_status", { _id: offer.id, _publish: true }))}>Publish</Button>}
               </div>
             )}
           </div>
@@ -197,6 +198,7 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
     return { ...saved, shows_from: new Date(offer.shows_from) > new Date() ? day(offer.shows_from) : "", shows_until: day(offer.shows_until), spend: offer.spend_paise === null ? "" : String(offer.spend_paise / 100) };
   });
   const [who, setWho] = useState(offer?.batch_id ? "batch" : offer?.course ? "course" : "all");
+  const [wording, setWording] = useState("a");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const batches = useQuery({
@@ -237,7 +239,9 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
     else onClose();
   }
 
-  const preview = { ...Object.fromEntries((["line", "image_url", "fee", "starts_on", "city", "phone", "url"] as const).map((key) => [key, draft[key] || null])), action: draft.action, headline: draft.headline || "Your headline" } as PublicOffer;
+  const second = canCompare && wording === "b" && draft.headline_b.trim() !== "";
+  const result = verifyText("en").results[draft.kind === "renewal" ? "ended" : "active"].title;
+  const preview = { ...Object.fromEntries((["line", "image_url", "fee", "starts_on", "city", "phone", "url"] as const).map((key) => [key, draft[key] || null])), action: draft.action, headline: draft.headline || "Your headline", ...(second && { headline: draft.headline_b, line: draft.line_b || draft.line || null }) } as PublicOffer;
   return (
     <section aria-label={offer ? "Edit offer" : "New offer"} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <form className="workspace-panel space-y-4 p-4 sm:p-5" onSubmit={(event) => void save(event, true)}>
@@ -250,12 +254,13 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
           {draft.image_url && <Button type="button" variant="ghost" size="sm" onClick={() => setDraft((current) => ({ ...current, image_url: "" }))}>Remove picture</Button>}</div>
         <div className="space-y-1.5"><Label htmlFor="offer-action">What can people do?</Label><select id="offer-action" className={selectStyle} value={draft.action} onChange={set("action")}>{Object.entries(actions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>
         {(draft.action === "whatsapp" || draft.action === "call") && field("phone", "Mobile number", { type: "tel", required: true })}
-        {draft.action === "link" && field("url", "Web address", { type: "url", required: true, placeholder: "https://" })}
+        {draft.action === "link" && <>{field("url", "Web address", { type: "url", required: true, placeholder: "https://" })}<p className="text-xs text-muted-foreground">We add utm_source=certificate, utm_medium=verification_page and utm_campaign to the link, so your website’s analytics can count these visits. Labels already in your link are kept.</p></>}
         {draft.action === "form" && <p className="text-xs text-muted-foreground">People tick a box agreeing that {issuer} may contact them. It starts empty.</p>}
         <fieldset className="space-y-3 border-t pt-4"><legend className="text-sm font-bold">Who sees it</legend>
           <select aria-label="Which certificates" className={selectStyle} value={who} onChange={(event) => setWho(event.target.value)}><option value="all">Every certificate</option><option value="batch">One batch</option>{courses.length > 0 && <option value="course">One course</option>}</select>
           {who === "batch" && <select aria-label="Batch" required className={selectStyle} value={draft.batch_id} onChange={set("batch_id")}><option value="">Choose a batch</option>{batches.data?.map((batch) => <option key={batch.id} value={batch.id}>{batch.name}</option>)}</select>}
           {who === "course" && <select aria-label="Course" required className={selectStyle} value={draft.course} onChange={set("course")}><option value="">Choose a course</option>{courses.map((course) => <option key={course}>{course}</option>)}</select>}
+          <p className="text-xs text-muted-foreground">{draft.kind === "renewal" ? "A renewal shows only on certificates whose validity has ended." : "It shows until a certificate’s validity ends."} When several offers fit, the one for the batch shows, then the one for the course.</p>
           <div className="grid gap-4 sm:grid-cols-2">{field("issued_from", "Issued from (optional)", { type: "date" })}{field("issued_to", "Issued until (optional)", { type: "date" })}{field("shows_from", "Show from (optional)", { type: "date" })}{field("shows_until", "Show until (optional)", { type: "date", min: indiaDay() })}</div>
         </fieldset>
         {canCompare && (
@@ -274,8 +279,10 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
       </form>
       <aside aria-label="Preview" className="space-y-2">
         <h2 className="text-sm font-bold">On a phone</h2>
-        <div className="mx-auto max-w-[22.5rem] rounded-[28px] border-8 border-foreground bg-background p-3">
-          <p className="mb-3 rounded-xl border bg-card p-3 text-center text-sm font-bold text-success">Record found — compare details</p>
+        {canCompare && draft.headline_b.trim() && <select aria-label="Wording to preview" className={selectStyle} value={wording} onChange={(event) => setWording(event.target.value)}><option value="a">First wording</option><option value="b">Second wording</option></select>}
+        {/* Boxes to type in have larger text on a phone than on the screen this is made on. */}
+        <div className="mx-auto max-w-[22.5rem] rounded-[28px] border-8 border-foreground bg-background p-3 [&_input]:text-base">
+          <p className={`mb-3 rounded-xl border bg-card p-3 text-center text-sm font-bold ${draft.kind === "renewal" ? "text-warning" : "text-success"}`}>{result}</p>
           <OfferCard offer={preview} issuer={issuer} />
         </div>
       </aside>
