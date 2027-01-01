@@ -1,5 +1,5 @@
-import { certificateMessage } from "../certificate-email/message.ts";
-import { issuerMessage } from "./issuer-message.ts";
+import { certificateMessage, type QueuedEmail } from "../certificate-email/message.ts";
+import { issuerMessage, type IssuerEmail } from "./issuer-message.ts";
 import type { mailSetup } from "./mail.ts";
 import { database } from "./razorpay.ts";
 import { siteUrl } from "./site.ts";
@@ -38,7 +38,7 @@ async function sendGroup(queue: Queue, groupId: string, items: Item[], mail: Mai
     if (error) throw error;
     return false;
   }
-  // One issuer's own domain can stop working. That must not fail the other issuers' emails in the group.
+  // One issuer's own domain can stop working. That must not stop its own emails, or the other issuers' in the group.
   const ownSender = items.some(({ sender }) => sender);
   if (response.status === 401 || (response.status === 403 && !ownSender)) {
     await finish(items.map(({ id }) => ({ id, detail: "The sending address is not set up" })));
@@ -53,12 +53,24 @@ async function sendGroup(queue: Queue, groupId: string, items: Item[], mail: Mai
 
   // One bad address fails a whole group, so send these one by one.
   const results: Result[] = [];
+  const stopped = new Set<string>();
   for (const [index, item] of items.entries()) {
     await wait(150);
-    const single = await send("emails", { key: item.id, body: messages[index] });
+    let single: Response | undefined;
+    if (!item.sender || !stopped.has(item.sender)) single = await send("emails", { key: item.id, body: messages[index] });
+    if (item.sender && (!single || single.status === 403)) {
+      // The address is no longer verified. It is not used again until it is, and this email goes from ours.
+      if (!stopped.has(item.sender)) {
+        stopped.add(item.sender);
+        const { error } = await database.rpc("update_email_sender", { _domain: item.sender.split("@")[1], _status: "failed" });
+        if (error) throw error;
+      }
+      single = await send("emails", { key: `${item.id}-ours`, body: queue.message({ ...item, sender: null }, mail.from, siteUrl()) });
+    }
+    if (!single) break;
     const answer = await single.json().catch(() => null);
     if (single.ok) results.push({ id: item.id, provider_id: answer.id });
-    else if (single.status === 400 || single.status === 422 || (single.status === 403 && item.sender)) results.push({ id: item.id, detail: answer?.message ?? "Address not accepted" });
+    else if (single.status === 400 || single.status === 422) results.push({ id: item.id, detail: answer?.message ?? "Address not accepted" });
     else break; // the rest keep their lease and are tried again
   }
   await finish(results);
@@ -78,9 +90,13 @@ export async function sendQueued(queue: Queue, mail: Mail) {
   }
 }
 
+const api = () => Deno.env.get("SUPABASE_URL") ?? "";
 /** The two queues. The database functions are named after them: claim_, finish_ and release_. */
-export const recipientQueue: Queue = { name: "certificate_emails", message: certificateMessage as Queue["message"] };
-export const issuerQueue: Queue = { name: "issuer_emails", message: issuerMessage as Queue["message"] };
+export const recipientQueue: Queue = {
+  name: "certificate_emails",
+  message: (item, from, site) => certificateMessage(item as QueuedEmail, from, site, api()),
+};
+export const issuerQueue: Queue = { name: "issuer_emails", message: (item, from, site) => issuerMessage(item as unknown as IssuerEmail, from, site, api()) };
 
 /** Answers now and goes on working. */
 export const inBackground = (work: Promise<unknown>) =>

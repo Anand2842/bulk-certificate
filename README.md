@@ -174,10 +174,22 @@ The terms, privacy, refund, About and Contact pages are in `src/site/legal.draft
 Emails are off until a sender is ready. To turn them on:
 
 1. Verify a sending domain with Resend and set `RESEND_API_KEY`, `EMAIL_FROM` (such as `certificates@example.com`) and `SITE_URL` as Edge Function secrets.
-2. Deploy `certificate-email` and `email-webhook`. Add a Resend webhook for sent, delivered, delayed, bounced, complained, failed and suppressed events to `/functions/v1/email-webhook`, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
+2. Deploy `certificate-email`, `email-webhook` and `email-stop`. Add a Resend webhook for sent, delivered, delayed, bounced, complained, failed, suppressed, opened and clicked events to `/functions/v1/email-webhook`, and set its signing secret as `RESEND_WEBHOOK_SECRET`.
 3. Build the frontend with `VITE_CERTIFICATE_EMAIL_ENABLED=true`.
 
-Each recipient gets a private link to their certificate. An address that bounces permanently, or whose owner marks an email as spam, is not emailed again.
+Each recipient gets a private link to their certificate. An address that bounces permanently, or whose owner marks an email as spam, is not emailed again. The stop link in each email stops the address that email went to, for every certificate from that organisation, for good. Gmail and Yahoo also show their own unsubscribe button, which `email-stop` answers.
+
+Resend's own open and click tracking is off by default and can stay off. Without it, **Opened** and **Clicked** count people who opened their certificate page after the email left.
+
+Sending now works on every plan. Sending at a chosen time, reminders, one email to the office for each batch, and the institute's own sending address need Growth, and the `email_automations` and `email_senders` switches on the Support page. An own address must be a subdomain. It is used only while its DNS records are verified; otherwise emails go from `EMAIL_FROM`. `docs/sender-replies.md` has replies for support.
+
+**Outreach is separate.** Emails to people who are not customers go through another service, never through Resend. That service asks `outreach` who it may write to today, and reports stops and spam to it. Set `OUTREACH_SECRET` and `OUTREACH_FROM`. The function refuses if `OUTREACH_FROM` and `EMAIL_FROM` are on the same domain or one is inside the other: use two subdomains, such as `mail.` and `hello.`. Outreach starts paused, and one spam report pauses it again. Certificate emails never read any of this.
+
+```
+POST /functions/v1/outreach   Authorization: Bearer OUTREACH_SECRET
+{"action":"clear","emails":["a@example.com"]}   →  {"paused":null,"send":[...],"skip":[{"email":"...","why":"..."}]}
+{"action":"stop","email":"a@example.com","reason":"unsubscribed"}   reason: unsubscribed, complained or bounced
+```
 
 WhatsApp delivery is built and switched off. `docs/whatsapp-delivery.md` lists what it needs. Test it locally with `DENO_NO_PACKAGE_JSON=1 deno test --no-lock --node-modules-dir=none --allow-env supabase/tests/whatsapp.test.mjs`.
 

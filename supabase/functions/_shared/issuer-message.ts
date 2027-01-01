@@ -2,7 +2,7 @@ export type IssuerEmail = {
   id: string;
   email: string;
   org_name: string;
-  kind: "lead" | "ending" | "monthly_report" | "scan_spike" | "delivery_problem" | "correction_request" | "offer_removed" | "email_suspended";
+  kind: "lead" | "ending" | "monthly_report" | "scan_spike" | "delivery_problem" | "correction_request" | "offer_removed" | "email_suspended" | "sender_stopped" | "batch_copy";
   data: Record<string, string | number | null>;
 };
 
@@ -20,14 +20,18 @@ function words({ kind, data }: IssuerEmail): { subject: string; lines: string[];
     case "delivery_problem": return { subject: "Some certificate emails did not arrive", lines: [`${n("failed")} of ${n("sent")} emails for ${oneLine(data.batch)} did not arrive.`, "Correct the addresses and send them again."], button: "See the batch", path: "/dashboard?view=batches" };
     case "correction_request": return { subject: "Someone asked you to correct a certificate", lines: [`About certificate ${oneLine(data.code)}.`, "Approve or decline the request. The person is told either way."], button: "See the request", path: "/dashboard" };
     case "offer_removed": return { subject: "Your offer was taken off the verification page", lines: [`Offer: ${oneLine(data.headline)}`, `Reason: ${oneLine(data.reason)}`, "You can ask us to look again."], button: "See the offer", path: "/dashboard?view=offers" };
+    case "sender_stopped": return { subject: "Your own sending address stopped working", lines: [`The DNS records for ${oneLine(data.address)} are missing or changed.`, "Certificate emails still go out, from our address, until this is fixed."], button: "See the records", path: "/dashboard?view=emails" };
+    case "batch_copy": return { subject: `Certificates sent: ${oneLine(data.batch)}`, lines: [`${n("sent")} of ${n("total")} certificates in this batch were emailed. Each person got a private link to their own.`, "This is the only email you get for this batch."], button: "See the batch", path: "/dashboard?view=batches" };
     case "email_suspended": return { subject: "Your certificate emails are paused", lines: [`In 30 days, ${n("bounced")} of ${n("sent")} emails bounced and ${n("complained")} were reported as spam.`, "Certificates and verification still work. Contact support to start sending again."], button: "Open your dashboard", path: "/dashboard?view=batches" };
   }
 }
 
-export function issuerMessage(item: IssuerEmail, from: string, site: string) {
+export function issuerMessage(item: IssuerEmail, from: string, site: string, api = site) {
   const { subject, lines, button, path } = words(item);
   const link = `${site}${path}`;
-  const why = `Sent to the owner of ${oneLine(item.org_name)} on Qertiva. Choose which emails you get at ${site}/dashboard?view=emails`;
+  // The office has no account of its own, so it stops these emails with a link.
+  const office = item.kind === "batch_copy";
+  const why = office ? `Sent because ${oneLine(item.org_name)} asked for this address to hear when certificates go out. Stop these emails: ${site}/emails/${item.id}` : `Sent to the owner of ${oneLine(item.org_name)} on Qertiva. Choose which emails you get at ${site}/dashboard?view=emails`;
   return {
     from: `"Qertiva" <${from}>`,
     to: [item.email],
@@ -42,6 +46,7 @@ ${lines.filter(Boolean).map((line) => `<p style="margin:0 0 12px;font-size:16px;
 <p style="margin:16px 0 0;font-size:12px;color:#666666">${escapeHtml(why)}</p>
 </td></tr></table></body></html>`,
     text: `${subject}\n\n${lines.filter(Boolean).join("\n")}\n\n${button}: ${link}\n\n${why}`,
+    ...(office ? { headers: { "List-Unsubscribe": `<${api}/functions/v1/email-stop?id=${item.id}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
     tags: [{ name: "issuer_email", value: item.id }],
   };
 }

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { FeedbackPanel } from "@/components/Feedback";
-import { FreeCodesPanel, SwitchesPanel, OfferQueue, TestMessages } from "@/components/SupportPanels";
+import { FreeCodesPanel, OutreachPanel, SwitchesPanel, OfferQueue, TestMessages } from "@/components/SupportPanels";
 import { ChangeForm, List, Loading, Panel, Problem, selectStyle } from "@/components/support-ui";
 import { EmailCertificate } from "@/components/CertificateLifecycleDialog";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { certificateEmailEnabled, emailStatusLabel } from "@/lib/certificate-email";
-import { certificateWhatsAppEnabled, whatsAppStatusLabel } from "@/lib/certificate-whatsapp";
+import { useFeatures } from "@/lib/features";
+import { whatsAppStatusLabel } from "@/lib/certificate-whatsapp";
 import { WhatsAppCertificate } from "@/components/WhatsAppDelivery";
 import { receiptNumber, type CreditOrder } from "@/lib/credit-orders";
 import { callFunction } from "@/lib/edge-function";
@@ -105,7 +106,7 @@ const Support = () => {
               </ul>
             )}
           </Panel>
-        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><OfferQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /><FreeCodesPanel /><SwitchesPanel /><FeedbackPanel /><TestMessages /></>}
+        ) : <><ReviewQueue onOpen={(org) => setParams({ org })} /><OfferQueue onOpen={(org) => setParams({ org })} /><ScoreboardPanel /><FreeCodesPanel /><SwitchesPanel /><OutreachPanel /><FeedbackPanel /><TestMessages /></>}
     </div>
   );
 };
@@ -253,9 +254,10 @@ function CertificatePanel({ code, onOrganisation }: { code: string; onOrganisati
     },
   });
   const certificateId = certificate.data?.id;
+  const { whatsapp } = useFeatures();
   const whatsApp = useQuery({
     queryKey: ["support-whatsapp", certificateId],
-    enabled: certificateWhatsAppEnabled && Boolean(certificateId),
+    enabled: Boolean(whatsapp && certificateId),
     queryFn: async () => {
       const { data, error } = await supabase.from("certificate_whatsapp").select("id, phone, status, detail, created_at")
         .eq("certificate_id", certificateId!).order("created_at", { ascending: false });
@@ -300,11 +302,11 @@ function CertificatePanel({ code, onOrganisation }: { code: string; onOrganisati
             }} />
           )}
           {view.status === "active" && certificateEmailEnabled && <EmailCertificate certificate={view} onSent={() => void certificate.refetch()} />}
-          {view.status === "active" && certificateWhatsAppEnabled && whatsApp.data && <WhatsAppCertificate certificate={{ id: view.id, recipient_phone: whatsApp.data[0]?.phone }} onSent={() => void whatsApp.refetch()} />}
+          {view.status === "active" && whatsapp && whatsApp.data && <WhatsAppCertificate certificate={{ id: view.id, recipient_phone: whatsApp.data[0]?.phone }} onSent={() => void whatsApp.refetch()} />}
         </Panel>
       ) : <Panel title="Change this certificate"><p className="text-sm text-muted-foreground">Printed certificates are changed by the customer in Print Desk.</p></Panel>}
       <Panel title="Emails"><List empty="No emails sent.">{view.emails.map((email) => <li key={email.id} className="break-words py-2">{emailStatusLabel[email.status]} · {email.email} · {when(email.created_at)}{email.detail && ` · ${email.detail}`}</li>)}</List></Panel>
-      {certificateWhatsAppEnabled && <Panel title="WhatsApp">{whatsApp.isPending ? <Loading /> : whatsApp.isError ? <Problem error={whatsApp.error} /> : <List empty="No messages sent.">{whatsApp.data.map((message) => <li key={message.id} className="break-words py-2">{whatsAppStatusLabel[message.status]} · {message.phone} · {when(message.created_at)}{message.detail && ` · ${message.detail}`}</li>)}</List>}</Panel>}
+      {whatsapp && <Panel title="WhatsApp">{whatsApp.isPending ? <Loading /> : whatsApp.isError ? <Problem error={whatsApp.error} /> : <List empty="No messages sent.">{whatsApp.data.map((message) => <li key={message.id} className="break-words py-2">{whatsAppStatusLabel[message.status]} · {message.phone} · {when(message.created_at)}{message.detail && ` · ${message.detail}`}</li>)}</List>}</Panel>}
       <Panel title="History"><List empty="No changes.">{view.history.map((event) => <li key={event.id} className="break-words py-2"><span className="font-semibold">{words(event.action)}</span> · {event.reason} · {when(event.occurred_at)}{event.replacement && ` · replacement ${event.replacement}`}</li>)}</List></Panel>
     </>
   );

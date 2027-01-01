@@ -14,9 +14,10 @@ export const List = ({ empty, children }: { empty: string; children: ReactNode[]
   children.length ? <ul className="max-h-80 divide-y overflow-auto text-sm">{children}</ul> : <p className="text-sm text-muted-foreground">{empty}</p>;
 
 /** Every change asks for a reason. A repeated press reuses the request ID, so it counts once. */
-export function ChangeForm({ label, danger, children, onSubmit }: {
+export function ChangeForm({ label, danger, noReason, children, onSubmit }: {
   label: string;
   danger?: boolean;
+  noReason?: boolean;
   children?: ReactNode;
   onSubmit: (reason: string, requestId: string, form: FormData) => Promise<string>;
 }) {
@@ -44,7 +45,7 @@ export function ChangeForm({ label, danger, children, onSubmit }: {
     <form onSubmit={(event) => void submit(event)} className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {children}
-        <Input name="reason" aria-label="Reason" placeholder="Reason" minLength={3} maxLength={500} required className="min-w-48 flex-1" />
+        {!noReason && <Input name="reason" aria-label="Reason" placeholder="Reason" minLength={3} maxLength={500} required className="min-w-48 flex-1" />}
         <Button type="submit" variant={danger ? "destructive" : "outline"} disabled={busy}>{busy && <Loader2 className="animate-spin" />} {label}</Button>
       </div>
       {message && <p role={message.error ? "alert" : "status"} className={`text-sm ${message.error ? "text-destructive" : "text-muted-foreground"}`}>{message.text}</p>}

@@ -8,7 +8,9 @@ BEGIN
   PERFORM t.is(public.whatsapp_number(p), NULL, coalesce(p, 'null')) FROM unnest(ARRAY['12345', '1234567890', '+91 12345 67890', '9.87654E+09', '98765432101', 'call me', '', NULL]) AS p;
 
   INSERT INTO public.account_plans (account_id, plan) VALUES (a, 'starter'); -- WhatsApp is paid only
+  UPDATE public.feature_switches SET enabled = true WHERE name = 'whatsapp';
   org := t.org(a, 'Message Institute'); PERFORM t.login(a);
+  INSERT INTO public.whatsapp_orders (organization_id, account_id, messages, amount_paise, paid_at) VALUES (org, a, 1000, 30000, now());
   INSERT INTO public.certificate_credit_accounts VALUES (a, 1000);
   design := t.template(org);
   batch := public.issue_certificates(org, 'Batch',

@@ -44,6 +44,8 @@ Deno.serve(async (request) => {
       _id: id, _provider_id: data.email_id, _status: statuses[type],
       _detail: data.bounce?.message ?? data.failed?.reason ?? data.suppressed?.message ?? null,
       _suppress: type === "email.complained" || (type === "email.bounced" && data.bounce?.type === "Permanent"),
+      // Each event is about one address. It can be the copy, not the recipient.
+      _to: [data.to].flat().length === 1 ? [data.to].flat()[0] ?? null : null,
     });
     if (error) throw error;
     return new Response(null, { status: 204 });

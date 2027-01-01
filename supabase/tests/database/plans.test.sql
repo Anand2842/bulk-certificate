@@ -25,6 +25,8 @@ BEGIN
 
   -- WhatsApp is paid only.
   UPDATE public.certificates SET recipient_phone = '919876543210' WHERE id = cert.id;
+  UPDATE public.feature_switches SET enabled = true WHERE name = 'whatsapp';
+  INSERT INTO public.whatsapp_orders (organization_id, account_id, messages, amount_paise, paid_at) SELECT o.id, o.owner_id, 100, 3000, now() FROM public.organizations AS o WHERE o.id = cert.organization_id;
   PERFORM t.fails(format('SELECT public.queue_certificate_whatsapp(_certificate_id => %L, _consent => true)', cert.id), 'PT403');
 
   -- The email limit does nothing until it is set, then refuses the whole send with the numbers.

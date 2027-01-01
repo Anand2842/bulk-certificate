@@ -41,7 +41,7 @@ BEGIN
 
   -- Reminders: off by the switch, off by default, then two at most, three days apart, one to each person.
   PERFORM public.save_email_settings(org, '{"remind_unopened":true,"nudge_share":true}');
-  UPDATE public.certificate_emails SET created_at = now() - interval '4 days';
+  UPDATE public.certificate_emails SET created_at = now() - interval '4 days', first_tried_at = now() - interval '4 days';
   PERFORM t.is(public.queue_recipient_reminders(), 0, 'the switch is off');
   UPDATE public.feature_switches SET enabled = true;
   PERFORM t.is(public.queue_recipient_reminders(), 3, 'persons 1, 3 and 4 have not opened');
@@ -70,7 +70,6 @@ BEGIN
   PERFORM t.fails(format('SELECT public.require_email_sender(%L)', org), 'PT403');
   UPDATE public.account_plans SET plan = 'growth' WHERE account_id = a;
   PERFORM public.require_email_sender(org);
-  PERFORM t.fails(format('SELECT public.require_email_sender(%L, true)', org), 'PT403');
 
   -- The issuer's own address is used only once it is verified.
   PERFORM public.save_email_sender(org, 'Mail.Delivery.in', 'Office', 'd1', 'pending', '[]');

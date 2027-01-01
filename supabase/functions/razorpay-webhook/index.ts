@@ -2,16 +2,19 @@ import { database, settlePayment, validSignature, type RazorpayPayment } from ".
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-/** The other thing sold: time for an offer on the verification page. */
-async function settleOffer(payment: RazorpayPayment) {
+/** The other things sold: time for an offer on the verification page, and WhatsApp messages. */
+async function settleOther(payment: RazorpayPayment) {
   if (payment.status !== "captured" || payment.currency !== "INR") return "not_captured";
-  const { data, error } = await database.rpc("settle_scan_offer_order", { _provider_order_id: payment.order_id, _provider_payment_id: payment.id, _amount_paise: payment.amount });
-  if (error?.code === "PT409") { // repeating the event cannot fix it
-    console.error("Payment does not match its offer order", payment.id, payment.order_id);
-    return "mismatch";
+  for (const settle of ["settle_scan_offer_order", "settle_whatsapp_order"]) {
+    const { data, error } = await database.rpc(settle, { _provider_order_id: payment.order_id, _provider_payment_id: payment.id, _amount_paise: payment.amount });
+    if (error?.code === "PT409") { // repeating the event cannot fix it
+      console.error("Payment does not match its order", payment.id, payment.order_id);
+      return "mismatch";
+    }
+    if (error) throw error;
+    if (data) return "settled";
   }
-  if (error) throw error;
-  return data ? "settled" : "other_order";
+  return "other_order";
 }
 
 // deno-lint-ignore no-explicit-any
@@ -37,7 +40,7 @@ async function handleEvent(event: any): Promise<string> {
     .eq("provider_order_id", payment.order_id)
     .maybeSingle();
   if (error) throw error;
-  if (!order) return event.event === "payment.failed" ? "other_order" : await settleOffer(payment);
+  if (!order) return event.event === "payment.failed" ? "other_order" : await settleOther(payment);
 
   if (event.event === "payment.failed") {
     const { error: noteError } = await database.rpc("note_payment_problem", {

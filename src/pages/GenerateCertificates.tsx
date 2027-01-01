@@ -18,7 +18,6 @@ import { BatchWhatsApp } from "@/components/WhatsAppDelivery";
 import { UsageMeter, UsageNotice, useCertificateUsage } from "@/components/UsageMeter";
 import { NameListSuggestion, NameSuggestion } from "@/components/NameSuggestion";
 import { certificateEmailEnabled } from "@/lib/certificate-email";
-import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
 import { count as amount, creditUse, hasGrowthPlan, loadCertificateUsage, longDate, usagePrompt } from "@/lib/usage";
 import { useCertificateGeneration } from "@/hooks/use-certificate-generation";
 import { useAuth } from "@/contexts/AuthContext";
@@ -302,7 +301,7 @@ const GenerateCertificates = () => {
       ["name", "recipientname", "fullname", "studentname", "childname", "childsfullname"].includes(normalize(header)),
     ) ?? "");
     setMappedEmailColumn(saved.email ?? headers.find((header) => ["email", "recipientemail", "mail"].includes(normalize(header))) ?? "");
-    setMappedPhoneColumn(!certificateWhatsAppEnabled ? "" : headers.find((header) =>
+    setMappedPhoneColumn(!features.whatsapp ? "" : headers.find((header) =>
       ["whatsapp", "whatsappnumber", "phone", "phonenumber", "mobile", "mobilenumber"].includes(normalize(header))) ?? "");
     setMappedDesignColumn("");
     setDesignAssignments(new Map());
@@ -556,7 +555,7 @@ const GenerateCertificates = () => {
                         <legend className="mb-3 text-lg font-bold">Match spreadsheet columns</legend>
                         {columnSelect("name-column", "Column with recipient names", nameColumn, (column) => { setMappedNameColumn(column); setLeftOut(new Set()); setKeepRepeats(false); }, true)}
                         {columnSelect("email-column", "Email column (optional)", emailColumn, (column) => { setMappedEmailColumn(column); setLeftOut(new Set()); setKeepRepeats(false); })}
-                        {certificateWhatsAppEnabled && columnSelect("phone-column", "Mobile number column (optional)", phoneColumn, setMappedPhoneColumn)}
+                        {features.whatsapp && columnSelect("phone-column", "Mobile number column (optional)", phoneColumn, setMappedPhoneColumn)}
                         {columnSelect("design-column", "Design column (optional)", designColumn, (column) => {
                           setMappedDesignColumn(column);
                           setDesignAssignments(new Map());
@@ -832,7 +831,7 @@ const GenerateCertificates = () => {
           </div>
           {usage.data && usagePrompt(usage.data) && <div className="mx-auto max-w-xl text-left"><UsageMeter usage={usage.data} /></div>}
           {certificateEmailEnabled && !isSingle && emailColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchEmails batchId={issuedBatchId} canSend /></div>}
-          {certificateWhatsAppEnabled && phoneColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchWhatsApp batchId={issuedBatchId} canSend /></div>}
+          {features.whatsapp && phoneColumn && issuedBatchId && <div className="mx-auto max-w-2xl"><BatchWhatsApp batchId={issuedBatchId} canSend /></div>}
           {features.feedback && orgId && <FeedbackCard organizationId={orgId} />}
           {issued.isError && <p role="alert" className="text-sm text-destructive">The certificates are issued, but the list could not load.{" "}
             <Button variant="outline" size="sm" onClick={() => void issued.refetch()}>Try again</Button></p>}

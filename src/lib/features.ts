@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
 export type Feature = "identity_check" | "scan_offers" | "scan_offer_prices" | "scan_offer_trial" | "email_automations" | "email_senders"
-  | "end_date_reminders" | "export_links" | "extra_pages" | "connections" | "comparisons" | "alerts" | "feedback";
+  | "end_date_reminders" | "export_links" | "extra_pages" | "connections" | "comparisons" | "alerts" | "feedback" | "whatsapp";
 
 /** What Qertiva has switched on. The database refuses anything that is off; this only decides what to show. */
 export function useFeatures() {

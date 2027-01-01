@@ -117,6 +117,7 @@ const RecipientCertificate = () => {
                 <div key={label} className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">{label}</dt><dd className="break-all text-right font-medium">{value}</dd></div>
               ))}
             </dl>
+            {view.status === "ended" && <p className="rounded-xl border p-4 text-sm"><strong>Validity ended.</strong> Ask {view.org_name} to renew this certificate. Its code and QR code stay the same, and it can be verified either way.</p>}
             {valid && (view.config
               ? <Button size="lg" className="w-full" disabled={busy} onClick={() => void download()}>{busy ? <Loader2 className="animate-spin" /> : <Download />} {busy ? "Making your PDF…" : "Download PDF"}</Button>
               : <p className="text-sm text-muted-foreground">Ask {view.org_name} for the PDF of this certificate.</p>)}

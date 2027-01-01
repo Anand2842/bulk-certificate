@@ -12,8 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   certificateEmailEnabled, emailStatusLabel, loadBatchEmails, notSentReason, problemStatuses, sendCertificateEmails, type QueuedEmails,
 } from "@/lib/certificate-email";
-import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
-import { indiaDay } from "@/lib/features";
+import { indiaDay, useFeatures } from "@/lib/features";
 import { count } from "@/lib/usage";
 import { errorMessage } from "@/lib/utils";
 
@@ -59,16 +58,17 @@ export function BatchActivityDialog({ batch, canSend, onClose }: {
   canSend: boolean;
   onClose: () => void;
 }) {
+  const { whatsapp } = useFeatures();
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader className="pr-6 text-left">
           <DialogTitle className="break-words">{batch.name}</DialogTitle>
-          <DialogDescription>Scans{certificateEmailEnabled || certificateWhatsAppEnabled ? " and delivery" : ""} for this batch.</DialogDescription>
+          <DialogDescription>Scans{certificateEmailEnabled || whatsapp ? " and delivery" : ""} for this batch.</DialogDescription>
         </DialogHeader>
         <EngagementNumbers kind="batch" id={batch.id} />
         {certificateEmailEnabled && <BatchEmails batchId={batch.id} canSend={canSend} />}
-        {certificateWhatsAppEnabled && <BatchWhatsApp batchId={batch.id} canSend={canSend} />}
+        {whatsapp && <BatchWhatsApp batchId={batch.id} canSend={canSend} />}
       </DialogContent>
     </Dialog>
   );
@@ -92,7 +92,7 @@ export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: bo
   const problems = problemStatuses.reduce((sum, key) => sum + (statuses[key] ?? 0), 0);
   const report = status.data?.report;
   const waiting = (statuses.queued ?? 0) + (statuses.sending ?? 0) - (report?.scheduled ?? 0);
-  const notWritten = (status.data?.with_address ?? 0) - total + (statuses.failed ?? 0);
+  const notWritten = report?.unwritten ?? 0;
   const rows = useQuery({
     queryKey: ["batch-email-rows", batchId, onlyProblems, JSON.stringify(statuses)],
     enabled: total > 0,
@@ -125,23 +125,29 @@ export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: bo
   const skipped = result && [
     result.missing && `${result.missing} without an address`,
     result.invalid && `${result.invalid} with an address or name we cannot use`,
-    result.suppressed && `${result.suppressed} that bounced or reported spam before`,
     result.inactive && `${result.inactive} no longer valid`,
   ].filter(Boolean).join(", ");
+
+  const numbers: [string, number][] = [
+    ["Sent", status.data.report.sent], ["Delivered", status.data.report.delivered], ["Bounced", status.data.report.bounced],
+    ...(status.data.report.opened === undefined ? [] : [["Opened", status.data.report.opened], ["Clicked", status.data.report.clicked ?? 0]] as [string, number][]),
+    // These are shown only when there are some.
+    ...["queued", "sending", "delayed", "failed", "suppressed", "complained"].filter((key) => statuses[key]).map((key): [string, number] => [emailStatusLabel[key], statuses[key]]),
+  ];
 
   return (
     <section aria-labelledby="batch-email-heading" className="space-y-4 border-t pt-4 text-left">
       <h3 id="batch-email-heading" className="font-bold">Email certificates</h3>
       {total > 0 && (
         <dl aria-live="polite" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-          {Object.entries(emailStatusLabel).filter(([key]) => statuses[key]).map(([key, label]) => (
-            <div key={key}><dt className="text-muted-foreground">{label}</dt><dd className="text-lg font-extrabold tabular-nums">{statuses[key].toLocaleString("en-IN")}</dd></div>
+          {numbers.map(([label, value]) => (
+            <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="text-lg font-extrabold tabular-nums">{value.toLocaleString("en-IN")}</dd></div>
           ))}
         </dl>
       )}
       {status.data.report.suspended && <p role="alert" className="text-sm text-destructive">Sending is paused for this workspace because too many emails bounced or were reported as spam. Contact support.</p>}
       {status.data.report.sent > 0 && (
-        <p className="text-sm text-muted-foreground">Of {status.data.report.sent.toLocaleString("en-IN")} sent, {status.data.report.opened.toLocaleString("en-IN")} were opened and {status.data.report.clicked.toLocaleString("en-IN")} led to the certificate.{status.data.report.reminders > 0 && ` ${count(status.data.report.reminders, "reminder")} sent since.`}</p>
+        <p className="text-sm text-muted-foreground">Each person is counted once.{status.data.report.clicked !== undefined && " Clicked means they opened their certificate after the email."}{status.data.report.reminders > 0 && ` ${count(status.data.report.reminders, "reminder")} sent since.`}</p>
       )}
       {!status.data.with_address && !total && <p className="text-sm text-muted-foreground">None of these recipients has an email address. Map an email column when you issue the next batch.</p>}
       {canSend && notWritten > 0 && (
@@ -151,11 +157,12 @@ export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: bo
             <Input id="email-reply-to" type="email" value={replyTo} onChange={(event) => setReplyTo(event.target.value)} aria-describedby="email-reply-to-help" />
             <p id="email-reply-to-help" className="text-xs text-muted-foreground">Recipients can see this address. Each one gets a private link to download and share their certificate.</p>
           </div>
-          <div className="space-y-1.5">
+          {/* Like the count of opens, this comes with Growth. */}
+          {status.data.report.opened !== undefined && <div className="space-y-1.5">
             <Label htmlFor="email-send-at">Send later (optional)</Label>
             <Input id="email-send-at" type="datetime-local" className="w-60" value={sendAt} min={`${indiaDay()}T00:00`} max={`${indiaDay(59)}T23:59`} onChange={(event) => setSendAt(event.target.value)} aria-describedby="email-send-at-help" />
-            <p id="email-send-at-help" className="text-xs text-muted-foreground">India time, up to 60 days ahead. Leave it empty to send now.</p>
-          </div>
+            <p id="email-send-at-help" className="text-xs text-muted-foreground">India time, up to 60 days ahead. On the day of the ceremony, for example. Leave it empty to send now.</p>
+          </div>}
           <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Mail />} {sendAt ? "Schedule for" : "Email"} {count(notWritten, "recipient")}</Button>
         </form>
       )}
@@ -175,12 +182,13 @@ export function BatchEmails({ batchId, canSend }: { batchId: string; canSend: bo
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void send(() => sendCertificateEmails({ action: "continue" }))}><RefreshCw /> Send now</Button>
         </div>
       )}
+      {status.data.report.blocked > 0 && <p className="text-sm text-muted-foreground">{count(status.data.report.blocked, "recipient")} will not be emailed, because they asked for no more emails, reported spam or have an address that bounced.</p>}
       {skipped && <p role="status" className="text-sm text-muted-foreground">Not emailed: {skipped}.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {total > 0 && (
         <div className="space-y-2">
           {problems > 0 && (
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyProblems} onChange={(event) => setOnlyProblems(event.target.checked)} /> Show only the {problems.toLocaleString("en-IN")} that did not arrive</label>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyProblems} onChange={(event) => setOnlyProblems(event.target.checked)} /> Show only the {problems.toLocaleString("en-IN")} with a problem</label>
           )}
           <ul aria-label="Email delivery by recipient" className="max-h-72 divide-y overflow-auto rounded-xl border text-sm">
             {rows.data?.map((row) => <EmailRowItem key={row.id} row={row} canSend={canSend} replyTo={replyTo} onSent={() => void status.refetch()} />)}

@@ -1,9 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { callFunction } from "./edge-function";
 
-/** Turned on once the WhatsApp account, number and message template are approved. */
-export const certificateWhatsAppEnabled = import.meta.env.VITE_CERTIFICATE_WHATSAPP_ENABLED === "true";
-
 export interface QueuedWhatsApp {
   queued: number;
   already: number;
@@ -45,5 +42,5 @@ export async function loadBatchWhatsApp(batchId: string) {
   const { data, error } = await supabase.rpc("get_batch_whatsapp_status", { _batch_id: batchId });
   if (error) throw error;
   if (!data) throw new Error("Batch unavailable.");
-  return data as unknown as { with_number: number; statuses: Record<string, number> };
+  return data as unknown as { with_number: number; to_send: number; statuses: Record<string, number>; organization_id: string; price_paise: number; left: number; paid_plan: boolean };
 }

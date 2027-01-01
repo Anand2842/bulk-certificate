@@ -18,6 +18,8 @@ Dates and months are counted from midnight to midnight, India time. No event row
 | `upgrade_completed` | The first paid order of 500 or more, or a plan set by support in `support_actions` |
 | `delivery_sent`, `delivered`, `bounced` | `certificate_emails.status` and `certificate_whatsapp.status` |
 | `whatsapp_opt_out` | `whatsapp_opt_outs` |
+| `whatsapp_bought`, `whatsapp_charged` | `whatsapp_orders.paid_at`, `whatsapp_charges` (a returned charge has `returned_at`) |
+| `sender_stopped` | `email_senders.stopped_at` |
 | `verification_viewed` | `certificate_verifications`, `event_type` `verification`, with `outcome`. One opened result counts once. Pressing Verify again, typing the number of the certificate just scanned, or the page updating itself adds nothing. Opening the page again is a new check |
 | `code_lookup` that found nothing, `verification_rate_limited` | `code_lookup_misses`, typed codes only: `misses` found nothing, `held` were turned away after 60 misses in ten minutes. One row for each network and minute, kept for 30 days. The network is stored as a one-way code, not an address |
 | `recipient_portal_viewed` | `certificate_verifications`, `certificate_view` |
@@ -27,7 +29,7 @@ Dates and months are counted from midnight to midnight, India time. No event row
 | `certificate_corrected`, `_revoked`, `_reissued`, expired | `certificate_lifecycle_events`: `action`, `actor_id`, `reason`, before and after |
 | Recipient reports wrong details | `certificate_reports` |
 | Any support action | `support_actions`: who, what, why, when |
-| `delivery_opened` | `certificate_emails.opened_at`, when the email service reports it |
+| `delivery_opened` | `certificate_emails.opened_at`, when the email service reports it. `get_batch_email_report()` also counts a `certificate_view` after the email left |
 | `funnel_impression`, `funnel_click` | `scan_offer_events`, `shown` and `pressed`, with the offer and wording. Our own line has no `offer_id` |
 | `lead_submitted` | `scan_leads`, with the consent text and time. Name and number are removed after 24 months |
 | `lead_status_changed` | `scan_lead_changes` |

@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Loader2, MessageCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +9,9 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   loadBatchWhatsApp, sendCertificateWhatsApp, whatsAppNotSentReason, whatsAppProblems, whatsAppStatusLabel, type QueuedWhatsApp,
 } from "@/lib/certificate-whatsapp";
+import { formatRupees } from "@/lib/pricing";
 import { count } from "@/lib/usage";
+import { usePurchase } from "@/lib/use-purchase";
 import { errorMessage } from "@/lib/utils";
 
 type MessageRow = { id: string; certificate_id: string; phone: string; status: string; detail: string | null; certificate: { recipient_name: string } | null };
@@ -38,8 +41,26 @@ export function WhatsAppCertificate({ certificate, onSent }: { certificate: { id
         <Input id={id} type="tel" required value={phone} onChange={(event) => setPhone(event.target.value)} className="min-w-0" />
         <Button type="submit" variant="outline" disabled={busy}>{busy ? "Sending…" : "Send"}</Button>
       </div>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> This person agreed to get messages from the issuer.</label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> This person agreed to get messages from the issuer. A message costs ₹0.30.</label>
       {message && <p role={message.error ? "alert" : "status"} className={`text-sm ${message.error ? "text-destructive" : "text-muted-foreground"}`}>{message.text}</p>}
+    </form>
+  );
+}
+
+/** Messages are paid for in advance. 100 is the fewest. */
+function BuyMessages({ organizationId, needed, price, onPaid }: { organizationId: string; needed: number; price: number; onPaid: () => void }) {
+  const id = useId();
+  const [messages, setMessages] = useState(Math.max(100, needed));
+  const { busy, message, buy } = usePurchase("whatsapp", onPaid);
+  return (
+    <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      void buy<{ messages: number | null }>({ organizationId, messages }, count(messages, "WhatsApp message"), (paid) => paid.messages && `${count(paid.messages, "message")} added.`);
+    }}>
+      <div className="space-y-1.5"><Label htmlFor={id}>Messages to buy</Label>
+        <Input id={id} type="number" required min={100} max={100000} step={1} className="w-36" value={messages || ""} onChange={(event) => setMessages(Number(event.target.value))} /></div>
+      <Button type="submit" disabled={busy}>{busy ? "Working…" : `Pay ${formatRupees(messages * price)}`}</Button>
+      {message && <p role={message.error ? "alert" : "status"} className={`w-full text-sm ${message.error ? "text-destructive" : ""}`}>{message.text}</p>}
     </form>
   );
 }
@@ -60,7 +81,9 @@ export function BatchWhatsApp({ batchId, canSend }: { batchId: string; canSend: 
   const total = Object.values(statuses).reduce((sum, value) => sum + value, 0);
   const problems = whatsAppProblems.reduce((sum, key) => sum + (statuses[key] ?? 0), 0);
   const waiting = (statuses.queued ?? 0) + (statuses.sending ?? 0);
-  const notWritten = (status.data?.with_number ?? 0) - total + (statuses.failed ?? 0);
+  const toSend = status.data?.to_send ?? 0;
+  const blocked = (status.data?.with_number ?? 0) - total + (statuses.failed ?? 0) - toSend;
+  const left = status.data?.left ?? 0;
   const rows = useQuery({
     queryKey: ["batch-whatsapp-rows", batchId, onlyProblems, JSON.stringify(statuses)],
     enabled: total > 0,
@@ -108,12 +131,18 @@ export function BatchWhatsApp({ batchId, canSend }: { batchId: string; canSend: 
         </dl>
       )}
       {!status.data.with_number && !total && <p className="text-sm text-muted-foreground">None of these recipients has a mobile number. Map a mobile number column when you issue the next batch.</p>}
-      {canSend && notWritten > 0 && (
+      {canSend && !status.data.paid_plan && <p className="text-sm text-muted-foreground">WhatsApp comes with a paid pack, for {formatRupees(status.data.price_paise)} a message. <Link to="/billing" className="font-semibold text-foreground underline">See packs</Link></p>}
+      {canSend && status.data.paid_plan && toSend > 0 && (
+        <p className="text-sm">{count(toSend, "message")} × {formatRupees(status.data.price_paise)} = <strong>{formatRupees(toSend * status.data.price_paise)}</strong>. You have {count(left, "message")} left. A message that is not sent is not charged.</p>
+      )}
+      {canSend && status.data.paid_plan && toSend > left && <BuyMessages organizationId={status.data.organization_id} needed={toSend - left} price={status.data.price_paise} onPaid={() => void status.refetch()} />}
+      {canSend && status.data.paid_plan && toSend > 0 && toSend <= left && (
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void send({ batchId, consent }); }}>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> These recipients agreed to get messages from us. We keep a record that you confirmed this.</label>
-          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <MessageCircle />} Message {count(notWritten, "recipient")}</Button>
+          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <MessageCircle />} Message {count(toSend, "recipient")}</Button>
         </form>
       )}
+      {blocked > 0 && <p className="text-sm text-muted-foreground">{count(blocked, "recipient")} will not be messaged. The number or name cannot be used, or the person asked for no more messages.</p>}
       {canSend && waiting > 0 && (
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <span>{count(waiting, "message")} still to send. You can close this page.</span>

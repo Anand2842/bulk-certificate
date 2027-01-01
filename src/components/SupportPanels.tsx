@@ -56,6 +56,7 @@ const switches: Record<Feature, string> = {
   identity_check: "Refuse a correction to a different person’s name", scan_offers: "Offers and enquiries", scan_offer_prices: "Offer limits and prices (needs approved prices)", scan_offer_trial: "30-day offer trial",
   email_automations: "Automatic emails and reports", email_senders: "Sending from the issuer’s own address", end_date_reminders: "End date reminders and renewal requests", export_links: "Download links",
   extra_pages: "Extra pages behind the certificate", connections: "Webhooks, API and CRM", comparisons: "Comparisons and other issuers’ averages", alerts: "Alerts about scans and delivery",
+  whatsapp: "WhatsApp delivery, ₹0.30 a message (needs Meta’s approval)",
   feedback: "Asking issuers for feedback and permission to quote them",
 };
 
@@ -82,6 +83,47 @@ export function SwitchesPanel() {
           }}>
             <select name="name" aria-label="Feature" className={`${selectStyle} max-w-72`}>{Object.entries(switches).map(([name, label]) => <option key={name} value={name}>{label}</option>)}</select>
             <select name="on" aria-label="On or off" className={selectStyle}><option value="on">Turn on</option><option value="off">Turn off</option></select>
+          </ChangeForm>
+        </>
+      )}
+    </Panel>
+  );
+}
+
+type Outreach = { paused_at: string | null; reason: string | null; daily_limit: number; today: number; stops: number };
+const stopReasons = { unsubscribed: "Asked to stop", complained: "Reported spam", bounced: "Bounced" };
+
+/** Emails to people who are not customers. Certificate emails do not depend on any of this. */
+export function OutreachPanel() {
+  const outreach = useQuery({
+    queryKey: ["support-outreach"],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("support_outreach");
+      if (error) throw error;
+      return data as unknown as Outreach;
+    },
+  });
+  return (
+    <Panel title="Outreach emails">
+      <p className="text-sm text-muted-foreground">For writing to people who are not customers yet. Pausing it does not stop any certificate email. One spam report pauses it until you start it again.</p>
+      {outreach.isPending ? <Loading /> : outreach.isError ? <Problem error={outreach.error} /> : (
+        <>
+          <p className="text-sm"><strong>{outreach.data.paused_at ? "Paused" : "Running"}</strong>{outreach.data.reason && ` · ${outreach.data.reason}`} · {outreach.data.today} of {outreach.data.daily_limit} written to today · {outreach.data.stops.toLocaleString("en-IN")} on the stop list</p>
+          <ChangeForm key={outreach.data.daily_limit} label="Save" onSubmit={async (reason, _requestId, form) => {
+            const { error } = await supabase.rpc("support_set_outreach", { _running: form.get("running") === "on", _daily_limit: Number(form.get("limit")), _reason: reason });
+            if (error) throw error;
+            return "Saved.";
+          }}>
+            <select name="running" aria-label="Running or paused" className={selectStyle}><option value="off">Pause</option><option value="on">Run</option></select>
+            <Input name="limit" type="number" required min={1} max={50} defaultValue={outreach.data.daily_limit} aria-label="Most people in a day" className="w-24" />
+          </ChangeForm>
+          <ChangeForm label="Add to the stop list" noReason onSubmit={async (_reason, _requestId, form) => {
+            const { data, error } = await supabase.rpc("record_outreach_stop", { _email: String(form.get("email")), _reason: String(form.get("why")) });
+            if (error) throw error;
+            return data ? "Added. Outreach is paused." : "Added.";
+          }}>
+            <Input name="email" type="email" required aria-label="Email address" placeholder="Email address" className="w-56" />
+            <select name="why" aria-label="What happened" className={selectStyle}>{Object.entries(stopReasons).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
           </ChangeForm>
         </>
       )}

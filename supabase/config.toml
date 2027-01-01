@@ -6,6 +6,12 @@ verify_jwt = false
 [functions.email-webhook]
 verify_jwt = false
 
+[functions.email-stop]
+verify_jwt = false
+
+[functions.outreach]
+verify_jwt = false
+
 [functions.whatsapp-webhook]
 verify_jwt = false
 

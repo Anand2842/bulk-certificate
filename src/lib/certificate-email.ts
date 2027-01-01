@@ -24,7 +24,7 @@ export async function sendCertificateEmails(request: SendRequest) {
 export function notSentReason(result: QueuedEmails | null) {
   if (!result || result.queued) return null;
   if (result.already) return "This certificate was emailed recently. You can send it up to three times a day.";
-  if (result.suppressed) return "This address bounced or reported an earlier email as spam. Use another address.";
+  if (result.suppressed) return "This address bounced, reported spam or asked for no more emails.";
   if (result.missing) return "Add an email address first.";
   if (result.invalid) return "Check the address and the recipient's name. A name cannot contain a web address.";
   return "Only valid certificates can be emailed.";
@@ -44,7 +44,8 @@ export const emailStatusLabel: Record<string, string> = {
 export const problemStatuses = ["failed", "bounced", "suppressed", "complained"];
 
 export interface EmailReport {
-  sent: number; delivered: number; bounced: number; complained: number; opened: number; clicked: number;
+  sent: number; delivered: number; bounced: number; complained: number; opened?: number; clicked?: number; // Growth and above
+  unwritten: number; blocked: number;
   scheduled: number; scheduled_for: string | null; reminders: number; suspended: boolean;
 }
 

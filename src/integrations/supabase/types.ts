@@ -723,6 +723,22 @@ export type Database = {
         }
         Returns: string
       }
+      create_whatsapp_order: {
+        Args: { _messages: number; _organization_id: string }
+        Returns: Json
+      }
+      record_outreach_stop: {
+        Args: { _email: string; _reason: string }
+        Returns: boolean
+      }
+      support_outreach: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      support_set_outreach: {
+        Args: { _daily_limit: number; _reason: string; _running: boolean }
+        Returns: undefined
+      }
       create_scan_offer_order: {
         Args: {
           _days: number
@@ -991,10 +1007,7 @@ export type Database = {
         Returns: undefined
       }
       require_email_sender: {
-        Args: {
-          _dedicated?: boolean
-          _organization_id: string
-        }
+        Args: { _organization_id: string }
         Returns: undefined
       }
       restart_webhook: {

@@ -26,8 +26,8 @@ Deno.test("a signed-off language is used for every line of every email", () => {
         assert.doesNotMatch(message.html + message.text + message.subject, /\{\w+\}|undefined|Hello|Stop emails|Certificate code|This link is|Sent by/);
         assert.doesNotMatch(message.html, /<b>|<i>|Asha & Sons/);
         assert.match(message.text, /https:\/\/site\.example\/c\/token-1/);
-        assert.match(message.text, /: https:\/\/site\.example\/emails\/token-1$/);
-        assert.equal(message.headers["List-Unsubscribe"], "<https://site.example/emails/token-1>");
+        assert.match(message.text, /: https:\/\/site\.example\/emails\/33333333-3333-4333-8333-333333333331$/);
+        assert.equal(message.headers["List-Unsubscribe"], `<https://site.example/functions/v1/email-stop?id=${item.id}>`);
         if (kind === "ending") assert.match(message.subject, /5.*2027|2027.*5/);
         if (kind === "request_declined") assert.match(message.text, /The register says <i>Rao<\/i>/);
       }

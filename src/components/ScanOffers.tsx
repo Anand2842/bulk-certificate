@@ -11,12 +11,11 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
-import { callFunction } from "@/lib/edge-function";
 import { endOfDay, indiaDay } from "@/lib/features";
 import { formatRupees } from "@/lib/pricing";
-import { openRazorpayCheckout, type CheckoutResult } from "@/lib/razorpay-checkout";
 import type { PublicOffer } from "@/lib/scan-offer";
 import { count, longDate } from "@/lib/usage";
+import { usePurchase } from "@/lib/use-purchase";
 import { errorMessage } from "@/lib/utils";
 import { certificateShareLink, verifyOrigin } from "@/lib/verify-link";
 
@@ -286,32 +285,11 @@ function OfferEditor({ organizationId, issuer, offer, courses, canCompare, onClo
 
 function BuyOffers({ organizationId, prices, onPaid }: { organizationId: string; prices: NonNullable<Overview["prices"]>; onPaid: () => void }) {
   const [chosen, setChosen] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error?: boolean }>();
-  const call = <T,>(body: Record<string, unknown>) => callFunction<T>("offer-checkout", body, "Payment is not available. Contact support.");
-
-  async function confirm(payment: CheckoutResult) {
-    const { endsAt } = await call<{ endsAt: string | null }>({ action: "confirm", orderId: payment.razorpay_order_id, paymentId: payment.razorpay_payment_id, signature: payment.razorpay_signature });
-    setMessage({ text: endsAt ? `Your offers run until ${longDate(endsAt)}.` : "We are waiting for the bank to confirm. This page will update by itself." });
-    onPaid();
-  }
-  const failed = (failure: unknown) => { setBusy(false); setMessage({ text: errorMessage(failure, "The payment could not be completed."), error: true }); };
-
-  async function buy() {
+  const { busy, message, buy } = usePurchase("offers", onPaid);
+  const pay = () => {
     const { level, days } = prices[chosen];
-    setBusy(true);
-    setMessage(undefined);
-    try {
-      const order = await call<{ orderId: string; amount: number; keyId: string; mock?: boolean }>({ action: "start", organizationId, level, days });
-      // The stand-in for Razorpay on test systems has no payment window.
-      if (order.mock) { await confirm(await call<CheckoutResult>({ action: "mock-pay", orderId: order.orderId })); return setBusy(false); }
-      await openRazorpayCheckout({
-        key: order.keyId, order_id: order.orderId, amount: order.amount, currency: "INR", name: "Qertiva", description: `${levels[level]} offers for ${days} days`,
-        modal: { ondismiss: () => setBusy(false) },
-        handler: (payment) => { void confirm(payment).then(() => setBusy(false)).catch(failed); },
-      });
-    } catch (failure) { failed(failure); }
-  }
+    void buy<{ endsAt: string | null }>({ organizationId, level, days }, `${levels[level]} offers for ${days} days`, ({ endsAt }) => endsAt && `Your offers run until ${longDate(endsAt)}.`);
+  };
 
   return (
     <div className="workspace-panel flex flex-wrap items-end gap-3 p-4">
@@ -319,7 +297,7 @@ function BuyOffers({ organizationId, prices, onPaid }: { organizationId: string;
         <select id="offer-period" className={selectStyle} value={chosen} onChange={(event) => setChosen(Number(event.target.value))}>
           {prices.map(({ level, days, amount_paise }, index) => <option key={index} value={index}>{levels[level]}, {count(days, "day")}: {formatRupees(amount_paise)}</option>)}
         </select></div>
-      <Button disabled={busy} onClick={() => void buy()}>{busy ? "Working…" : "Pay"}</Button>
+      <Button disabled={busy} onClick={pay}>{busy ? "Working…" : "Pay"}</Button>
       {message && <p role={message.error ? "alert" : "status"} className={`w-full text-sm ${message.error ? "text-destructive" : ""}`}>{message.text}</p>}
     </div>
   );

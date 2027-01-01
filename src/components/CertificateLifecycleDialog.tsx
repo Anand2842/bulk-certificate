@@ -13,8 +13,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Json, Tables } from "@/integrations/supabase/types";
 import { certificateGenerationConfig } from "@/lib/certificate-issuance";
 import { sanitizeText } from "@/lib/certificate-layout";
+import { useFeatures } from "@/lib/features";
 import { certificateEmailEnabled, notSentReason, sendCertificateEmails } from "@/lib/certificate-email";
-import { certificateWhatsAppEnabled } from "@/lib/certificate-whatsapp";
 import { cleanDetails } from "@/lib/correctable-details";
 import { WhatsAppCertificate } from "@/components/WhatsAppDelivery";
 import { longDate } from "@/lib/usage";
@@ -110,6 +110,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
   onChanged: () => void;
 }) {
   const { user } = useAuth();
+  const { whatsapp } = useFeatures();
   const [action, setAction] = useState<LifecycleAction | null>(null);
   const [reason, setReason] = useState("");
   const [name, setName] = useState(certificate.recipient_name);
@@ -237,7 +238,7 @@ export function CertificateLifecycleDialog({ certificate, onClose, onChanged }: 
         )}
         {notice && <p role="status" className="text-sm font-semibold">{notice}</p>}
         {status === "active" && !action && certificateEmailEnabled && <EmailCertificate certificate={certificate} replyTo={user?.email} onSent={onChanged} />}
-        {status === "active" && !action && certificateWhatsAppEnabled && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
+        {status === "active" && !action && whatsapp && <WhatsAppCertificate certificate={certificate} onSent={onChanged} />}
         {status && !action && !extending && (
           <div className="flex flex-wrap gap-2">
             {status === "active" && (["correct", "revoke", "expire"] as const).map((next) => (

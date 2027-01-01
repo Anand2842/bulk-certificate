@@ -14,6 +14,7 @@ Deno.test("connections and offer payments", async (test) => {
   const handlers = [], background = [], outside = [], finished = [], settled = [], saved = [], calls = [];
   const tables = { test_messages: [], test_payments: [], payment_events: [], certificate_credit_orders: [] };
   const offerOrder = { id: "11111111-1111-4111-8111-111111111111", amount_paise: 99900, provider: null };
+  const messageOrder = { id: "44444444-4444-4444-8444-444444444444", amount_paise: 3000, provider: null };
   let work = [];
   const refuse = (code, message) => ({ refused: { code, message } });
   const rpc = {
@@ -31,7 +32,12 @@ Deno.test("connections and offer payments", async (test) => {
       settled.push(input); return "2027-04-01T00:00:00Z";
     },
   };
-  for (const name of ["run_end_dates", "queue_recipient_reminders", "queue_reports", "run_alerts", "clear_old_scan_details", "clear_old_leads"]) rpc[name] = () => 0;
+  Object.assign(rpc, {
+    create_whatsapp_order: ({ _messages }) => _messages >= 100 ? messageOrder : refuse("PT400", "Choose from 100 to 1,00,000 messages"),
+    link_whatsapp_order: ({ _provider_order_id }) => { messageOrder.provider = _provider_order_id; return true; },
+    settle_whatsapp_order: (input) => input._provider_order_id !== messageOrder.provider ? null : input._amount_paise === messageOrder.amount_paise ? 100 : refuse("PT409", "Captured payment does not match its order"),
+  });
+  for (const name of ["run_end_dates", "queue_recipient_reminders", "queue_batch_copies", "queue_reports", "run_alerts", "clear_old_scan_details", "clear_old_leads"]) rpc[name] = () => 0;
 
   try {
     for (const [key, value] of Object.entries(environment)) Deno.env.set(key, value);
@@ -116,6 +122,20 @@ Deno.test("connections and offer payments", async (test) => {
       assert.equal(await event("e1", {}), 204); assert.equal(await event("e2", { amount: 1 }), 204); assert.equal(await event("e3", { order_id: "order_other" }), 204);
       assert.deepEqual(tables.payment_events.map(({ outcome }) => outcome), ["settled", "mismatch", "other_order"]);
       assert.equal(new Set(settled.map(({ _provider_payment_id }) => _provider_payment_id)).size, 1);
+    });
+
+    await test.step("WhatsApp messages are bought the same way, at the database's price", async () => {
+      const product = "whatsapp";
+      assert.equal((await post(offers, { product, action: "start", organizationId: "org", messages: 5 })).status, 409);
+      const { body: order } = await post(offers, { product, action: "start", organizationId: "org", messages: 100, amount: 1 });
+      assert.equal(order.amount, 3000);
+      const { body: paid } = await post(offers, { product, action: "mock-pay", orderId: order.orderId });
+      const confirm = { product, action: "confirm", orderId: paid.razorpay_order_id, paymentId: paid.razorpay_payment_id, signature: paid.razorpay_signature };
+      assert.equal((await post(offers, { ...confirm, signature: "0".repeat(64) })).status, 400);
+      assert.equal((await post(offers, confirm)).body.messages, 100);
+      const body = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: tables.test_payments.findLast(({ kind }) => kind === "payment").entity } } });
+      assert.equal((await razorpay(new Request("https://f.test", { method: "POST", body, headers: { "x-razorpay-event-id": "e4", "X-Razorpay-Signature": createHmac("sha256", "fixture-webhook").update(body).digest("hex") } }))).status, 204);
+      assert.equal(tables.payment_events.at(-1).outcome, "settled");
     });
   } finally {
     globalThis.fetch = originalFetch; Deno.serve = originalServe; Deno.resolveDns = originalDns;

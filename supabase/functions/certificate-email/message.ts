@@ -41,8 +41,8 @@ function wording(item: QueuedEmail, language: LanguageCode) {
   return item.corrected ? text.corrected : text.certificate;
 }
 
-/** One recipient's email. `from` is the bare sending address; the issuer's name goes in front of it. */
-export function certificateMessage(item: QueuedEmail, from: string, site: string) {
+/** One recipient's email. `from` is the bare sending address; the issuer's name goes in front of it. `api` is where the functions answer; a preview leaves it out. */
+export function certificateMessage(item: QueuedEmail, from: string, site: string, api = site) {
   const issuer = oneLine(item.org_name).slice(0, 80);
   const link = `${site}/c/${item.recipient_token}`;
   const color = /^#[0-9a-f]{6}$/i.test(item.color ?? "") ? item.color! : "#111111";
@@ -56,7 +56,8 @@ export function certificateMessage(item: QueuedEmail, from: string, site: string
   const words = wording(item, language);
   const values = { name: oneLine(item.recipient_name), issuer, code: item.code, note: oneLine(item.note ?? ""), date: item.valid_until ? day(item.valid_until, language) : "" };
   const safe = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, escapeHtml(value)]));
-  const stop = `${site}/emails/${item.recipient_token}`;
+  // This email's own ID, so the link stops the address it went to even if the issuer corrects it later.
+  const stop = `${site}/emails/${item.id}`;
 
   const branded = item.show_qertiva !== false;
   const sentBy = branded ? text.sentBy : text.sentFor;
@@ -67,8 +68,11 @@ export function certificateMessage(item: QueuedEmail, from: string, site: string
     ...(item.cc ? { cc: [item.cc] } : {}),
     ...(item.reply_to ? { reply_to: item.reply_to } : {}),
     subject: fillText(words.subject, values),
-    // Gmail and Yahoo show their own unsubscribe button from these.
-    headers: { "List-Unsubscribe": `<${stop}>` },
+    // Gmail and Yahoo show their own unsubscribe button from these. Opening the address leads to the page above.
+    // An email with a copy has no such button: the office would stop the recipient's emails with it.
+    headers: item.cc ? { "List-Unsubscribe": `<${stop}>` } : {
+      "List-Unsubscribe": `<${api}/functions/v1/email-stop?id=${item.id}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
     html: `<!doctype html><html lang="${language}"><body style="margin:0;background:#f4f4f2;font-family:Arial,Helvetica,sans-serif;color:#1c1c1c">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px"><tr><td style="padding:32px">
