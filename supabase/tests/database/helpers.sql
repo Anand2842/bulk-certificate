@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION t.login(_user uuid) RETURNS void LANGUAGE sql AS $$
   SELECT set_config('request.jwt.claim.sub', coalesce(_user::text, ''), true);
 $$;
 CREATE OR REPLACE FUNCTION t.person(_email text, _confirmed boolean DEFAULT true) RETURNS uuid LANGUAGE sql AS $$
-  INSERT INTO auth.users (id, email, email_confirmed_at) VALUES (gen_random_uuid(), _email, CASE WHEN _confirmed THEN now() END) RETURNING id;
+  INSERT INTO auth.users (id, email, email_confirmed_at, created_at) VALUES (gen_random_uuid(), _email, CASE WHEN _confirmed THEN now() END, now()) RETURNING id;
 $$;
 CREATE OR REPLACE FUNCTION t.org(_owner uuid, _name text) RETURNS uuid LANGUAGE sql AS $$
   INSERT INTO public.organizations (name, slug, owner_id) VALUES (_name, gen_random_uuid()::text, _owner) RETURNING id;

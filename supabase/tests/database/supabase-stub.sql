@@ -2,7 +2,8 @@
 CREATE SCHEMA extensions; CREATE EXTENSION pgcrypto SCHEMA extensions;
 DO $$ BEGIN CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS; CREATE ROLE supabase_auth_admin NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 CREATE SCHEMA auth; CREATE SCHEMA storage;
-CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz DEFAULT now(), phone text, phone_confirmed_at timestamptz, created_at timestamptz DEFAULT now(), last_sign_in_at timestamptz,
+-- As on Supabase, no date here fills itself in: its sign-up service sends them.
+CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_confirmed_at timestamptz, phone text, phone_confirmed_at timestamptz, created_at timestamptz, last_sign_in_at timestamptz,
   encrypted_password text, raw_user_meta_data jsonb, banned_until timestamptz);
 CREATE TABLE auth.sessions (id uuid PRIMARY KEY, user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE);
 CREATE TABLE auth.identities (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE);

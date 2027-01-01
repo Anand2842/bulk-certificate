@@ -1,7 +1,9 @@
 BEGIN;
 DO $$
-DECLARE a uuid := t.person('owner@client.in'); staff uuid := t.person('help@qertiva.in'); org uuid; other uuid; batch uuid; cert public.certificates; press uuid := gen_random_uuid(); s jsonb; fn text;
+DECLARE a uuid := t.person('owner@client.in'); staff uuid := t.person('help@qertiva.in'); org uuid; other uuid; batch uuid; cert public.certificates; press uuid := gen_random_uuid(); s jsonb; before jsonb; fn text;
 BEGIN
+  -- The totals cover every organisation, so they are compared with what was there before.
+  INSERT INTO public.support_staff (user_id) VALUES (staff); PERFORM t.login(staff); before := public.support_scoreboard(30);
   org := t.org(a, 'Client Academy'); PERFORM t.login(a); batch := t.issue(org, 5);
   SELECT * INTO cert FROM public.certificates WHERE batch_id = batch LIMIT 1;
   FOREACH fn IN ARRAY ARRAY['support_search(''client'')', format('support_organization(%L)', org), 'support_certificate(''x'')',
@@ -15,7 +17,7 @@ BEGIN
   PERFORM t.is(public.is_org_admin(other, org), false, 'setting without staff access');
   PERFORM set_config('qertiva.support_organization', '', true);
 
-  INSERT INTO public.support_staff (user_id) VALUES (staff); PERFORM t.login(staff);
+  PERFORM t.login(staff);
   PERFORM t.is((SELECT organization_id FROM public.support_search('owner@client')), org, 'by email');
   PERFORM t.is((SELECT organization_id FROM public.support_search('client aca')), org, 'by name');
   PERFORM t.is((SELECT organization_id FROM public.support_search(lower(cert.serial_number))), org, 'by code');
@@ -43,7 +45,8 @@ BEGIN
 
   PERFORM public.log_certificate_verification(cert.serial_number, 'x');
   s := public.support_scoreboard(30);
-  PERFORM t.is(s->'funnel', '{"signed_up":3,"confirmed":3,"issued":1,"batched":1,"scanned":1,"paid":0}'::jsonb, 'funnel');
-  PERFORM t.is((s->>'certificates')::int, 6, 'certificates');
+  PERFORM t.is((SELECT jsonb_object_agg(f.key, f.value::int - (before->'funnel'->>f.key)::int) FROM jsonb_each_text(s->'funnel') AS f),
+    '{"signed_up":1,"confirmed":1,"issued":1,"batched":1,"scanned":1,"paid":0}'::jsonb, 'funnel');
+  PERFORM t.is((s->>'certificates')::int - (before->>'certificates')::int, 6, 'certificates');
 END $$;
 ROLLBACK;
